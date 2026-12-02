@@ -10,6 +10,9 @@
 #
 # PIPELINE_PERMISSION_MODE picks how tool calls are approved (default: auto).
 # PIPELINE_CLAUDE_FLAGS appends flags to the claude invocation.
+#
+# Run it only from a checkout you trust: claude loads that tree's .claude
+# hooks, agents and skills, and in auto mode approves their tool calls.
 set -eu
 
 # shellcheck disable=SC2086
