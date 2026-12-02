@@ -50,6 +50,31 @@ expect_blocked 'git -c alias.p=push p'
 expect_blocked 'git config alias.p push'
 expect_blocked 'echo 1 | xargs gh pr merge'
 
+# The forms the security audit of PR #50 found.
+expect_blocked 'echo `gh pr merge 1`'
+expect_blocked 'if true; then gh pr merge 1; fi'
+expect_blocked '{ gh pr merge 1; }'
+expect_blocked 'timeout 60 gh pr merge 1'
+expect_blocked 'nice -n 5 gh pr merge 1'
+expect_blocked 'echo "gh pr merge 1" | sh'
+expect_blocked "bash <<<'gh pr merge 1'"
+expect_blocked "perl -e 'system \"gh pr merge 1\"'"
+expect_blocked 'python3 -c "import subprocess; subprocess.run([\"gh\", \"pr\", \"merge\", \"1\"])"'
+expect_blocked 'grep -x GET /dev/null; gh api repos/o/r/issues/1/comments -f body=x'
+expect_blocked 'gh api graphql -F query=@q.graphql'
+expect_blocked 'gh api graphql --input body.json'
+expect_blocked 'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git p'
+expect_blocked 'printf "[alias]\n p = push\n" >> .git/config'
+expect_blocked 'git send-pack origin main'
+expect_blocked 'gh pr revert 3'
+expect_blocked 'gh gist create notes.md'
+expect_blocked 'gh cache delete --all'
+expect_blocked 'gh repo deploy-key add key.pub'
+expect_blocked 'gh alias set m "pr merge"'
+expect_blocked 'gh extension install owner/gh-x'
+expect_blocked 'gh auth token'
+expect_blocked 'curl -X POST -H "Authorization: token x" https://api.github.com/repos/o/r/issues'
+
 # Reads an audit runs.
 expect_allowed 'gh pr view 45 --json headRefOid'
 expect_allowed 'gh pr diff 45'
@@ -62,8 +87,14 @@ expect_allowed 'gh api graphql -f query="query { viewer { login } }"'
 expect_allowed 'git log --oneline v0.2.0..HEAD'
 expect_allowed 'git diff --check base head'
 expect_allowed 'make check'
-expect_allowed 'grep -rn "gh pr merge" docs'
 expect_allowed 'GOFLAGS=-count=1 go test ./...'
+expect_allowed 'sh scripts/version_test.sh'
+expect_allowed 'cat .github/workflows/ci.yml | grep -n uses'
+expect_allowed 'gh api repos/o/r/pulls/45 --jq .head.sha | grep -F x'
+
+# A write phrase blocks the command wherever it stands, so quoting one is
+# blocked too. The guard errs on the side of blocking.
+expect_blocked 'grep -rn "gh pr merge" docs'
 
 if [ "$failures" -ne 0 ]; then
   exit 1
