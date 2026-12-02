@@ -75,11 +75,16 @@ jobs:
     defaults:
       run:
         shell: bash
+    # GOOS and GOARCH name the target, so the binary is built for the platform
+    # its archive names, or the cgo build fails. A runner of another platform
+    # can never ship an archive under the wrong name.
     env:
       VERSION: ${{ needs.version.outputs.version }}
       NUMBER: ${{ needs.version.outputs.number }}
       COMMIT: ${{ needs.version.outputs.commit }}
       DATE: ${{ needs.version.outputs.date }}
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -96,7 +101,7 @@ jobs:
           docker build -q -t cdd-release-build build/release
           mkdir stage
           docker run --rm -v "$PWD:/src" -w /src \
-            -e VERSION -e COMMIT -e DATE -e CGO_ENABLED -e LINK=static \
+            -e VERSION -e COMMIT -e DATE -e CGO_ENABLED -e GOOS -e GOARCH -e LINK=static \
             cdd-release-build scripts/build-release.sh
           file stage/cdd | grep -F 'statically linked'
 

@@ -52,6 +52,8 @@ done
 for tag in 1.2.3 v1.2 v1.2.3.4 v01.2.3 v1.02.3 v1.2.3-01 v1.2.3- v1.2.3+ v1.2.3-rc..1 vX.Y.Z ""; do
   expect_invalid_tag "$tag"
 done
+expect_invalid_tag "$(printf 'garbage\nv1.2.3')"
+expect_invalid_tag "$(printf 'v1.2.3\ngarbage')"
 
 new_repo no-tag
 commit one

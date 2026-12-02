@@ -18,7 +18,14 @@ if [ $# -ne 1 ]; then
   echo "usage: check-semver.sh <tag>" >&2
   exit 2
 fi
-if ! printf '%s\n' "$1" | grep -Eq "$pattern"; then
+reject() {
   echo "$1 is not a SemVer 2.0 release tag such as v1.2.3 or v1.2.3-rc.1" >&2
   exit 1
-fi
+}
+
+# grep matches line by line, so a value with a second line is rejected first.
+case $1 in
+  *"
+"*) reject "$1" ;;
+esac
+printf '%s\n' "$1" | grep -Eq "$pattern" || reject "$1"

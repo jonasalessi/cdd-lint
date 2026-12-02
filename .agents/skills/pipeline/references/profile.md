@@ -19,7 +19,7 @@
 | --- | --- |
 | Setup after clone | `make setup` |
 | Gate | `make check` |
-| Hosted CI | `.github/workflows/ci.yml` (jobs `lint`: `make lint`; `test`: `make cover`, Codecov upload, `make build`, `./bin/cdd version`, `./bin/cdd check`) |
+| Hosted CI | `.github/workflows/ci.yml` (jobs `lint`: `make lint`; `test`: `make cover`, `make test-scripts`, Codecov upload, `make build`, `./bin/cdd version`, `./bin/cdd check`; `test-platforms`: `go test ./...` on `macos-latest` and `windows-latest`) |
 | Real entry point | `make build`; then in an empty temp dir: `<repo>/bin/cdd init --yes --languages go`, write `demo.go` with one `func` holding an `if`, run `<repo>/bin/cdd check --all --explain` (add `--format json` for the editor contract) |
 
 ## Dependencies
@@ -59,7 +59,7 @@
 | Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang`; agent event JSON on stdin: `cmd/check_agent.go` |
 | Network calls | none in the binary; CI Codecov upload and release `go install` |
 | Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
-| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (`contents: write` only on `publish`) |
+| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`) |
 | Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action SHA pins in `.github/workflows/*.yml`, image digests in `build/release/Dockerfile` and the `release.yml` smoke test |
 
 | Actor | Controls |

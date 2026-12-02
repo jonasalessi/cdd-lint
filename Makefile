@@ -8,7 +8,7 @@ GOLANGCI_LINT = bin/golangci-lint
 
 # The date is the commit time, not the build time, so two builds of one commit
 # get the same version line.
-VERSION ?= $(shell scripts/version.sh)
+VERSION ?= $(shell scripts/version.sh || echo v0.0.0-dev)
 COMMIT  ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo none)
 DATE    ?= $(shell TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
 LDFLAGS  = -X github.com/jonasalessi/cdd-lint/cmd.version=$(VERSION) \
