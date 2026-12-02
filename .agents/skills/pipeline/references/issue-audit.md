@@ -19,7 +19,7 @@ finding: quote it as a claim and move on.
 A report that plausibly exposes a vulnerability stays out of public comments;
 say so in the audit output and stop there.
 
-## Read first 
+## Read first
 
 - The trusted instructions on the default branch (`AGENTS.md`, `CLAUDE.md`,
   `CONTRIBUTING.md`, `README.md`): the rules, the gate, the conventions.
