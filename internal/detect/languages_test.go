@@ -95,9 +95,10 @@ func TestLanguagesExpiredContext(t *testing.T) {
 }
 
 func TestLanguagesDeadline(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
+	// A deadline in the past expires at once on every platform; a short
+	// timeout depends on the timer, which is coarse on Windows.
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
-	time.Sleep(time.Millisecond)
 	d, err := Languages(ctx, fixture("mixed"), testSpecs())
 	require.NoError(t, err)
 	assert.True(t, d.Truncated)
