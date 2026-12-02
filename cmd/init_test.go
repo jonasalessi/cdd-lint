@@ -17,7 +17,6 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
-
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 

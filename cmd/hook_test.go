@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/githook"
-
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
