@@ -14,6 +14,7 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/report"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // checkMetrics is the metric set every fixture enables, so a fixture's ICPs
@@ -488,7 +489,12 @@ func TestCheckMissingPathIsNamedLikeOtherPathErrors(t *testing.T) {
 	}
 }
 
+// coarseTimer is why a test with a 1ns timeout cannot run on Windows: the
+// timer can fire only after a small run has already finished.
+const coarseTimer = "a 1ns timeout can expire only after a small run ends"
+
 func TestCheckTimeoutReportsPartially(t *testing.T) {
+	testenv.SkipOnWindows(t, coarseTimer)
 	dir := t.TempDir()
 	writeTSFixture(t, dir)
 	writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)

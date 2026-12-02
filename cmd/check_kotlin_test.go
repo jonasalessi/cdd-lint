@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // kotlinAppDir is where the Kotlin fixtures put their sources, laid out the
@@ -263,6 +264,7 @@ func TestCheckKotlinAutoDetectsPackages(t *testing.T) {
 // TestCheckKotlinTimeoutReportsPartially (TC-Z12): the Kotlin analyzer
 // honors the deadline through parse.
 func TestCheckKotlinTimeoutReportsPartially(t *testing.T) {
+	testenv.SkipOnWindows(t, coarseTimer)
 	dir := t.TempDir()
 	writeKotlinFixture(t, dir)
 	for _, name := range []string{"A", "B", "C", "D"} {

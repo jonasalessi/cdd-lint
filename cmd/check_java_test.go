@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // javaAppDir is where the Java fixtures put their sources, laid out the way
@@ -254,6 +255,7 @@ func TestCheckJavaAutoDetectsPackages(t *testing.T) {
 // TestCheckJavaTimeoutReportsPartially (TC-I11): the Java analyzer honors the
 // deadline through parse.
 func TestCheckJavaTimeoutReportsPartially(t *testing.T) {
+	testenv.SkipOnWindows(t, coarseTimer)
 	dir := t.TempDir()
 	writeJavaFixture(t, dir)
 	for _, name := range []string{"A", "B", "C", "D"} {
