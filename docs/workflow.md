@@ -2,16 +2,19 @@
 
 A change to `cdd` starts as a GitHub issue and ends as a tagged release,
 with an agent doing the work in between and a fixed set of gates deciding
-what lands. This page is the map; each step is a skill under
-`.agents/skills/` that any agent supporting Agent Skills runs, for example
-Claude Code or Codex, in a terminal or headless through
-`scripts/pipeline.sh`.
+what lands. This page is the map. Each step is a mode of the `pipeline`
+skill in `.agents/skills/pipeline/`, with its procedure in
+`references/<mode>.md`. Any agent that supports Agent Skills runs it, for
+example Claude Code or Codex, in a terminal or headless through
+`scripts/pipeline.sh`. The project facts that every mode reads (gate,
+labels, merge command, contracts, security surfaces) are in
+`.agents/skills/pipeline/references/profile.md`.
 
 ![The pipeline: audit, resolve, post-audit, release, and where the maintainer decides](workflow.svg)
 
 ## The steps
 
-| Step | Skill | What it produces |
+| Step | Mode | What it produces |
 | --- | --- | --- |
 | 1 | `pr-audit` | a verdict per open pull request, from evidence in the diff and `make check` in an isolated worktree |
 | 1 | `dependency-bump` | one consolidated PR that closes every Dependabot PR |
@@ -19,8 +22,15 @@ Claude Code or Codex, in a terminal or headless through
 | 3 | `resolve` | one branch, one PR and one merge per approved ticket, test first |
 | 4 | `post-audit` | an audit of everything on `main` since the last tag, required after more than three tickets and before every release |
 | 5 | `release` | the changelog finalised, `main` tagged, the archives and the GitHub release built by `release.yml` |
-| all | `pipeline` | the five steps in order, with the approval policy that stands in for a maintainer |
+| all | `pipeline` (no mode) | the five steps in order, with the approval policy that stands in for a maintainer |
 | on demand | `security-audit` | a threat-model review of the surfaces a code-analysis CLI has |
+
+`pr-audit` and `security-audit` are also skills of their own. They only
+start the `pipeline` skill in their mode, so a request such as "review PR
+42" finds a skill. In Claude Code the audit modes run as the read-only
+`pipeline-reader` agent (`.claude/agents/pipeline-reader.md`): a hook
+stops it from editing files, starting agents, writing to GitHub or
+pushing, so hostile issue and PR text cannot change the repository.
 
 ## Running it
 
@@ -30,19 +40,23 @@ Interactively, in an agent session opened in the repository:
 /pipeline                 audit and resolve every open PR and issue
 /pipeline 12              only issue 12
 /pipeline 12 release      issue 12, then cut a release
+/pipeline pr-audit 42     one mode alone, here an audit of PR 42
+/pipeline only release    cut a release without auditing or resolving first
 ```
 
 Headless, from a shell or a cron job:
 
 ```sh
 scripts/pipeline.sh 12 release
+scripts/pipeline.sh pr-audit 42
 PIPELINE_AGENT=codex scripts/pipeline.sh 12 release
 ```
 
 The script runs `claude -p`, or `codex exec` when `PIPELINE_AGENT=codex`,
 with the same arguments. It needs `gh` logged in with the `repo` and
 `workflow` scopes, `make setup` run once so the commit hooks are installed,
-and a C compiler for the Tree-sitter analyzers.
+a C compiler for the Tree-sitter analyzers, and `jq` for the
+`pipeline-reader` guard hook. The pipeline stops on a dirty working tree.
 
 ## What the maintainer decides
 
