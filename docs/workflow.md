@@ -49,11 +49,11 @@ Headless, from a shell or a cron job:
 ```sh
 scripts/pipeline.sh 12 release
 scripts/pipeline.sh pr-audit 42
-PIPELINE_AGENT=codex scripts/pipeline.sh 12 release
 ```
 
-The script runs `claude -p`, or `codex exec` when `PIPELINE_AGENT=codex`,
-with the same arguments. It needs `gh` logged in with the `repo` and
+The script runs `claude -p` with the same arguments.
+`PIPELINE_PERMISSION_MODE` picks how tool calls are approved (default
+`auto`), and `PIPELINE_CLAUDE_FLAGS` adds flags to the `claude` command. It needs `gh` logged in with the `repo` and
 `workflow` scopes, `make setup` run once so the commit hooks are installed,
 a C compiler for the Tree-sitter analyzers, and `jq` for the
 `pipeline-reader` guard hook. The pipeline stops on a dirty working tree.
@@ -100,14 +100,27 @@ green on that exact commit.
 
 ## The release workflow
 
-`.github/workflows/release.yml` runs on a pushed `v*` tag. It builds
-`cdd` natively on Linux (amd64, arm64), macOS (amd64, arm64) and Windows
-(amd64), because the Tree-sitter grammars are compiled through cgo, then
-packages each build with the licence, README and changelog, writes a
-SHA-256 checksum file, creates the GitHub release with the changelog
-section as its notes, and installs the tagged module through the Go proxy
-as a smoke test. `workflow_dispatch` runs the build matrix alone, to try a
-change to the workflow without publishing.
+`.github/workflows/release.yml` runs on a pushed `v*` tag. It runs these
+steps:
+
+1. It rejects a tag that is not strict SemVer 2.0 (`scripts/check-semver.sh`)
+   or that does not name the checked-out commit.
+2. It builds `cdd` natively on Linux (amd64, arm64), macOS (amd64, arm64) and
+   Windows (amd64), because the Tree-sitter grammars are compiled through
+   cgo. The Linux binaries are linked statically against musl in the
+   digest-pinned image `build/release/Dockerfile`, and they are run on
+   Debian 11 and Alpine as a smoke test.
+3. It packages each build as `cdd_<version>_<os>_<arch>` with the licence,
+   README and changelog, and writes a SHA-256 checksum file.
+4. It signs a build provenance attestation for every archive.
+5. It creates the GitHub release with the changelog section as its notes. A
+   tag with a pre-release part, such as `v0.3.0-rc.1`, becomes a GitHub
+   pre-release.
+6. It installs `github.com/jonasalessi/cdd-lint/cmd/cdd` at the tag straight
+   from the repository (`GOPROXY=direct`) as a smoke test.
+
+`workflow_dispatch` runs the build matrix alone, to try a change to the
+workflow without publishing.
 
 ## Gates that never move
 
