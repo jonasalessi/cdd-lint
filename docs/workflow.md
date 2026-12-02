@@ -53,7 +53,19 @@ scripts/pipeline.sh pr-audit 42
 
 The script runs `claude -p` with the same arguments.
 `PIPELINE_PERMISSION_MODE` picks how tool calls are approved (default
-`auto`), and `PIPELINE_CLAUDE_FLAGS` adds flags to the `claude` command. It needs `gh` logged in with the `repo` and
+`auto`), and `PIPELINE_CLAUDE_FLAGS` adds flags to the `claude` command.
+
+Run the script only from a checkout you trust, never from a contributor's
+branch: `claude` loads the `.claude` hooks, agents and skills of the tree
+it starts in, and in `auto` mode it approves their tool calls.
+
+The audit modes run as the `pipeline-reader` subagent. Its guard hook,
+`.claude/hooks/pipeline-reader-guard.sh`, blocks the GitHub writes and
+pushes it recognizes, including commands behind variable assignments,
+wrappers, paths, quotes, nested shells and git aliases. It matches
+patterns, so it is not a sandbox. To block every write, give the runner a
+fine-grained token with read-only access to the repository in `GH_TOKEN`
+for the audits. It needs `gh` logged in with the `repo` and
 `workflow` scopes, `make setup` run once so the commit hooks are installed,
 a C compiler for the Tree-sitter analyzers, and `jq` for the
 `pipeline-reader` guard hook. The pipeline stops on a dirty working tree.
