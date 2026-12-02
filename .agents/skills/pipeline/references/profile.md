@@ -1,0 +1,72 @@
+# Project profile
+
+## Repository
+
+| Fact | Value |
+| --- | --- |
+| Project | `github.com/jonasalessi/cdd-lint` (binary `cdd`) |
+| Trusted instructions | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md` |
+| Default branch | `main` |
+| Branch protection | ruleset on `main`: `deletion`, `non_fast_forward`; direct push accepted; merge needs no review; no classic protection |
+| Branch naming | `issue/<n>-<slug>`; without an issue `<type>/<slug>` (`build/bump-deps`, `docs/<slug>`, `fix/<slug>`) |
+| Commit convention | `<type>: #<issue> <description>`, `<type>: <description>` without an issue; types `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`; no trailers, no `Co-Authored-By` (`.githooks/commit-msg` rejects it) |
+| Merge strategy | merge commit: `gh pr merge <n> --merge --delete-branch` |
+| Labels | approval `approved`; decision `needs-decision`; question `question`; duplicate `duplicate`; wontfix `wontfix`; invalid `invalid`; bot PRs `dependencies`, `go`, `github_actions` |
+
+## Build
+
+| Fact | Value |
+| --- | --- |
+| Setup after clone | `make setup` |
+| Gate | `make check` |
+| Hosted CI | `.github/workflows/ci.yml` (jobs `lint`: `make lint`; `test`: `make cover`, Codecov upload, `make build`, `./bin/cdd version`, `./bin/cdd check`) |
+| Real entry point | `make build`; then in an empty temp dir: `<repo>/bin/cdd init --yes --languages go`, write `demo.go` with one `func` holding an `if`, run `<repo>/bin/cdd check --all --explain` (add `--format json` for the editor contract) |
+
+## Dependencies
+
+| Fact | Value |
+| --- | --- |
+| Manifests | `go.mod`, `go.sum`; action pins in `.github/workflows/*.yml` |
+| Bot | `dependabot[bot]` (`.github/dependabot.yml`): `gomod` touches `go.mod`, `go.sum`, prefix `build`; `github-actions` touches `.github/workflows/*.yml`, prefix `ci` |
+| Update commands | `go get <module>@<version>` for every module together, then `go mod tidy`; actions: edit the `uses:` pin |
+| Registry check | `GOPROXY=https://proxy.golang.org go list -m -json <module>@<version>`; actions: `gh api repos/<owner>/<action>/git/ref/tags/<tag>` |
+| Advisory tool | `go run golang.org/x/vuln/cmd/govulncheck@latest ./...`; `go mod verify` |
+
+## Release
+
+| Fact | Value |
+| --- | --- |
+| Changelog | `CHANGELOG.md`, Keep a Changelog: one line under `## [Unreleased]` in `Fixed`, `Added`, `Changed` or `Removed`, `**Breaking**` in front for a public-surface change; line ends with `(#<issue>)` or `(#<pr>)`; Fixed only = patch, Added/Changed/Removed = minor, Breaking = major (minor while major is 0); release moves the section to `## [X.Y.Z] - YYYY-MM-DD` |
+| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` builds `cdd_<tag>_<os>_<arch>` archives (linux amd64/arm64, darwin amd64/arm64, windows amd64), `cdd_<tag>_checksums.txt`, and `gh release create` with the changelog section as notes, then smoke-tests `go install github.com/jonasalessi/cdd-lint@<tag>` |
+
+## Docs and contracts
+
+| Fact | Value |
+| --- | --- |
+| Behaviour docs | `docs/cdd.md` (what a metric counts, how a limit is judged); known limitations: `docs/languages.md` |
+| Specs | `docs/features/<nn>-<name>/task.md` (Goal, Current state, Scope, `FR-n` requirements) and `test-cases.md` (`TC-<letter><n>` cases grouped by `FR-n`, cited in test names or `// TC-..` comments) |
+| Contracts | editor plugins: `cdd check [paths] --all --explain --format json`, `docs/editor-integration.md`, golden files `internal/report/testdata/golden/` (`go test ./internal/report -update`); console/md/xml reports: same golden dir; git hook block `# >>> cdd hook git >>>` written by `cdd hook git`, `internal/githook`; Claude Code hook: `cdd hook claude` writes `cdd check --agent claude` into `.claude/settings.json`, which reads the event on stdin and exits `2` on a violation, `internal/agenthook`, `cmd/check_agent.go` |
+
+## Security
+
+| Surface | Where |
+| --- | --- |
+| Path resolution | `cmd/check.go` (`checkPaths`, `resolvedAbs`, `relativeTo`), `internal/analyze/walk.go`, `internal/analyze/walker.go` |
+| Config parsing | `internal/config/config.go` (YAML, globs, `reporter.outputFile`, limits, timeout) |
+| Report output | `cmd/check.go` `emitReport`, `internal/report` (writes only inside the config's project) |
+| Process execution | `internal/git/git.go` (`exec.CommandContext(ctx, "git", args...)`, staged paths from `git diff --cached`) |
+| Installed into the user's tree | `internal/githook` (pre-commit block), `internal/agenthook/settings.go` (`.claude/settings.json`), `internal/initcmd/write.go` (`cdd.config.yaml`), all through `internal/atomicfile` |
+| Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang`; agent event JSON on stdin: `cmd/check_agent.go` |
+| Network calls | none in the binary; CI Codecov upload and release `go install` |
+| Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
+| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (`contents: write` only on `publish`) |
+| Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action pins in `.github/workflows/*.yml` |
+
+| Actor | Controls |
+| --- | --- |
+| Hostile repository under analysis | source files, symlinks, deep trees, huge files, `cdd.config.yaml` |
+| Hostile config author | include and exclude globs, `reporter.outputFile`, limits, timeout |
+| Hostile git checkout | `core.hooksPath`, an existing `pre-commit` file, `.claude/settings.json`, staged paths, planted symlinks at scratch paths |
+| Agent runtime | the hook event JSON on stdin of `cdd check --agent` |
+| Contributor | PR diffs, issue and PR text, workflow edits |
+| Dependency maintainer | Go modules, Tree-sitter grammars, GitHub Actions |
