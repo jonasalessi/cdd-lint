@@ -37,7 +37,7 @@
 | Fact | Value |
 | --- | --- |
 | Changelog | `CHANGELOG.md`, Keep a Changelog: one line under `## [Unreleased]` in `Fixed`, `Added`, `Changed` or `Removed`, `**Breaking**` in front for a public-surface change; line ends with `(#<issue>)` or `(#<pr>)`; Fixed only = patch, Added/Changed/Removed = minor, Breaking = major (minor while major is 0); release moves the section to `## [X.Y.Z] - YYYY-MM-DD` |
-| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` builds `cdd_<tag>_<os>_<arch>` archives (linux amd64/arm64, darwin amd64/arm64, windows amd64), `cdd_<tag>_checksums.txt`, and `gh release create` with the changelog section as notes, then smoke-tests `go install github.com/jonasalessi/cdd-lint@<tag>` |
+| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` rejects a tag that is not strict SemVer (`scripts/check-semver.sh`), builds `cdd_<version without v>_<os>_<arch>` archives (linux amd64/arm64 statically linked against musl, darwin amd64/arm64, windows amd64), `cdd_<version without v>_checksums.txt`, a build provenance attestation for every archive, and `gh release create` with the changelog section as notes (`--prerelease` for a `-pre` tag), then smoke-tests `go install github.com/jonasalessi/cdd-lint/cmd/cdd@<tag>`, which installs the binary `cdd` |
 
 ## Docs and contracts
 

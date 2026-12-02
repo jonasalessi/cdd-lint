@@ -11,8 +11,32 @@ major is still 0). Each entry ends with the issue or PR it came from.
 
 ## [Unreleased]
 
+### Added
+
+- Each release archive has a signed SLSA build provenance; check it with
+  `gh attestation verify <archive> -R jonasalessi/cdd-lint`. A tag with a
+  pre-release part, such as `v0.3.0-rc.1`, is published as a GitHub
+  pre-release, and a tag that is not strict SemVer 2.0 fails the release.
+
+### Changed
+
+- **Breaking:** release archives drop the `v` from the version in their
+  names: `cdd_0.3.0_linux_amd64.tar.gz` and `cdd_0.3.0_checksums.txt`.
+  Scripts that build download URLs from the old names must change.
+- **Breaking:** the entry point moved to `cmd/cdd`, so `go install` gives
+  the binary `cdd`, the same name as in the release archives, in place of
+  `cdd-lint`. Install with
+  `go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest`.
+- A build that is not a release reports a SemVer version that sorts after
+  the last tag, such as `v0.2.1-dev.3+gabc1234`, in place of `dev-abc1234`
+  or the `git describe` output. The build date is the commit time, so two
+  builds of one commit report the same version line.
+
 ### Fixed
 
+- The Linux binaries are statically linked against musl. Before, they
+  needed glibc 2.34 or newer and did not start on Debian 11, Ubuntu 20.04,
+  RHEL 8 or Alpine.
 - On Windows, `cdd init` writes `cdd.config.yaml` with LF line endings, the
   same as on Linux and macOS. The release built the Windows binary from a
   checkout with CRLF line endings, so the config template embedded in it

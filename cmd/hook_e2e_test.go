@@ -20,7 +20,7 @@ func buildCdd(t *testing.T) string {
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok)
 	bin := t.TempDir()
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", cddBinary(bin), ".")
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", cddBinary(bin), "./cmd/cdd")
 	cmd.Dir = filepath.Dir(filepath.Dir(file))
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "go build: %s", out)
