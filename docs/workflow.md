@@ -62,9 +62,10 @@ it starts in, and in `auto` mode it approves their tool calls.
 The audit modes run as the `pipeline-reader` subagent. Its guard hook,
 `.claude/hooks/pipeline-reader-guard.sh`, blocks the GitHub writes and
 pushes it recognizes: commands behind variable assignments, wrappers,
-paths or quotes, nested shells and other interpreters, git aliases, and
-calls to the GitHub API without `gh`. It matches text, so it is not a
-sandbox. To block every write, run an audit mode alone with `GH_TOKEN` set
+paths or quotes, nested shells, git aliases, calls to the GitHub API
+without `gh`, and write phrases written out in another interpreter. It
+matches text, so a command that builds the phrase at run time gets
+through: it is not a sandbox. To block every write, run an audit mode alone with `GH_TOKEN` set
 to a fine-grained token that has read-only access to the repository, for
 example `GH_TOKEN=<read-only token> scripts/pipeline.sh pr-audit 42`. The
 other modes merge, comment and release, so they need write access.
