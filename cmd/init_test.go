@@ -17,6 +17,7 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // update rewrites command-output golden files.
@@ -308,6 +309,7 @@ func TestInitTimeoutFlag(t *testing.T) {
 
 func TestInitScanTimeoutTruncation(t *testing.T) {
 	t.Run("with --languages the result is unaffected", func(t *testing.T) {
+		testenv.SkipOnWindows(t, "a 1ns timer can fire after the scan of a small tree")
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		_, stderr, code := runCdd(t, dir, "init", "--yes", "--scan-timeout", "1ns", "--languages", "go")
@@ -317,6 +319,7 @@ func TestInitScanTimeoutTruncation(t *testing.T) {
 		assert.Contains(t, cfg.Metrics, langGo)
 	})
 	t.Run("without --languages nothing is detected in time", func(t *testing.T) {
+		testenv.SkipOnWindows(t, "a 1ns timer can fire after the scan of a small tree")
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		_, stderr, code := runCdd(t, dir, "init", "--yes", "--scan-timeout", "1ns")
@@ -351,6 +354,7 @@ func TestGuardExisting(t *testing.T) {
 		assert.False(t, done)
 	})
 	t.Run("a stat failure other than not-exist is reported", func(t *testing.T) {
+		testenv.SkipOnWindows(t, "a path below a regular file is reported as not existing")
 		dir := t.TempDir()
 		file := filepath.Join(dir, "regular")
 		require.NoError(t, os.WriteFile(file, nil, 0o644))

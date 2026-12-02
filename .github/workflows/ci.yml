@@ -45,3 +45,18 @@ jobs:
       - run: ./bin/cdd version
       - name: the repository passes its own check
         run: ./bin/cdd check
+
+  # The release ships macOS and Windows binaries, so the tests run there too,
+  # before a tag can be cut.
+  test-platforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test ./...

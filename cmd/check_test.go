@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,17 @@ func writeFixtureFile(t *testing.T, dir, rel, src string) {
 	path := filepath.Join(dir, filepath.FromSlash(rel))
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(src), 0o644))
+}
+
+// missingPathError is the message for rel, a path under dir that does not
+// exist: the path with forward slashes, then the operating system's reason,
+// which differs between Unix and Windows.
+func missingPathError(t *testing.T, dir, rel string) string {
+	t.Helper()
+	_, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel)))
+	var pathErr *fs.PathError
+	require.ErrorAs(t, err, &pathErr)
+	return rel + ": " + pathErr.Err.Error()
 }
 
 // editConfig rewrites the fixture configuration, replacing each old/new pair
@@ -452,7 +464,7 @@ func TestCheckMissingPathIsAnError(t *testing.T) {
 	stdout, stderr, code := runCdd(t, dir, "check", filepath.Join("src", "missing.ts"))
 	assert.Equal(t, 1, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "src/missing.ts: no such file or directory")
+	assert.Contains(t, stderr, missingPathError(t, dir, "src/missing.ts"))
 	assert.NotContains(t, stderr, "lstat")
 }
 
@@ -464,14 +476,14 @@ func TestCheckMissingPathIsNamedLikeOtherPathErrors(t *testing.T) {
 	writeTSFixture(t, dir)
 	writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)
 
-	for _, tc := range []struct{ arg, want string }{
-		{"nope", "nope: no such file or directory"},
-		{"src," + filepath.Join("src", "nope.ts"), "src/nope.ts: no such file or directory"},
+	for _, tc := range []struct{ arg, missing string }{
+		{"nope", "nope"},
+		{"src," + filepath.Join("src", "nope.ts"), "src/nope.ts"},
 	} {
 		stdout, stderr, code := runCdd(t, dir, "check", tc.arg)
 		assert.Equal(t, 1, code, tc.arg)
 		assert.Empty(t, stdout, tc.arg)
-		assert.Contains(t, stderr, tc.want, tc.arg)
+		assert.Contains(t, stderr, missingPathError(t, dir, tc.missing), tc.arg)
 		assert.NotContains(t, stderr, "lstat", tc.arg)
 	}
 }

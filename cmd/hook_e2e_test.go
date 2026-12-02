@@ -20,11 +20,21 @@ func buildCdd(t *testing.T) string {
 	_, file, _, ok := runtime.Caller(0)
 	require.True(t, ok)
 	bin := t.TempDir()
-	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", filepath.Join(bin, "cdd"), ".")
+	cmd := exec.CommandContext(context.Background(), "go", "build", "-o", cddBinary(bin), ".")
 	cmd.Dir = filepath.Dir(filepath.Dir(file))
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, "go build: %s", out)
 	return bin
+}
+
+// cddBinary is the path of the cdd executable in dir; Windows runs only a
+// file with an .exe extension.
+func cddBinary(dir string) string {
+	name := "cdd"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(dir, name)
 }
 
 // e2eEnv runs programs by absolute path with a PATH of its own, which is
@@ -73,7 +83,7 @@ func TestHookGitEndToEnd(t *testing.T) { // TC-E1, TC-E2
 	bin := buildCdd(t)
 	dir := t.TempDir()
 	withCdd := e2eEnv{
-		dir: dir, cdd: filepath.Join(bin, "cdd"), git: gitPath,
+		dir: dir, cdd: cddBinary(bin), git: gitPath,
 		path: bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 	}
 	withoutCdd := withCdd

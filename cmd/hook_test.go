@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/githook"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // hookRepo is a repository with a configuration and no hook yet.
@@ -62,10 +63,12 @@ func TestHookGitInstalls(t *testing.T) { // TC-C4
 
 	stdout, stderr, code := runCdd(t, dir, "hook", "git")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Equal(t, "installed pre-commit hook at .git/hooks/pre-commit\n", stdout)
+	assert.Equal(t, "installed pre-commit hook at "+filepath.FromSlash(".git/hooks/pre-commit")+"\n", stdout)
 	info, err := os.Stat(defaultHook(dir))
 	require.NoError(t, err)
-	assert.NotZero(t, info.Mode()&0o111, "executable")
+	if testenv.HasUnixPermissions {
+		assert.NotZero(t, info.Mode()&0o111, "executable")
+	}
 	body := readHookFile(t, defaultHook(dir))
 	assert.Contains(t, body, githook.Block(""))
 	assert.NotContains(t, body, "--config")
@@ -78,7 +81,7 @@ func TestHookGitTwiceUpdates(t *testing.T) { // TC-C5
 
 	stdout, _, code := runCdd(t, dir, "hook", "git")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "updated pre-commit hook at .git/hooks/pre-commit\n", stdout)
+	assert.Equal(t, "updated pre-commit hook at "+filepath.FromSlash(".git/hooks/pre-commit")+"\n", stdout)
 	assert.Equal(t, first, readHookFile(t, defaultHook(dir)))
 }
 
@@ -88,7 +91,7 @@ func TestHookGitHonorsHooksPath(t *testing.T) { // TC-C6
 
 	stdout, stderr, code := runCdd(t, dir, "hook", "git")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Equal(t, "installed pre-commit hook at .githooks/pre-commit\n", stdout)
+	assert.Equal(t, "installed pre-commit hook at "+filepath.FromSlash(".githooks/pre-commit")+"\n", stdout)
 	assert.FileExists(t, filepath.Join(dir, ".githooks", "pre-commit"))
 	assert.NoFileExists(t, defaultHook(dir))
 }
@@ -158,7 +161,7 @@ func TestHookGitRemove(t *testing.T) { // TC-C11
 
 	stdout, _, code := runCdd(t, dir, "hook", "git", "--remove")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "removed cdd hook from .git/hooks/pre-commit\n", stdout)
+	assert.Equal(t, "removed cdd hook from "+filepath.FromSlash(".git/hooks/pre-commit")+"\n", stdout)
 	assert.NoFileExists(t, defaultHook(dir))
 }
 
@@ -168,7 +171,7 @@ func TestHookGitRemoveWithoutHook(t *testing.T) { // TC-C12
 
 	stdout, _, code := runCdd(t, dir, "hook", "git", "--remove")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "no cdd hook found at .git/hooks/pre-commit\n", stdout)
+	assert.Equal(t, "no cdd hook found at "+filepath.FromSlash(".git/hooks/pre-commit")+"\n", stdout)
 }
 
 func TestHookGitRemoveKeepsAForeignBody(t *testing.T) { // TC-C13

@@ -11,6 +11,13 @@ major is still 0). Each entry ends with the issue or PR it came from.
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, `cdd init` writes `cdd.config.yaml` with LF line endings, the
+  same as on Linux and macOS. The release built the Windows binary from a
+  checkout with CRLF line endings, so the config template embedded in it
+  had them too. (#46)
+
 ## [0.2.0] - 2026-10-27
 
 ### Added

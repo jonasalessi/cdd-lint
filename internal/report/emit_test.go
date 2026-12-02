@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 func TestEmitToStdout(t *testing.T) {
@@ -46,7 +47,9 @@ func TestEmitToFile(t *testing.T) {
 
 	info, err := os.Stat(target)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(outputFileMode), info.Mode().Perm())
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(outputFileMode), info.Mode().Perm())
+	}
 }
 
 func TestEmitResolvesTheOutputFileAgainstTheRunRoot(t *testing.T) {
@@ -156,6 +159,7 @@ func TestEmitUnknownFormatWritesNothing(t *testing.T) {
 }
 
 func TestEmitUnwritableFile(t *testing.T) {
+	testenv.SkipOnWindows(t, "a read-only directory still accepts new files")
 	root := t.TempDir()
 	require.NoError(t, os.Chmod(root, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })

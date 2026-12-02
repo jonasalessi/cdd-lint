@@ -3,6 +3,7 @@ package analyze
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -271,7 +272,10 @@ func TestRunPathsReportsAMissingPath(t *testing.T) {
 	_, err := runPaths(t, root, testConfig(langAlpha), []string{"src/missing.alpha"}, alpha)
 
 	require.ErrorIs(t, err, os.ErrNotExist)
-	assert.EqualError(t, err, "src/missing.alpha: no such file or directory")
+	_, statErr := os.Lstat(filepath.Join(root, "src", "missing.alpha"))
+	var pathErr *fs.PathError
+	require.ErrorAs(t, statErr, &pathErr)
+	assert.EqualError(t, err, "src/missing.alpha: "+pathErr.Err.Error(), "the path, then the operating system's reason")
 }
 
 func TestRunPathsCanceledContextStopsCollection(t *testing.T) {
