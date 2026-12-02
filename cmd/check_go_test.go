@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // goAppDir is where the Go fixtures put their sources, one package below the
@@ -325,6 +326,7 @@ func TestCheckGoSkipsGeneratedFiles(t *testing.T) {
 // TestCheckGoTimeoutReportsPartially (TC-I11): the Go analyzer honors the
 // deadline through its ctx.Err() check.
 func TestCheckGoTimeoutReportsPartially(t *testing.T) {
+	testenv.SkipOnWindows(t, coarseTimer)
 	dir := t.TempDir()
 	writeGoProject(t, dir)
 	for _, name := range []string{"a", "b", "c", "d"} {

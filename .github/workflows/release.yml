@@ -2,8 +2,11 @@ name: release
 
 # A pushed v* tag builds the archives on every supported platform, then one
 # job publishes the GitHub release with the matching CHANGELOG section as its
-# notes. workflow_dispatch runs the build alone, to try the matrix without
-# publishing anything.
+# notes and a signed build provenance for every archive. workflow_dispatch
+# runs the build alone, to try the matrix without publishing anything.
+#
+# Actions are pinned to a commit SHA, so a moved tag cannot change what runs
+# with write access; Dependabot updates the SHA and the version comment.
 on:
   push:
     tags: ["v*"]
@@ -18,7 +21,47 @@ env:
   CGO_ENABLED: "1"
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      number: ${{ steps.version.outputs.number }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      commit: ${{ steps.version.outputs.commit }}
+      date: ${{ steps.version.outputs.date }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # The tag must be strict SemVer and name the checked-out commit. Any
+      # other build gets a dev version that sorts after the last tag. The
+      # date is the commit time, so a rebuild of one tag is the same binary.
+      - id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            scripts/check-semver.sh "$GITHUB_REF_NAME"
+          fi
+          version=$(scripts/version.sh)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "the tag $GITHUB_REF_NAME does not match the version $version" >&2
+            exit 1
+          fi
+          number=${version#v}
+          case ${number%%+*} in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          {
+            echo "version=$version"
+            echo "number=$number"
+            echo "prerelease=$prerelease"
+            echo "commit=$(git rev-parse --short=7 HEAD)"
+            echo "date=$(TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)"
+          } | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -32,33 +75,61 @@ jobs:
     defaults:
       run:
         shell: bash
+    # GOOS and GOARCH name the target, so the binary is built for the platform
+    # its archive names, or the cgo build fails. A runner of another platform
+    # can never ship an archive under the wrong name.
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      NUMBER: ${{ needs.version.outputs.number }}
+      COMMIT: ${{ needs.version.outputs.commit }}
+      DATE: ${{ needs.version.outputs.date }}
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.goarch }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.goos != 'linux'
         with:
           go-version-file: go.mod
 
-      - name: build
-        env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
+      # Linking against the runner's glibc would tie the binary to that glibc
+      # version or newer. The image in build/release links it statically
+      # against musl instead.
+      - name: build (static, musl)
+        if: matrix.goos == 'linux'
         run: |
-          version="$GITHUB_REF_NAME"
-          [ "$GITHUB_REF_TYPE" = tag ] || version="dev-${GITHUB_SHA::7}"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          exe=cdd; [ "$GOOS" = windows ] && exe=cdd.exe
-          go build -trimpath -ldflags "-s -w \
-            -X github.com/jonasalessi/cdd-lint/cmd.version=$version \
-            -X github.com/jonasalessi/cdd-lint/cmd.commit=${GITHUB_SHA::7} \
-            -X github.com/jonasalessi/cdd-lint/cmd.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            -o "stage/$exe" .
-          "stage/$exe" version
+          docker build -q -t cdd-release-build build/release
+          mkdir stage
+          docker run --rm -v "$PWD:/src" -w /src \
+            -e VERSION -e COMMIT -e DATE -e CGO_ENABLED -e GOOS -e GOARCH -e LINK=static \
+            cdd-release-build scripts/build-release.sh
+          file stage/cdd | grep -F 'statically linked'
+
+      - name: build
+        if: matrix.goos != 'linux'
+        run: scripts/build-release.sh
+
+      # The binary checks this repository, so every Tree-sitter parser runs
+      # on the platform it ships for. Linux also runs it on an old glibc and
+      # on musl to prove the static link. The images are pinned by digest.
+      - name: smoke test
+        env:
+          OLD_GLIBC_IMAGE: debian:11.11-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd
+          MUSL_IMAGE: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        run: |
+          exe=stage/cdd; [ "${{ matrix.goos }}" = windows ] && exe=stage/cdd.exe
+          "$exe" check
+          if [ "${{ matrix.goos }}" = linux ]; then
+            for image in "$OLD_GLIBC_IMAGE" "$MUSL_IMAGE"; do
+              docker run --rm -v "$PWD:/src" -w /src "$image" stage/cdd check
+            done
+          fi
 
       - name: package
         run: |
           cp LICENSE README.md CHANGELOG.md stage/
           mkdir dist
-          name="cdd_${VERSION}_${{ matrix.goos }}_${{ matrix.goarch }}"
+          name="cdd_${NUMBER}_${{ matrix.goos }}_${{ matrix.goarch }}"
           if [ "${{ matrix.goos }}" = windows ]; then
             (cd stage && 7z a -tzip "../dist/$name.zip" . >/dev/null)
           else
@@ -66,24 +137,30 @@ jobs:
           fi
           ls -l dist
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cdd_${{ matrix.goos }}_${{ matrix.goarch }}
           path: dist/*
           if-no-files-found: error
 
   publish:
-    needs: build
+    needs: [version, build]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      NUMBER: ${{ needs.version.outputs.number }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true
@@ -91,28 +168,46 @@ jobs:
       - name: checksums
         run: |
           cd dist
-          sha256sum cdd_* > "cdd_${GITHUB_REF_NAME}_checksums.txt"
-          cat "cdd_${GITHUB_REF_NAME}_checksums.txt"
+          sha256sum cdd_* > "cdd_${NUMBER}_checksums.txt"
+          cat "cdd_${NUMBER}_checksums.txt"
 
+      # Users verify an archive with:
+      #   gh attestation verify <archive> -R jonasalessi/cdd-lint
+      - name: build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: dist/cdd_${{ needs.version.outputs.number }}_checksums.txt
+
+      # A pre-release without its own CHANGELOG section takes the Unreleased
+      # section, which lists what it previews.
       - name: release notes from the changelog
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          awk -v v="$version" '
-            /^## \[/ { printing = index($0, "## [" v "]") == 1 }
-            printing && !/^## \[/ { print }
-          ' CHANGELOG.md > notes.md
-          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          section() {
+            awk -v v="$1" '
+              /^## \[/ { printing = index($0, "## [" v "]") == 1 }
+              printing && !/^## \[/ { print }
+            ' CHANGELOG.md
+          }
+          section "$NUMBER" > notes.md
+          if [ ! -s notes.md ] && [ "$PRERELEASE" = true ]; then
+            section Unreleased > notes.md
+          fi
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $NUMBER" >&2; exit 1; }
           cat notes.md
 
       - name: create the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "cdd $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+        run: |
+          flags=""
+          [ "$PRERELEASE" = true ] && flags="--prerelease"
+          gh release create "$GITHUB_REF_NAME" dist/* $flags \
+            --title "cdd $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
 
       - name: smoke test go install
         env:
           GOPROXY: direct
           GONOSUMDB: github.com/jonasalessi/cdd-lint
         run: |
-          go install "github.com/jonasalessi/cdd-lint@$GITHUB_REF_NAME"
-          "$(go env GOPATH)/bin/cdd-lint" version
+          go install "github.com/jonasalessi/cdd-lint/cmd/cdd@$GITHUB_REF_NAME"
+          "$(go env GOPATH)/bin/cdd" version

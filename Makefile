@@ -1,4 +1,4 @@
-.PHONY: setup check build test cover lint fmt check-literals
+.PHONY: setup check build test test-scripts cover lint fmt check-literals
 
 # The TypeScript analyzer embeds Tree-sitter through cgo; a C compiler is required.
 export CGO_ENABLED = 1
@@ -6,9 +6,11 @@ export CGO_ENABLED = 1
 GOLANGCI_LINT_VERSION = v2.15.0
 GOLANGCI_LINT = bin/golangci-lint
 
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
-DATE    ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+# The date is the commit time, not the build time, so two builds of one commit
+# get the same version line.
+VERSION ?= $(shell scripts/version.sh || echo v0.0.0-dev)
+COMMIT  ?= $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo none)
+DATE    ?= $(shell TZ=UTC0 git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo unknown)
 LDFLAGS  = -X github.com/jonasalessi/cdd-lint/cmd.version=$(VERSION) \
            -X github.com/jonasalessi/cdd-lint/cmd.commit=$(COMMIT) \
            -X github.com/jonasalessi/cdd-lint/cmd.date=$(DATE)
@@ -20,7 +22,7 @@ setup:
 	@echo "Git hooks installed from .githooks/"
 
 ## check: the definition of done — build, test, lint, and every Go file already gofmt-clean
-check: build test lint
+check: build test test-scripts lint
 	@unformatted=$$(gofmt -l .); if [ -n "$$unformatted" ]; then \
 		echo "gofmt would change these files; run make fmt:"; \
 		echo "$$unformatted"; \
@@ -29,11 +31,15 @@ check: build test lint
 
 ## build: compile the cdd binary into bin/ with version info injected
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/cdd .
+	go build -ldflags "$(LDFLAGS)" -o bin/cdd ./cmd/cdd
 
 ## test: run every test with the race detector on
 test:
 	go test ./... -race
+
+## test-scripts: test the release scripts (SemVer tag check and build version)
+test-scripts:
+	sh scripts/version_test.sh
 
 ## cover: run the tests and print per-function coverage
 cover:

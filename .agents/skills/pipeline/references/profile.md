@@ -19,7 +19,7 @@
 | --- | --- |
 | Setup after clone | `make setup` |
 | Gate | `make check` |
-| Hosted CI | `.github/workflows/ci.yml` (jobs `lint`: `make lint`; `test`: `make cover`, Codecov upload, `make build`, `./bin/cdd version`, `./bin/cdd check`) |
+| Hosted CI | `.github/workflows/ci.yml` (jobs `lint`: `make lint`; `test`: `make cover`, `make test-scripts`, Codecov upload, `make build`, `./bin/cdd version`, `./bin/cdd check`; `test-platforms`: `go test ./...` on `macos-latest` and `windows-latest`) |
 | Real entry point | `make build`; then in an empty temp dir: `<repo>/bin/cdd init --yes --languages go`, write `demo.go` with one `func` holding an `if`, run `<repo>/bin/cdd check --all --explain` (add `--format json` for the editor contract) |
 
 ## Dependencies
@@ -37,7 +37,7 @@
 | Fact | Value |
 | --- | --- |
 | Changelog | `CHANGELOG.md`, Keep a Changelog: one line under `## [Unreleased]` in `Fixed`, `Added`, `Changed` or `Removed`, `**Breaking**` in front for a public-surface change; line ends with `(#<issue>)` or `(#<pr>)`; Fixed only = patch, Added/Changed/Removed = minor, Breaking = major (minor while major is 0); release moves the section to `## [X.Y.Z] - YYYY-MM-DD` |
-| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` builds `cdd_<tag>_<os>_<arch>` archives (linux amd64/arm64, darwin amd64/arm64, windows amd64), `cdd_<tag>_checksums.txt`, and `gh release create` with the changelog section as notes, then smoke-tests `go install github.com/jonasalessi/cdd-lint@<tag>` |
+| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` rejects a tag that is not strict SemVer (`scripts/check-semver.sh`), builds `cdd_<version without v>_<os>_<arch>` archives (linux amd64/arm64 statically linked against musl in the digest-pinned image `build/release/Dockerfile`, darwin amd64/arm64, windows amd64), `cdd_<version without v>_checksums.txt`, a build provenance attestation for every archive, and `gh release create` with the changelog section as notes (`--prerelease` for a `-pre` tag), then smoke-tests `go install github.com/jonasalessi/cdd-lint/cmd/cdd@<tag>`, which installs the binary `cdd` |
 
 ## Docs and contracts
 
@@ -59,8 +59,8 @@
 | Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang`; agent event JSON on stdin: `cmd/check_agent.go` |
 | Network calls | none in the binary; CI Codecov upload and release `go install` |
 | Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
-| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (`contents: write` only on `publish`) |
-| Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action pins in `.github/workflows/*.yml` |
+| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`) |
+| Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action SHA pins in `.github/workflows/*.yml`, image digests in `build/release/Dockerfile` and the `release.yml` smoke test |
 
 | Actor | Controls |
 | --- | --- |

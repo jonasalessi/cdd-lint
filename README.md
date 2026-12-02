@@ -34,7 +34,7 @@ somewhere between 20 and 40, and comes down as the code improves.
 ## Installation
 
 ```sh
-go install github.com/jonasalessi/cdd-lint@latest
+go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest
 ```
 
 That build needs Go 1.26 or newer and a C compiler. The TypeScript, Kotlin
@@ -56,7 +56,16 @@ make build      # writes bin/cdd with version, commit and date injected
 
 Each [release](https://github.com/jonasalessi/cdd-lint/releases) also ships
 a prebuilt archive for Linux, macOS and Windows with a SHA-256 checksum
-file, and [CHANGELOG.md](CHANGELOG.md) lists what changed in it.
+file, and [CHANGELOG.md](CHANGELOG.md) lists what changed in it. Archives
+are named `cdd_<version>_<os>_<arch>`, for example
+`cdd_0.3.0_linux_amd64.tar.gz`. The Linux binaries are statically linked,
+so they run on any distribution, glibc or musl. Each archive has a signed
+build provenance; check that GitHub Actions built it from this repository
+with:
+
+```sh
+gh attestation verify cdd_0.3.0_linux_amd64.tar.gz -R jonasalessi/cdd-lint
+```
 
 ## Usage
 

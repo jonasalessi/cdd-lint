@@ -309,7 +309,7 @@ func TestInitTimeoutFlag(t *testing.T) {
 
 func TestInitScanTimeoutTruncation(t *testing.T) {
 	t.Run("with --languages the result is unaffected", func(t *testing.T) {
-		testenv.SkipOnWindows(t, "a 1ns timer can fire after the scan of a small tree")
+		testenv.SkipOnWindows(t, coarseTimer)
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		_, stderr, code := runCdd(t, dir, "init", "--yes", "--scan-timeout", "1ns", "--languages", "go")
@@ -319,7 +319,7 @@ func TestInitScanTimeoutTruncation(t *testing.T) {
 		assert.Contains(t, cfg.Metrics, langGo)
 	})
 	t.Run("without --languages nothing is detected in time", func(t *testing.T) {
-		testenv.SkipOnWindows(t, "a 1ns timer can fire after the scan of a small tree")
+		testenv.SkipOnWindows(t, coarseTimer)
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		_, stderr, code := runCdd(t, dir, "init", "--yes", "--scan-timeout", "1ns")
