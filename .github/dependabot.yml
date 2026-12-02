@@ -6,6 +6,12 @@ updates:
       interval: weekly
     commit-message:
       prefix: build
+  - package-ecosystem: docker
+    directory: /build/release
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
   - package-ecosystem: github-actions
     directory: /
     schedule:

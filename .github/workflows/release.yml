@@ -88,18 +88,16 @@ jobs:
           go-version-file: go.mod
 
       # Linking against the runner's glibc would tie the binary to that glibc
-      # version or newer. Alpine links it statically against musl instead.
+      # version or newer. The image in build/release links it statically
+      # against musl instead.
       - name: build (static, musl)
         if: matrix.goos == 'linux'
         run: |
-          go_minor=$(sed -n 's/^go \([0-9]*\.[0-9]*\).*/\1/p' go.mod)
+          docker build -q -t cdd-release-build build/release
           mkdir stage
           docker run --rm -v "$PWD:/src" -w /src \
             -e VERSION -e COMMIT -e DATE -e CGO_ENABLED -e LINK=static \
-            "golang:$go_minor-alpine" \
-            sh -c 'apk add --no-cache build-base git >/dev/null &&
-                   git config --global --add safe.directory /src &&
-                   scripts/build-release.sh'
+            cdd-release-build scripts/build-release.sh
           file stage/cdd | grep -F 'statically linked'
 
       - name: build
@@ -107,14 +105,17 @@ jobs:
         run: scripts/build-release.sh
 
       # The binary checks this repository, so every Tree-sitter parser runs
-      # on the platform it ships for. Linux also runs it on old and musl
-      # distributions to prove the static link.
+      # on the platform it ships for. Linux also runs it on an old glibc and
+      # on musl to prove the static link. The images are pinned by digest.
       - name: smoke test
+        env:
+          OLD_GLIBC_IMAGE: debian:11.11-slim@sha256:e5b6442dd2e9684cf5e87d8338b5968f3b348636fc0be6d7850a381e3731a2bd
+          MUSL_IMAGE: alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
         run: |
           exe=stage/cdd; [ "${{ matrix.goos }}" = windows ] && exe=stage/cdd.exe
           "$exe" check
           if [ "${{ matrix.goos }}" = linux ]; then
-            for image in debian:bullseye-slim alpine:3; do
+            for image in "$OLD_GLIBC_IMAGE" "$MUSL_IMAGE"; do
               docker run --rm -v "$PWD:/src" -w /src "$image" stage/cdd check
             done
           fi
