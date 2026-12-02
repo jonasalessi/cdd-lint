@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -63,7 +62,7 @@ func TestHookClaudeEndToEnd(t *testing.T) { // TC-E1
 	bin := buildCdd(t)
 	dir := t.TempDir()
 	env := e2eEnv{
-		dir: dir, cdd: filepath.Join(bin, "cdd"), sh: shPath,
+		dir: dir, cdd: cddBinary(bin), sh: shPath,
 		path: bin + string(os.PathListSeparator) + os.Getenv("PATH"),
 	}
 	writeTSFixture(t, dir)

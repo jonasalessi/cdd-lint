@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 func hookIn(t *testing.T) string {
@@ -42,7 +44,9 @@ func TestInstallCreatesTheFile(t *testing.T) { // TC-H1
 	require.NoError(t, Install(path, block))
 
 	assert.Equal(t, "#!/bin/sh\n\n"+block+"\n", read(t, path))
-	assert.Equal(t, os.FileMode(0o755), mode(t, path))
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(0o755), mode(t, path))
+	}
 }
 
 func TestInstallInsertsAfterTheShebang(t *testing.T) { // TC-H2
@@ -95,6 +99,7 @@ func TestInstallReplacesTheBlockInPlace(t *testing.T) { // TC-H6
 }
 
 func TestInstallMakesTheFileExecutable(t *testing.T) { // TC-H7
+	testenv.SkipOnWindows(t, "a file has no executable bit")
 	t.Run("0644 becomes 0755", func(t *testing.T) {
 		path := hookIn(t)
 		write(t, path, "#!/bin/sh\n", 0o644)
@@ -187,7 +192,9 @@ func TestRemoveRestoresAForeignBody(t *testing.T) { // TC-H13
 	require.NoError(t, err)
 	assert.True(t, removed)
 	assert.Equal(t, "#!/bin/bash\nnpm test\n", read(t, path))
-	assert.Equal(t, os.FileMode(0o700), mode(t, path))
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(0o700), mode(t, path))
+	}
 }
 
 func TestInstalled(t *testing.T) { // TC-H14
@@ -219,6 +226,7 @@ func TestFailedWriteLeavesNoTempFile(t *testing.T) { // TC-H16
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
+	testenv.SkipOnWindows(t, "a read-only directory still accepts new files")
 	dir := t.TempDir()
 	require.NoError(t, os.Chmod(dir, 0o555))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })

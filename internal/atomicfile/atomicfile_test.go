@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 func read(t *testing.T, path string) string {
@@ -37,7 +39,9 @@ func TestWriteCreatesTheFileWithItsMode(t *testing.T) {
 	assert.Equal(t, "{}\n", read(t, path))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	}
 	assert.Equal(t, []string{"settings.json"}, entries(t, dir))
 }
 

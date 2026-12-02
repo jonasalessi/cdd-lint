@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 const (
@@ -87,7 +89,9 @@ func TestClaudeInstallCreatesTheFile(t *testing.T) { // TC-K1
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	}
 	content := readSettingsFile(t, path)
 	assert.True(t, strings.HasSuffix(content, "\n"))
 	assert.Contains(t, content, `"matcher": "Edit|Write"`)
@@ -309,6 +313,7 @@ func TestClaudeFailedWriteLeavesNoTemp(t *testing.T) { // TC-K14
 	if os.Geteuid() == 0 {
 		t.Skip("root ignores directory permissions")
 	}
+	testenv.SkipOnWindows(t, "a read-only directory still accepts new files")
 	dir := filepath.Join(t.TempDir(), ".claude")
 	require.NoError(t, os.Mkdir(dir, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })

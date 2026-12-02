@@ -45,7 +45,7 @@ func TestHookClaudeInstalls(t *testing.T) { // TC-C3
 
 	stdout, stderr, code := runCdd(t, dir, "hook", "claude")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Equal(t, "installed claude hook at "+claudeSettingsRel+"\n", stdout)
+	assert.Equal(t, "installed claude hook at "+filepath.FromSlash(claudeSettingsRel)+"\n", stdout)
 	body := readSettings(t, claudeSettings(dir))
 	assert.Contains(t, body, `"command": "cdd check --agent claude"`)
 	assert.Contains(t, body, `"matcher": "Edit|Write"`)
@@ -60,7 +60,7 @@ func TestHookClaudeTwiceUpdates(t *testing.T) { // TC-C4
 
 	stdout, _, code := runCdd(t, dir, "hook", "claude")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "updated claude hook at "+claudeSettingsRel+"\n", stdout)
+	assert.Equal(t, "updated claude hook at "+filepath.FromSlash(claudeSettingsRel)+"\n", stdout)
 	assert.Equal(t, first, readSettings(t, claudeSettings(dir)))
 }
 
@@ -70,7 +70,7 @@ func TestHookClaudeLocal(t *testing.T) { // TC-C5
 
 	stdout, _, code := runCdd(t, dir, "hook", "claude", "--local")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "installed claude hook at .claude/settings.local.json\n", stdout)
+	assert.Equal(t, "installed claude hook at "+filepath.FromSlash(".claude/settings.local.json")+"\n", stdout)
 	assert.FileExists(t, filepath.Join(dir, ".claude", "settings.local.json"))
 	assert.NoFileExists(t, claudeSettings(dir))
 }
@@ -131,12 +131,12 @@ func TestHookClaudeRemove(t *testing.T) { // TC-C9
 
 	stdout, _, code := runCdd(t, dir, "hook", "claude", "--remove")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "removed cdd hook from "+claudeSettingsRel+"\n", stdout)
+	assert.Equal(t, "removed cdd hook from "+filepath.FromSlash(claudeSettingsRel)+"\n", stdout)
 	assert.NoFileExists(t, claudeSettings(dir))
 
 	stdout, _, code = runCdd(t, dir, "hook", "claude", "--remove")
 	assert.Equal(t, 0, code)
-	assert.Equal(t, "no cdd hook found at "+claudeSettingsRel+"\n", stdout)
+	assert.Equal(t, "no cdd hook found at "+filepath.FromSlash(claudeSettingsRel)+"\n", stdout)
 }
 
 func TestHookClaudeRejectsArguments(t *testing.T) { // TC-C10

@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 func builtConfig(t *testing.T) *config.Config {
@@ -24,7 +26,9 @@ func TestWriteCreatesLoadableFile(t *testing.T) {
 
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	if testenv.HasUnixPermissions {
+		assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+	}
 
 	loaded, err := config.Load(path)
 	require.NoError(t, err)
