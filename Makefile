@@ -37,9 +37,10 @@ build:
 test:
 	go test ./... -race
 
-## test-scripts: test the shell scripts (SemVer tag check, build version, pipeline-reader guard; the guard needs jq)
+## test-scripts: test the shell scripts (SemVer tag check, build version, Homebrew formula, pipeline-reader guard; the guard needs jq)
 test-scripts:
 	sh scripts/version_test.sh
+	sh scripts/homebrew-formula_test.sh
 	sh .claude/hooks/pipeline-reader-guard_test.sh
 
 ## cover: run the tests and print per-function coverage
