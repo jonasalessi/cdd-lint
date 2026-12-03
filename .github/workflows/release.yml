@@ -211,3 +211,51 @@ jobs:
         run: |
           go install "github.com/jonasalessi/cdd-lint/cmd/cdd@$GITHUB_REF_NAME"
           "$(go env GOPATH)/bin/cdd" version
+
+  # A pre-release does not move the formula. The tap needs its own token,
+  # because github.token cannot write to another repository.
+  homebrew:
+    needs: [version, publish]
+    if: github.ref_type == 'tag' && needs.version.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      NUMBER: ${{ needs.version.outputs.number }}
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    steps:
+      - name: check the tap token
+        if: env.HAS_TAP_TOKEN != 'true'
+        run: echo "::warning::HOMEBREW_TAP_TOKEN is not set, so jonasalessi/homebrew-tap still has the previous version"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TAP_TOKEN == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TAP_TOKEN == 'true'
+        with:
+          repository: jonasalessi/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: write the formula
+        if: env.HAS_TAP_TOKEN == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" -p "cdd_${NUMBER}_checksums.txt" -D dist
+          scripts/homebrew-formula.sh "$NUMBER" "dist/cdd_${NUMBER}_checksums.txt" > tap/Formula/cdd.rb
+          git -C tap diff
+
+      - name: push the formula
+        if: env.HAS_TAP_TOKEN == 'true'
+        working-directory: tap
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/cdd.rb
+          git diff --cached --quiet && { echo "the formula already has $NUMBER"; exit 0; }
+          git commit -m "feat: update cdd to $NUMBER"
+          git push

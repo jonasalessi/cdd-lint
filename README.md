@@ -33,6 +33,30 @@ somewhere between 20 and 40, and comes down as the code improves.
 
 ## Installation
 
+On macOS and Linux, install the prebuilt binary with
+[Homebrew](https://brew.sh):
+
+```sh
+brew install jonasalessi/tap/cdd
+```
+
+Upgrade it with `brew upgrade cdd`.
+
+Or run the install script. It downloads the binary for your system,
+verifies its checksum and puts it in `~/.local/bin`. Use the command for
+the download tool you have:
+
+```sh
+sh -c "$(curl -fsSL https://raw.githubusercontent.com/jonasalessi/cdd-lint/main/install.sh)"
+sh -c "$(wget -qO- https://raw.githubusercontent.com/jonasalessi/cdd-lint/main/install.sh)"
+sh -c "$(fetch -o - https://raw.githubusercontent.com/jonasalessi/cdd-lint/main/install.sh)"
+```
+
+Run it again to upgrade. Set `CDD_VERSION=v0.3.0` to install one version,
+and `CDD_INSTALL_DIR` to install into another folder.
+
+Or build it with Go:
+
 ```sh
 go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest
 ```
@@ -66,6 +90,20 @@ with:
 ```sh
 gh attestation verify cdd_0.3.0_linux_amd64.tar.gz -R jonasalessi/cdd-lint
 ```
+
+**macOS: "Apple could not verify “cdd” is free of malware"**
+
+If macOS shows this message when you run `cdd`, run this command in the
+folder that contains `cdd`, then run `cdd` again:
+
+```sh
+xattr -d com.apple.quarantine ./cdd
+```
+
+macOS shows the message because the binary is not signed with an Apple
+Developer ID, and the browser marked the downloaded file. To avoid the
+message, install with Homebrew or the install script, or download with
+`curl`, `wget` or `gh release download`. These do not mark the file.
 
 ## Usage
 
