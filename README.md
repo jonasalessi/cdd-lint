@@ -78,15 +78,19 @@ with:
 gh attestation verify cdd_0.3.0_linux_amd64.tar.gz -R jonasalessi/cdd-lint
 ```
 
-The macOS binaries are not signed with an Apple Developer ID. When a
-browser downloads the archive, macOS marks the file, and the first run
-stops with "Apple could not verify cdd is free of malware". Homebrew,
-`curl` and `gh release download` do not add that mark. For a file that
-has it, remove the mark after you verify the archive:
+**macOS: "Apple could not verify “cdd” is free of malware"**
+
+If macOS shows this message when you run `cdd`, run this command in the
+folder that contains `cdd`, then run `cdd` again:
 
 ```sh
 xattr -d com.apple.quarantine ./cdd
 ```
+
+macOS shows the message because the binary is not signed with an Apple
+Developer ID, and the browser marked the downloaded file. To avoid the
+message, install with Homebrew, or download with `curl` or
+`gh release download`. These do not mark the file.
 
 ## Usage
 
