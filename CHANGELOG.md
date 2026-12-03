@@ -17,6 +17,10 @@ major is still 0). Each entry ends with the issue or PR it came from.
   Homebrew install runs on macOS without the Gatekeeper warning that a
   browser download of the unsigned binary gets. Each release updates the
   formula. (#52)
+- Install on macOS and Linux with one command and no Homebrew:
+  `sh -c "$(curl -fsSL https://raw.githubusercontent.com/jonasalessi/cdd-lint/main/install.sh)"`,
+  or the same with `wget` or `fetch`. The script verifies the checksum
+  and installs into `~/.local/bin`. (#52)
 
 ## [0.3.0] - 2026-12-03
 
