@@ -16,7 +16,7 @@ major is still 0). Each entry ends with the issue or PR it came from.
 - Install on macOS and Linux with `brew install jonasalessi/tap/cdd`. A
   Homebrew install runs on macOS without the Gatekeeper warning that a
   browser download of the unsigned binary gets. Each release updates the
-  formula. (#51)
+  formula. (#52)
 
 ## [0.3.0] - 2026-12-03
 
