@@ -33,6 +33,17 @@ somewhere between 20 and 40, and comes down as the code improves.
 
 ## Installation
 
+On macOS and Linux, install the prebuilt binary with
+[Homebrew](https://brew.sh):
+
+```sh
+brew install jonasalessi/tap/cdd
+```
+
+Upgrade it with `brew upgrade cdd`.
+
+Or build it with Go:
+
 ```sh
 go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest
 ```
@@ -65,6 +76,16 @@ with:
 
 ```sh
 gh attestation verify cdd_0.3.0_linux_amd64.tar.gz -R jonasalessi/cdd-lint
+```
+
+The macOS binaries are not signed with an Apple Developer ID. When a
+browser downloads the archive, macOS marks the file, and the first run
+stops with "Apple could not verify cdd is free of malware". Homebrew,
+`curl` and `gh release download` do not add that mark. For a file that
+has it, remove the mark after you verify the archive:
+
+```sh
+xattr -d com.apple.quarantine ./cdd
 ```
 
 ## Usage
