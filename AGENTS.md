@@ -8,7 +8,7 @@ and Intrinsic Complexity Points (ICPs). Written in Go, idiomatic per
 
 Read only the document the task needs:
 
-- `docs/cdd.md` when changing what a metric counts or how a limit is judged.
+- `docs/cdd.md` when changing what an item counts or how a limit is judged.
 - `docs/languages.md` for what each analyzer counts and its known limitations.
 - `docs/editor-integration.md` when changing output that the IntelliJ or
   VS Code plugin parses; it is a contract.
@@ -22,7 +22,7 @@ Read only the document the task needs:
 - A language is one directory, `internal/analyze/<id>/`, plus one line in
   `internal/languages/languages.go`. No other package may know a language
   exists.
-- Language, metric, mode and format ids are spelled out only in
+- Language, item, mode and format ids are spelled out only in
   `vocabulary.go`, `spec.go` and `stdlib.go`; `make check-literals` fails
   otherwise, so reach for the constants instead of quoting the check.
 - The `go-tree-sitter` binding pinned in `go.mod` is not bumped without

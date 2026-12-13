@@ -59,7 +59,7 @@ file is not gofmt-clean. The four targets it chains (`build`, `test`, `lint`,
 `fmt`) also run on their own.
 
 `make lint` also runs `make check-literals`, which fails if a language id,
-metric id or mode is spelled out as a string outside the places listed in
+item id or mode is spelled out as a string outside the places listed in
 the next section, or if a language-keyed table appears outside
 `internal/analyze/` and `internal/languages/`.
 

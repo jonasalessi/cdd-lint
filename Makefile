@@ -60,7 +60,7 @@ $(GOLANGCI_LINT):
 fmt:
 	gofmt -l -w .
 
-## check-literals: vocabulary ids (languages, metrics, modes, formats) may only be spelled out in
+## check-literals: vocabulary ids (languages, items, modes, formats) may only be spelled out in
 ## vocabulary.go and the language spec files, and language tables only in the language dirs
 check-literals:
 	go test ./internal/languages -count=1 -run '^TestLiterals$$'

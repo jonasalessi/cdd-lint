@@ -113,7 +113,7 @@ The source of the schema is `internal/report/schema.go`. The golden file
 | Field | Meaning |
 | --- | --- |
 | `name` | In `type` mode, the type name, qualified as `Scope.Name` when two units share a name. For code outside types, `<path> (outside types)`. In `file` mode, the path. |
-| `kind` | The declaration kind (for example `class`, `interface`, `enum`, `struct`), or `outside_types`, or `file`. |
+| `kind` | The declaration kind (for example `class`, `interface`, `enum`, `struct`), or `outside_types`, or `file`. In Go, `methods` is a unit of the methods of a type that no measured file declares, such as one in a generated file. |
 | `files` | The files of the unit. The declaration file is first. |
 | `line`, `col` | The declaration of a type unit. The first line of code outside types for an `outside_types` unit. `1`, `1` for a `file` unit. |
 | `side` | `production` or `test`. |
@@ -177,6 +177,8 @@ cdd check: PASS|WARN|FAIL violations=N at_limit=N units=N blocked=B root=R elaps
   icp: <path>:<line>:<col>-<end_line>:<end_col> <item> +<points>
 ```
 
+- `<name>` can hold spaces (`pkg/a.go (outside types)`): it runs from
+  the space after `<kind>` to the last ` icp=` of the line.
 - `files:` is present only when the unit has more than one file.
 - `items:` lists only the items that occurred, or `none`.
 - `icp:` lines are present only with `--explain`, one per occurrence.
