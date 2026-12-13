@@ -109,7 +109,7 @@ func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
 	a := newTestAnalyzer(t)
 	facts := collect(t, a, "class A { void f( }\n")
 	require.Len(t, facts.Warnings, 1)
-	assert.Contains(t, facts.Warnings[0], "syntax error")
+	assert.Equal(t, "syntax error at 1:11", facts.Warnings[0], "at the first error, not the start of the file")
 	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
 }
 

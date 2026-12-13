@@ -108,9 +108,9 @@ func TestDeclarationsRecordEveryMemberTypeUnderItsTopLevelType(t *testing.T) {
 
 func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
 	a := newTestAnalyzer(t)
-	facts := collect(t, a, "class A { fun f( }\n")
+	facts := collect(t, a, "package a\n\nclass A {\n    fun f( {\n}\n")
 	require.Len(t, facts.Warnings, 1)
-	assert.Contains(t, facts.Warnings[0], "syntax error")
+	assert.Equal(t, "syntax error at 3:9", facts.Warnings[0], "at the first error, not the start of the file")
 	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
 }
 
