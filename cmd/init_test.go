@@ -208,10 +208,25 @@ func TestInitMixedProjectJoinsTestsAndExcludes(t *testing.T) {
 	cfg := loadConfig(t, dir)
 	assert.Contains(t, cfg.Tests, "**/*_test.go")
 	assert.Contains(t, cfg.Tests, "**/*.test.ts")
-	assert.Contains(t, cfg.Exclude, "**/vendor/**")
-	assert.Contains(t, cfg.Exclude, "**/node_modules/**")
+	assert.Contains(t, cfg.Exclude, "**/vendor/**/*.go", "a Go glob reaches only Go files")
+	assert.Contains(t, cfg.Exclude, "**/node_modules/**/*.ts")
+	assert.Contains(t, cfg.Exclude, "**/*.pb.go", "a glob that names a Go extension is kept")
+	assert.NotContains(t, cfg.Exclude, "**/vendor/**")
 	assert.Equal(t, config.UnitFile, cfg.Units[langTypeScript])
 	assert.Equal(t, config.UnitType, cfg.Units[langGo])
+}
+
+func TestInitMixedProjectKeepsTheJavaTestGlobOffTypeScript(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureFile(t, dir, "src/test/java/com/acme/AppTest.java", "package com.acme;\n\npublic class AppTest {}\n")
+	writeFixtureFile(t, dir, "src/test/web/helper.ts", "export const helper = 1;\n")
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "java,typescript")
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+
+	run := checkJSON(t, dir)
+
+	assert.Equal(t, "test", run.unit(t, "AppTest").Side)
+	assert.Equal(t, "production", run.unit(t, "src/test/web/helper.ts").Side, "**/src/test/** is a Java glob")
 }
 
 func TestInitMeasureOnlyDisablesCI(t *testing.T) {
