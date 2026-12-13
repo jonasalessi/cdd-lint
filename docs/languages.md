@@ -60,8 +60,8 @@ unit is `file`.
 | `conditional_branch` | Each `if`, each `else if` (on its `if`) and the final `else`. | The ternary; `switch`. |
 | `switch_case` | Each `case` and each `default`. `case "a": case "b": ... case "c": ... default:` is 4. | |
 | `conditional_expression` | Each ternary, inside JSX and inside a template substitution too. | Conditional types. |
-| `loop` | `for`, `for...of`, `for...in`, `for await`, `while`, `do...while`. | `map`, `filter`, `forEach` and other iteration calls. |
-| `nested_loop` | One more for each loop inside another loop. | A loop in an arrow function, function expression, generator, function or method inside the loop. |
+| `loop` | `for`, `for...of`, `for...in`, `for await`, `while`, `do...while`, nested loops included. | `map`, `filter`, `forEach` and other iteration calls. |
+| `nested_loop` | One more for each loop inside another loop. | A loop in an arrow function, function expression, generator, function or method inside the loop: it is a doubt. |
 | `logical_operator` | Each `&&` and each `\|\|` token. `a && b` is 1, `a && b && c` is 2. | `!`; bitwise operators; `??`; `?.`. `&&=` and `\|\|=` are doubts. |
 | `optional_chaining` | Each `?.` token (member, index or call), each `??` and each `??=`. `a?.b?.c` is 2. | |
 | `exception_handling` | The `try`, each `catch` and the `finally`. | `throw`; a Promise `.catch()`. |
@@ -108,8 +108,8 @@ A name counts when it resolves to a class, interface, type alias or enum
 of the project. The analyzer resolves an import specifier in this order:
 
 1. a relative path (`/` is the project root);
-2. the first matching `paths` pattern of the root `tsconfig.json`, longest
-   prefix first, relative to `baseUrl` or the root;
+2. the first matching `paths` pattern, longest prefix first (see
+   [tsconfig files](#tsconfig-files));
 3. a configured prefix of `internal_coupling.packages`, from the root and
    then from `src/`;
 4. `baseUrl`, only when a file is found there;
@@ -118,21 +118,44 @@ of the project. The analyzer resolves an import specifier in this order:
    `node-fetch` is not;
 6. else a third-party package.
 
-For a project path, the analyzer tries the exact path, the `.ts` file for
-a `.js` specifier (and `.tsx`, `.mts`, `.cts` for `.jsx`, `.mjs`, `.cjs`),
-the path with each TypeScript extension, then `index.ts` and `index.tsx`.
-It follows re-exports: `export *`, `export * as ns`,
-`export { a as b } from`, exported imports and `export default Name`.
-`import type` is a normal import.
+For a project path, the analyzer tries the exact path; for a `.js`,
+`.jsx`, `.mjs` or `.cjs` specifier, the TypeScript file and then the
+declaration file of that name (`a.js` is `a.ts`, then `a.d.ts`); the path
+with each TypeScript extension, then with `.d.ts`, `.d.mts` and `.d.cts`;
+then `index.ts`, `index.tsx` and `index.d.ts`. It follows re-exports:
+`export *`, `export * as ns`, `export { a as b } from`, exported imports
+and `export default Name`, also when `Name` is imported. A project module
+of an `export *` wins over a package, whatever their order. `import type`
+is a normal import.
 
-- A member of a namespace import (`m.Order`, `import x = require()`)
-  names `Order`.
+- A member of a namespace import (`m.Order`, `import x = require()`), or
+  of a name that a barrel re-exports with `export * as m`, names `Order`.
+- A module that declares a type and a value with the same name, such as
+  an interface and a namespace, exports the type under that name.
 - An enum member (`Plan.Gold`) names the enum.
 - A local, parameter or class member declared in an enclosing scope hides
   a value with the same name, also when it is declared after the mention.
   A type parameter hides a type. A parameter named `Order` does not hide
   the type `Order`.
 - The unit does not count itself.
+
+### tsconfig files
+
+The analyzer reads `baseUrl` and `paths` from the root `tsconfig.json`.
+
+- A relative `extends` (`./`, `../`, with or without `.json`, or a list
+  of them) is followed. The file inherits `baseUrl` and `paths`, its own
+  settings win, and a later file of the list wins over an earlier one.
+- Each setting is relative to the file that sets it: `baseUrl` to its
+  directory, and `paths` targets to `baseUrl` when one is set, else to the
+  directory of the file that sets `paths`.
+- When the root `tsconfig.json` has `references`, as solution-style
+  projects such as Vite and Angular do, the `paths` of each referenced
+  configuration (`tsconfig.app.json`, or a directory's `tsconfig.json`)
+  are read too, with its own `extends` and `baseUrl`. So `@/x` resolves
+  into the project and is not a package.
+- The `paths` keys are also the internal prefixes that `auto_detect`
+  finds.
 
 ### Uncovered constructs and doubts
 
@@ -142,13 +165,23 @@ The analyzer reports these constructs: `if`, `else_if`, `else`, `case`,
 `nullish`, `optional_chain`, `function_argument`, `function_prop`,
 `decorator`, `anonymous_class`, `extends_class`, `implements`,
 `interface_extends`, `project_type` and `project_function`. No item covers
-`decorator`, so a decorator is always `not_covered`.
+`decorator`, so a decorator is always `not_covered`. `loop` covers
+`nested_loop`, so a nested loop is not listed when only `loop` is
+configured, and `function_argument` covers `promise_catch`, since its
+rule names the `then` and `catch` callbacks.
 
 | Doubt construct | Question |
 | --- | --- |
 | `logical_assignment` | Is &&= or \|\|= a logical operator? No item says, so it is not counted. |
 | `function_argument` | Is this argument a function? cdd sees a sign of one but no proof. |
 | `unresolved_import` | Which project file does this import name? cdd cannot resolve it. |
+| `nested_loop` | Is this loop nested? A loop encloses the function it runs in. |
+
+None of these constructs counts. Each doubt is listed only when the item
+it would count as is configured for the file and adds points there:
+`logical_operator` for `&&=` and `||=`, `function_argument` for an
+argument, `contextual_coupling` for an import, and `nested_loop` for a
+loop in a function that a loop encloses.
 
 An internal import of an asset (`.css`, `.svg`, `.json`, `.md` and
 similar) that resolves to no file is not a doubt.
@@ -159,15 +192,22 @@ similar) that resolves to no file is not a doubt.
   only. An unannotated name passed to a known callback method is a doubt.
 - An imported constant loses its annotation, so an imported
   `const h: Handler` gives no proof.
-- Only the root `tsconfig.json` is read, and its `extends` is not
-  followed.
+- A package `extends` (`@tsconfig/node20/tsconfig.json`) is not followed,
+  and a referenced configuration adds only its `paths`.
 - The parent of a mixin call is not resolved.
 - The Deno and Bun standard libraries are not recognised: a URL import or
   a `bun:` import is third-party.
 - Browser globals such as `document` and `fetch` are never imported, so
   they add no coupling.
-- `**/*.d.ts` is excluded by default. A type that only a `.d.ts` file
-  declares is not a project type.
+- `**/*.d.ts`, `**/*.d.mts` and `**/*.d.cts` are excluded by default. An
+  excluded declaration file is still read for its declarations, so a type
+  that only a declaration file declares is a project type.
+- The body of `declare module "m"` and of `declare global` declares
+  nothing, so a type declared there is not a project type. A type that a
+  script `.d.ts` declares globally is never imported, so it adds no
+  coupling.
+- A namespace is a project value: a member of it (`API.User`) is not
+  resolved.
 
 ## Java
 
