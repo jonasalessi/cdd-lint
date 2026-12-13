@@ -1,21 +1,16 @@
 package typescript
 
 import (
-	"encoding/json"
-	"errors"
-	"io/fs"
-	"os"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 )
 
-// tsconfigName is the compiler configuration read from the project root.
-const tsconfigName = "tsconfig.json"
-
-// tsconfig is the part of tsconfig.json that maps import specifiers to
-// project files: compilerOptions.baseUrl and compilerOptions.paths.
+// tsconfig is what the compiler configuration says about mapping import
+// specifiers to project files: the effective baseUrl of tsconfig.json and
+// the paths entries of it and of the configurations it references.
 type tsconfig struct {
 	// baseURL is slash-separated and relative to the root; empty when unset.
 	baseURL string
@@ -28,49 +23,47 @@ type tsconfig struct {
 type pathAlias struct {
 	pattern string
 	targets []string
+	// base is the root-relative directory the targets are relative to.
+	base string
 }
 
-// tsconfigDocument is the JSON shape tsconfig.json is decoded into.
-type tsconfigDocument struct {
-	CompilerOptions struct {
-		BaseURL string              `json:"baseUrl"`
-		Paths   map[string][]string `json:"paths"`
-	} `json:"compilerOptions"`
-}
-
-// readTSConfig reads <root>/tsconfig.json. A missing file, or one that does
-// not parse even after comments and trailing commas are removed, is an empty
-// configuration rather than an error.
-func readTSConfig(root string) (tsconfig, error) {
-	data, err := os.ReadFile(filepath.Join(root, tsconfigName))
-	if errors.Is(err, fs.ErrNotExist) {
-		return tsconfig{}, nil
+// newTSConfig makes the settings of the root tsconfig.json root-relative,
+// and adds the paths entries of the configurations it references.
+func newTSConfig(root string, own pathSettings, referenced []pathSettings) tsconfig {
+	cfg := tsconfig{aliases: aliasesOf(root, own)}
+	if own.baseURL != "" {
+		cfg.baseURL = relativeToRoot(root, own.baseURL)
 	}
-	if err != nil {
-		return tsconfig{}, err
+	for _, s := range referenced {
+		cfg.aliases = append(cfg.aliases, aliasesOf(root, s)...)
 	}
-	var doc tsconfigDocument
-	if json.Unmarshal(stripJSONC(data), &doc) != nil {
-		return tsconfig{}, nil
-	}
-	return newTSConfig(doc), nil
-}
-
-// newTSConfig normalizes a decoded document.
-func newTSConfig(doc tsconfigDocument) tsconfig {
-	cfg := tsconfig{}
-	if base := doc.CompilerOptions.BaseURL; base != "" {
-		cfg.baseURL = path.Clean(filepath.ToSlash(base))
-	}
-	for pattern, targets := range doc.CompilerOptions.Paths {
-		cfg.aliases = append(cfg.aliases, pathAlias{pattern: pattern, targets: targets})
-	}
-	slices.SortFunc(cfg.aliases, byLongestPrefix)
+	slices.SortStableFunc(cfg.aliases, byLongestPrefix)
 	return cfg
 }
 
+// aliasesOf returns the paths entries of s with root-relative bases, by
+// pattern so the order is stable.
+func aliasesOf(root string, s pathSettings) []pathAlias {
+	base := relativeToRoot(root, s.targetsDir())
+	out := make([]pathAlias, 0, len(s.paths))
+	for _, pattern := range slices.Sorted(maps.Keys(s.paths)) {
+		out = append(out, pathAlias{pattern: pattern, targets: s.paths[pattern], base: base})
+	}
+	return out
+}
+
+// relativeToRoot is the slash-separated path of dir relative to root. A
+// directory that cannot be made relative is outside the project.
+func relativeToRoot(root, dir string) string {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return ".."
+	}
+	return filepath.ToSlash(rel)
+}
+
 // byLongestPrefix orders aliases by the length of the part before "*",
-// longest first, then by pattern for a stable order.
+// longest first, then by pattern.
 func byLongestPrefix(a, b pathAlias) int {
 	if d := len(starPrefix(b.pattern)) - len(starPrefix(a.pattern)); d != 0 {
 		return d
@@ -102,7 +95,7 @@ func (c tsconfig) aliasPrefixes() []string {
 func (c tsconfig) aliasCandidates(spec string) ([]string, bool) {
 	for _, a := range c.aliases {
 		if star, ok := matchPattern(a.pattern, spec); ok {
-			return c.substitute(a.targets, star), true
+			return a.substitute(star), true
 		}
 	}
 	return nil, false
@@ -123,18 +116,12 @@ func matchPattern(pattern, spec string) (string, bool) {
 }
 
 // substitute puts star into each target and makes it root-relative.
-func (c tsconfig) substitute(targets []string, star string) []string {
-	out := make([]string, 0, len(targets))
-	for _, t := range targets {
-		out = append(out, c.fromBase(strings.Replace(t, "*", star, 1)))
+func (a pathAlias) substitute(star string) []string {
+	out := make([]string, 0, len(a.targets))
+	for _, t := range a.targets {
+		out = append(out, joinRelative(a.base, strings.Replace(t, "*", star, 1)))
 	}
 	return out
-}
-
-// fromBase makes a paths target root-relative: targets are relative to
-// baseUrl when it is set, else to the directory of tsconfig.json.
-func (c tsconfig) fromBase(target string) string {
-	return path.Clean(path.Join(c.baseURL, filepath.ToSlash(target)))
 }
 
 // baseURLCandidate returns spec resolved against baseUrl, and false when
@@ -143,5 +130,10 @@ func (c tsconfig) baseURLCandidate(spec string) (string, bool) {
 	if c.baseURL == "" {
 		return "", false
 	}
-	return c.fromBase(spec), true
+	return joinRelative(c.baseURL, spec), true
+}
+
+// joinRelative joins a root-relative directory and a path relative to it.
+func joinRelative(dir, rel string) string {
+	return path.Clean(path.Join(dir, filepath.ToSlash(rel)))
 }
