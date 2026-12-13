@@ -58,7 +58,7 @@ func TestValidateAggregates(t *testing.T) {
 func TestV1Version(t *testing.T) {
 	cfg := valid()
 	cfg.Version = 1
-	assertOnly(t, cfg, RuleVersion, SeverityError, "version: got 1, want 2; run `cdd init` again")
+	assertOnly(t, cfg, RuleVersion, SeverityError, "version: got 1, want 2; run `cdd init --force`")
 	cfg.Version = 2
 	assert.Empty(t, rules(t, cfg, RuleVersion))
 }

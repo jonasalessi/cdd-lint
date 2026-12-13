@@ -523,7 +523,7 @@ func TestCheckInvalidConfig(t *testing.T) {
 	_, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, stderr, "version")
-	assert.Contains(t, stderr, "run `cdd init` again")
+	assert.Contains(t, stderr, "run `cdd init --force`")
 }
 
 func TestCheckUnwritableReport(t *testing.T) {

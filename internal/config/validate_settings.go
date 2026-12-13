@@ -94,6 +94,10 @@ func (s *settingRules) filterList(section string, list []string) {
 // versionMessage explains a version other than SchemaVersion. Nobody keeps
 // an old file: cdd init writes the current schema.
 func versionMessage(version int) string {
-	return fmt.Sprintf("version: got %d, want %d; run `cdd init` again to write a configuration of version %d",
-		version, SchemaVersion, SchemaVersion)
+	return fmt.Sprintf("version: got %d, want %d; run `cdd init --force` to replace the file with a "+
+		"configuration of version %d. It keeps none of the old settings: %s maps them",
+		version, SchemaVersion, SchemaVersion, upgradeGuide)
 }
+
+// upgradeGuide is where the mapping from an old configuration is written.
+const upgradeGuide = "https://github.com/jonasalessi/cdd-lint/blob/main/docs/upgrading.md"

@@ -36,7 +36,8 @@ major is still 0). Each entry ends with the issue or PR it came from.
 ### Changed
 
 - **Breaking:** the configuration has schema version 2. A version 1 file is
-  refused with a message to run `cdd init` again.
+  refused with a message to run `cdd init --force`, and
+  [docs/upgrading.md](docs/upgrading.md) maps the old settings to the new.
 - **Breaking:** each language has a required `units` setting, `type` or
   `file`. With `type`, a unit is a top-level type with all its members,
   also members in other files, such as Go methods. All code outside types

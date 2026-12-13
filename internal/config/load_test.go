@@ -74,7 +74,7 @@ func TestParseRefusesAnOlderSchemaFirst(t *testing.T) {
 	doc := "version: 1\nmetrics:\n  alpha:\n    \".*\": {code_branch: 1.0}\n"
 	_, err := Parse(strings.NewReader(doc))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "run `cdd init` again", "one clear message, not a list of unknown keys")
+	assert.Contains(t, err.Error(), "run `cdd init --force`", "one clear message, not a list of unknown keys")
 }
 
 func TestParseErrors(t *testing.T) {
