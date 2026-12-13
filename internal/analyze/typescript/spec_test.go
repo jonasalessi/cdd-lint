@@ -29,10 +29,16 @@ func TestSpecDefaultsAreTheTypeScriptTemplate(t *testing.T) {
 	assert.Equal(t, 10, d.TestLimit)
 	assert.Equal(
 		t,
-		[]string{"**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "**/__tests__/**"},
+		[]string{
+			"**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx",
+			"**/*.test.mts", "**/*.spec.mts", "**/*.test.cts", "**/*.spec.cts",
+			"**/__tests__/**",
+		},
 		d.Tests,
 	)
-	assert.Equal(t, []string{"**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/generated/**"}, d.Exclude)
+	assert.Equal(t, []string{
+		"**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/*.d.mts", "**/*.d.cts", "**/generated/**",
+	}, d.Exclude)
 	assert.Len(t, d.Items, 10)
 	assert.Equal(t, config.ItemSetting{Points: 0, AppliesTo: config.SideBoth}, d.Items[config.ItemOptionalChaining])
 	assert.Equal(

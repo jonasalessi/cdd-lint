@@ -192,7 +192,8 @@ include: []
 #   java       -> **/src/main/java/**/config/** · **/src/main/java/**/dto/**
 #                 **/generated/** · **/build/** · **/target/**
 #   kotlin     -> **/build/** · **/target/**
-#   typescript -> **/node_modules/** · **/dist/** · **/*.d.ts · **/generated/**
+#   typescript -> **/node_modules/** · **/dist/** · **/*.d.ts · **/*.d.mts
+#                 **/*.d.cts · **/generated/**
 exclude:
   - "**/build/**"
   - "**/target/**"
@@ -201,6 +202,7 @@ exclude:
 #   go          -> **/*_test.go
 #   java/kotlin -> **/src/test/**
 #   typescript  -> **/*.test.ts · **/*.test.tsx · **/*.spec.ts · **/*.spec.tsx
+#                  **/*.test.mts · **/*.spec.mts · **/*.test.cts · **/*.spec.cts
 #                  **/__tests__/**
 tests:
   - "**/src/test/**"

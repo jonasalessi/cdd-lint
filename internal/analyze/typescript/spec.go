@@ -129,9 +129,16 @@ func defaults() config.Defaults {
 		Unit:      config.UnitFile,
 		Limit:     7,
 		TestLimit: 10,
-		Tests:     []string{"**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "**/__tests__/**"},
-		Exclude:   []string{"**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/generated/**"},
-		Items:     defaultItems(),
+		Tests: []string{
+			"**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx",
+			"**/*.test.mts", "**/*.spec.mts", "**/*.test.cts", "**/*.spec.cts",
+			"**/__tests__/**",
+		},
+		Exclude: []string{
+			"**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/*.d.mts", "**/*.d.cts",
+			"**/generated/**",
+		},
+		Items: defaultItems(),
 	}
 }
 
