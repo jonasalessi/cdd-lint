@@ -113,6 +113,15 @@ func TestUnresolvedInternalImportIsADoubt(t *testing.T) {
 	assert.Contains(t, entry.Question, testModule+"/missing")
 }
 
+func TestBlankInternalImportIsNoDoubt(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("import _ \"" + testModule + "/missing\"\n\nfunc f() {}\n"),
+	})
+
+	_, ok := uncovered(res, config.ConstructUnresolvedImport)
+	assert.False(t, ok)
+}
+
 func TestNameThroughAnUnresolvedInternalImportCountsNothing(t *testing.T) {
 	res := runGo(t, map[string]string{
 		"app/a.go": pkg("import \"" + testModule + "/missing\"\n\nfunc f() { missing.Do() }\n"),

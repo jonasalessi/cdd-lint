@@ -2,6 +2,7 @@ package golang
 
 import (
 	"fmt"
+	"go/ast"
 	"strconv"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -9,11 +10,12 @@ import (
 
 // doubtUnresolvedImports reports each internal import whose package has no
 // declaration in the project table: its types cannot be told from its
-// functions, so nothing named through it is counted.
+// functions, so nothing named through it is counted. A blank import names
+// nothing, so it raises no doubt.
 func (r *fileResolver) doubtUnresolvedImports() {
 	for _, spec := range r.names.imports.specs {
 		importPath, err := strconv.Unquote(spec.Path.Value)
-		if err != nil || !r.src.internal.contains(importPath) || r.rc.Table.HasScope(importPath) {
+		if err != nil || isBlankImport(spec) || !r.unresolvedInternal(importPath) {
 			continue
 		}
 		question := fmt.Sprintf(
@@ -22,4 +24,16 @@ func (r *fileResolver) doubtUnresolvedImports() {
 		)
 		r.rec.doubt(config.ConstructUnresolvedImport, question, spec.Pos())
 	}
+}
+
+// unresolvedInternal reports whether importPath is internal to the project
+// and has no package in the project table.
+func (r *fileResolver) unresolvedInternal(importPath string) bool {
+	return r.src.internal.contains(importPath) && !r.rc.Table.HasScope(importPath)
+}
+
+// isBlankImport reports whether spec imports a package for its side effects
+// only: `import _ "path"`.
+func isBlankImport(spec *ast.ImportSpec) bool {
+	return spec.Name != nil && spec.Name.Name == "_"
 }
