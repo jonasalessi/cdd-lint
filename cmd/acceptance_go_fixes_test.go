@@ -46,3 +46,15 @@ func TestAcceptanceGoUnprovenErrorCheckIsNoDoubtWhenBothItemsGiveTheSamePoints(t
 	_, ok := run.report.uncovered("error_check")
 	assert.False(t, ok)
 }
+
+func TestAcceptanceGoNilCheckOnAPointerParameterIsABranchAndNoDoubt(t *testing.T) {
+	items := allItemsAt(acceptanceGo, "1")
+	items["error_check"] = "2"
+	run := measure(t, acceptanceConfig{lang: acceptanceGo, items: items}, map[string]string{
+		"pkg/a.go": "package pkg\n\nfunc f(p *int) int {\n\tif p != nil {\n\t\treturn *p\n\t}\n\treturn 0\n}\n",
+	})
+
+	assert.Equal(t, 1, run.unit(t, outsideTypes("pkg/a.go")).count("conditional_branch"))
+	_, ok := run.report.uncovered("error_check")
+	assert.False(t, ok, "a *int is never an error")
+}

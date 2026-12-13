@@ -2,7 +2,6 @@ package golang
 
 import (
 	"go/ast"
-	"go/token"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 )
@@ -68,34 +67,40 @@ func methodKey(typeName, method string) string {
 }
 
 // genDeclarations lists the types, consts and vars of a `type`, `const` or
-// `var` declaration. The blank identifier names nothing.
+// `var` declaration.
 func genDeclarations(gen *ast.GenDecl, scope string) []analyze.Declaration {
 	var out []analyze.Declaration
 	for _, spec := range gen.Specs {
-		for _, name := range specNames(spec) {
-			out = append(out, analyze.Declaration{Scope: scope, Name: name.Name, Kind: specKind(gen.Tok)})
-		}
+		out = append(out, specDeclarations(spec, scope)...)
 	}
 	return out
 }
 
-// specNames returns the names a type spec or a value spec declares.
-func specNames(spec ast.Spec) []*ast.Ident {
+// specDeclarations lists the names one type spec or value spec declares.
+func specDeclarations(spec ast.Spec, scope string) []analyze.Declaration {
 	switch s := spec.(type) {
 	case *ast.TypeSpec:
-		return []*ast.Ident{s.Name}
+		return typeDeclarations(s, scope)
 	case *ast.ValueSpec:
-		return nonBlank(s.Names)
+		return valueDeclarations(s, scope)
 	}
 	return nil
 }
 
-// specKind is the table kind of the specs of a `type`, `const` or `var`.
-func specKind(tok token.Token) analyze.DeclKind {
-	if tok == token.TYPE {
-		return analyze.DeclType
+// typeDeclarations lists a type, with the form of its definition in Ref.
+func typeDeclarations(spec *ast.TypeSpec, scope string) []analyze.Declaration {
+	form := syntacticForm(spec.Type)
+	return []analyze.Declaration{{Scope: scope, Name: spec.Name.Name, Kind: analyze.DeclType, Ref: string(form)}}
+}
+
+// valueDeclarations lists the consts or vars of a spec. The blank identifier
+// names nothing.
+func valueDeclarations(spec *ast.ValueSpec, scope string) []analyze.Declaration {
+	var out []analyze.Declaration
+	for _, name := range nonBlank(spec.Names) {
+		out = append(out, analyze.Declaration{Scope: scope, Name: name.Name, Kind: analyze.DeclConstant})
 	}
-	return analyze.DeclConstant
+	return out
 }
 
 // nonBlank drops the blank identifier from names.

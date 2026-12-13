@@ -21,19 +21,7 @@ func isErrorName(id *ast.Ident) bool {
 	if id.Obj == nil {
 		return false
 	}
-	return declaredAsError(id.Obj.Decl) || boundToLastResult(id, id.Obj.Decl)
-}
-
-// declaredAsError reports whether a parameter, a result or a var is
-// declared with the type `error`.
-func declaredAsError(decl any) bool {
-	switch d := decl.(type) {
-	case *ast.Field:
-		return isErrorType(d.Type)
-	case *ast.ValueSpec:
-		return isErrorType(d.Type)
-	}
-	return false
+	return isErrorType(declaredBinding(id).declaredType) || boundToLastResult(id, id.Obj.Decl)
 }
 
 // isErrorType reports whether a type expression is the predeclared error.

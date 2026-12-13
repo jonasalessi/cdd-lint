@@ -2,6 +2,7 @@ package golang
 
 import (
 	"go/ast"
+	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 )
@@ -24,6 +25,12 @@ const (
 type symbol struct {
 	kind symbolKind
 	key  string
+}
+
+// projectKey returns the table key of the project name that the symbol
+// resolves, spelled name.
+func (s symbol) projectKey(name string) analyze.UnitKey {
+	return analyze.UnitKey{Scope: strings.TrimSuffix(s.key, "."+name), Name: name}
 }
 
 // names resolves the names of one file: unqualified names in the package

@@ -33,14 +33,18 @@ type errorCheck struct {
 // compared with nil by `!=`, and whose body is one `return`. Without types
 // the name is an error when its declaration says `error`, when it follows
 // the err naming convention, or when it is bound to the last result of a
-// call; any other name is unproven.
-func classifyErrorCheck(n *ast.IfStmt) errorCheck {
+// call. A name whose declaration proves it is not an error makes a plain
+// `if`; any other name is unproven.
+func classifyErrorCheck(n *ast.IfStmt, forms typeForms) errorCheck {
 	subject := nilComparedName(n.Cond)
 	if subject == nil || n.Else != nil || !isShortInit(n.Init) || !isSingleReturn(n.Body) {
 		return errorCheck{}
 	}
-	if isErrorName(subject) {
+	switch {
+	case isErrorName(subject):
 		return errorCheck{shape: shapeErrorCheck, subject: subject}
+	case provenNotError(subject, forms):
+		return errorCheck{}
 	}
 	return errorCheck{shape: shapeUnproven, subject: subject}
 }

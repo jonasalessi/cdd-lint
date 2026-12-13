@@ -380,8 +380,14 @@ An `if` is an error check when all of these are true:
 So `if err := f(); err != nil { return err }` is 1 `error_check` and 0
 `conditional_branch`. Without types, `x` is an error when it is named
 `err` or ends in `Err`, when it is declared with the type `error`, or when
-it is the last of two or more names that `:=` binds to one call. For any
-other name, the `if` counts as a branch and the analyzer reports a doubt.
+it is the last of two or more names that `:=` binds to one call.
+
+When the declaration of `x` proves that it is not an error, the `if` is a
+plain branch with no doubt. The proof is a parameter, result or `var`
+declared with a type that is not an interface, or a name bound to a
+composite literal, `&T{}`, a func or basic literal, or a call of
+`recover()`, `new(...)` or `make(...)`. For any other name, the `if`
+counts as a branch and the analyzer reports a doubt.
 
 When `error_check` is not configured for the file, an error check counts
 as a `conditional_branch`. When it is configured with an `applies_to`
