@@ -191,3 +191,18 @@ One fixture project per language, counted by hand. A change in a count fails the
 | `TestAcceptanceGoProvenFunctionArgumentsCountAndFieldsRaiseNoDoubt` | US-39 |
 | `TestAcceptanceGoImportBindsThePackageClauseNameOfAProjectPackage` | US-52 |
 | `TestAcceptanceGoLoopInAFuncLiteralInsideALoopIsNotNestedButADoubt` | US-22 |
+
+## Java and Kotlin fixes (`cmd/acceptance_jvm_fixes_test.go`)
+
+| Test | Stories |
+| --- | --- |
+| `TestAcceptanceKotlinMemberImportAddsNoCouplingToItsOwner` | US-53 |
+| `TestAcceptanceKotlinImportOfANestedTypeCouplesToItsTopLevelType` | US-53 |
+| `TestAcceptanceOnDemandImportOfNestedTypesResolvesThroughTheTable` | US-53 |
+| `TestAcceptanceJavaStaticImportOfANestedTypeNamesTheType` | US-53 |
+| `TestAcceptanceKotlinBareSupertypeOfAProjectClassIsInheritance` | US-45 |
+| `TestAcceptanceUnresolvedImportDoubtNeedsContextualCoupling` | US-74, US-78 |
+| `TestAcceptanceLoopCoversNestedLoops` | US-78 |
+| `TestAcceptanceKotlinTrailingLambdaAfterValueArgumentsIsCovered` | US-78 |
+| `TestAcceptanceLoopAcrossALambdaIsANestedLoopDoubt` | US-22 |
+| `TestAcceptanceKotlinOneLineInterfaceFileIsMeasured` | US-1 |

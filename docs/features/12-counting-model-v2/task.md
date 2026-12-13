@@ -91,7 +91,10 @@ version 1 configuration to version 2.
 - **Java and Kotlin:** a simple name resolves in this order: the unit and
   its nested types, single-type imports, the same package, on-demand
   imports, the default imports of the language. An inline fully qualified
-  name counts when it names a project type.
+  name counts when it names a project type. The table records nested
+  types, so an on-demand import of nested types resolves, and an import
+  of a member (`import a.Rates.rate`, a Java static import) adds no
+  coupling to its owner.
 - **Go:** an unqualified name resolves in the package scope; a qualified
   name through its import path inside the module. An import without an
   alias binds the package clause name. Embedding counts. A receiver of
@@ -124,7 +127,7 @@ uncovered list uses it too.
 | `error_check` | a Go `if` without `else`, condition only an error `!= nil` (short assignment allowed), body one `return` | any other `if` about an error |
 | `contextual_coupling` | each distinct project type named | see FR-3 |
 | `function_argument` | each function passed as a call argument, a provable function name included (a function-typed parameter or local, a method value) | JSX props; the target of `go` and `defer`; a function that is not an argument |
-| `inheritance` | each `extends` of a project class; Kotlin: a class supertype with a constructor call | `implements`; interface `extends`; embedding; library classes; anonymous classes |
+| `inheritance` | each `extends` of a project class; Kotlin: a class supertype that the project table knows as a class, with or without a constructor call | `implements`; interface `extends`; embedding; library classes; anonymous classes |
 | `framework_coupling` | each distinct framework or third-party type | — |
 | `stdlib_coupling` | each distinct standard-library type | — |
 | `local_variable` | locals and fields | — |

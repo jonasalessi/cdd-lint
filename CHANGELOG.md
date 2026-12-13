@@ -72,9 +72,10 @@ major is still 0). Each entry ends with the issue or PR it came from.
   type and a method value on a project type of any package.
   A lambda that is not an argument, a JSX prop and the target of Go `go`
   and `defer` do not count.
-- **Breaking:** `inheritance` counts only `extends` of a project class.
-  `implements`, interface `extends`, Go embedding and anonymous classes do
-  not count.
+- **Breaking:** `inheritance` counts only `extends` of a project class,
+  in Kotlin also a project class supertype written without a constructor
+  call. `implements`, interface `extends`, Go embedding and anonymous
+  classes do not count.
 - **Breaking:** `cdd init` writes a new template for each language. The
   greenfield default limit is 7 in place of 10, and the test limit is 10.
   Test files are no longer excluded. Java excludes
@@ -128,6 +129,16 @@ major is still 0). Each entry ends with the issue or PR it came from.
   another module.
 - An unaliased Go import of a project package binds its package clause
   name, not the last segment of its path.
+- A Kotlin file with a class body that closes on the line of its last
+  member, such as `interface Repo { fun save(i: Invoice) }`, is measured.
+  Before, the whole file was skipped with a syntax error, and a violation
+  in it could pass unseen.
+- A syntax-error warning gives the position of the first error, not `1:1`.
+- A Kotlin import of a member (`import a.Rates.rate`, `import a.Plan.GOLD`)
+  adds no coupling to its owner type, and an on-demand import of nested
+  types (`import a.Outer.*`) resolves in Java and Kotlin.
+- A Java lambda or method reference inside parentheses or a cast counts
+  as a function argument.
 
 ## [0.4.0] - 2026-12-03
 
