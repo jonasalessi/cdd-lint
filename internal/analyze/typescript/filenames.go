@@ -5,30 +5,62 @@ import (
 	"strings"
 )
 
+// Declaration file extensions: a declaration file is a TypeScript file
+// whose name ends in one of them.
+const (
+	extDTS  = ".d.ts"
+	extDMTS = ".d.mts"
+	extDCTS = ".d.cts"
+)
+
+var declarationExtensions = [...]string{extDTS, extDMTS, extDCTS}
+
 // scriptExtensions maps a JavaScript extension written in an import onto
 // the TypeScript extension of the file the compiler reads.
 var scriptExtensions = map[string]string{".js": extTS, ".jsx": extTSX, ".mjs": extMTS, ".cjs": extCTS}
+
+// scriptDeclarations maps a JavaScript extension written in an import onto
+// the extension of the declaration file the compiler reads.
+var scriptDeclarations = map[string]string{".js": extDTS, ".jsx": extDTS, ".mjs": extDMTS, ".cjs": extDCTS}
 
 // indexName is the file a directory import resolves to.
 const indexName = "index"
 
 // fileCandidates returns the file names the compiler tries for base, in
-// order: base itself when it carries a TypeScript extension, its
-// TypeScript twin for a JavaScript extension, then each extension and the
-// index files.
+// order: the names base itself stands for, then base with each extension,
+// a source file before a declaration file, then the index files.
 func fileCandidates(base string) []string {
+	out := namedCandidates(base)
+	for _, e := range typeScriptExtensions {
+		out = append(out, base+e)
+	}
+	for _, e := range declarationExtensions {
+		out = append(out, base+e)
+	}
+	return append(out, indexCandidates(base)...)
+}
+
+// namedCandidates are base itself when it carries a TypeScript extension,
+// and its TypeScript and declaration twins when it carries a JavaScript
+// one.
+func namedCandidates(base string) []string {
 	var out []string
 	ext := path.Ext(base)
 	if isTypeScriptExt(ext) {
 		out = append(out, base)
 	}
 	if twin, ok := scriptExtensions[ext]; ok {
-		out = append(out, strings.TrimSuffix(base, ext)+twin)
+		stem := strings.TrimSuffix(base, ext)
+		out = append(out, stem+twin, stem+scriptDeclarations[ext])
 	}
-	for _, e := range typeScriptExtensions {
-		out = append(out, base+e)
+	return out
+}
+
+// indexCandidates are the index files of the directory base.
+func indexCandidates(base string) []string {
+	return []string{
+		path.Join(base, indexName+extTS), path.Join(base, indexName+extTSX), path.Join(base, indexName+extDTS),
 	}
-	return append(out, path.Join(base, indexName+extTS), path.Join(base, indexName+extTSX))
 }
 
 // isTypeScriptExt reports whether ext is one the analyzer reads.

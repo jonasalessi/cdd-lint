@@ -66,7 +66,9 @@ func items() []config.ItemID {
 }
 
 // covers lists the constructs each item counts or explicitly excludes, from
-// the "Counts" and "Does not count" columns of the item table.
+// the "Counts" and "Does not count" columns of the item table. The loop rule
+// names nested loops, and function_argument names the then/catch callbacks,
+// so they cover those constructs.
 func covers() map[config.ItemID][]config.ConstructID {
 	return map[config.ItemID][]config.ConstructID{
 		config.ItemConditionalBranch: {
@@ -75,8 +77,10 @@ func covers() map[config.ItemID][]config.ConstructID {
 		},
 		config.ItemSwitchCase:            {config.ConstructCase, config.ConstructDefault},
 		config.ItemConditionalExpression: {config.ConstructTernary},
-		config.ItemLoop:                  {config.ConstructLoop, config.ConstructHigherOrderIteration},
-		config.ItemNestedLoop:            {config.ConstructNestedLoop},
+		config.ItemLoop: {
+			config.ConstructLoop, config.ConstructNestedLoop, config.ConstructHigherOrderIteration,
+		},
+		config.ItemNestedLoop: {config.ConstructNestedLoop},
 		config.ItemExceptionHandling: {
 			config.ConstructTry, config.ConstructCatch, config.ConstructFinally,
 			config.ConstructThrow, config.ConstructPromiseCatch,
@@ -89,6 +93,7 @@ func covers() map[config.ItemID][]config.ConstructID {
 		config.ItemContextualCoupling: {config.ConstructProjectType, config.ConstructProjectFunction},
 		config.ItemFunctionArgument: {
 			config.ConstructFunctionArgument, config.ConstructFunctionProp, config.ConstructHigherOrderIteration,
+			config.ConstructPromiseCatch,
 		},
 		config.ItemInheritance: {
 			config.ConstructExtendsClass, config.ConstructImplements,
@@ -104,7 +109,7 @@ func descriptions() map[config.ItemID]string {
 		config.ItemConditionalBranch:     "each if, else if and final else; not the ternary, not switch",
 		config.ItemSwitchCase:            "each case keyword and each default of a switch; stacked labels count 1 each",
 		config.ItemConditionalExpression: "each ternary operator, JSX included",
-		config.ItemLoop: "each for, for...of, for...in, for await, while and do...while; " +
+		config.ItemLoop: "each for, for...of, for...in, for await, while and do...while, nested loops included; " +
 			"not map, filter, forEach and other iteration methods",
 		config.ItemNestedLoop:        "one more for each loop inside another loop of the same function",
 		config.ItemExceptionHandling: "the try, each catch and the finally; not throw, not a Promise .catch()",

@@ -46,7 +46,7 @@ func (r *references) mention(n *ts.Node, typeSpace bool) {
 }
 
 // nestedTypeName records `ns.Order` in a type position as a mention of
-// Order through the namespace import ns.
+// Order through the import ns.
 func (r *references) nestedTypeName(n *ts.Node) {
 	name := field(n, r.g.fields.name)
 	if name == nil {
@@ -57,28 +57,28 @@ func (r *references) nestedTypeName(n *ts.Node) {
 }
 
 // memberName records `ns.Order` in a value position as a mention of Order
-// through the namespace import ns.
+// through the import ns.
 func (r *references) memberName(n *ts.Node) {
 	r.qualified(n, field(n, r.g.fields.object), field(n, r.g.fields.property))
 }
 
-// qualified records a mention of member through the namespace import
-// qualifier.
+// qualified records a mention of member through the import qualifier.
 func (r *references) qualified(n, qualifier, member *ts.Node) {
 	if ref, ok := r.namespaceMember(n, qualifier, member); ok {
 		r.hold(ref, false, n)
 	}
 }
 
-// namespaceMember is the mention at n of member through the namespace
-// import qualifier. It reports false for any other qualifier, which is not
-// a module.
+// namespaceMember is the mention at n of member through the import
+// qualifier, which Resolve reads as a module when the import resolves to
+// one: a namespace import, or a name re-exported by `export * as ns`. It
+// reports false for any other qualifier, which is not a module.
 func (r *references) namespaceMember(n, qualifier, member *ts.Node) (nameRef, bool) {
 	if r.g.kindOf(qualifier) != kindIdentifier || member == nil {
 		return nameRef{}, false
 	}
 	name := treesitter.Text(qualifier, r.src)
-	if !r.module.isNamespace(name) {
+	if !r.module.isImported(name) {
 		return nameRef{}, false
 	}
 	return nameRef{name: name, member: treesitter.Text(member, r.src), at: treesitter.SpanOf(n)}, true

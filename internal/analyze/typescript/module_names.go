@@ -30,13 +30,21 @@ func (n *moduleNames) resolveName(name string) symbol {
 	return symbol{}
 }
 
-// lookupRef resolves a mention. A qualified mention through a namespace
-// import resolves its member in that module; any other qualified mention
-// is classified by its qualifier.
+// lookupRef resolves a mention. A qualified mention through an import that
+// resolves to a project module resolves its member in that module. Through
+// a namespace import of any other module it is classified by its
+// qualifier. Through any other import it names nothing: the qualifier is
+// mentioned on its own.
 func (n *moduleNames) lookupRef(ref nameRef) symbol {
 	s := n.lookup(ref.name)
-	if ref.member == "" || s.kind != symNamespace {
+	switch {
+	case ref.member == "":
 		return s
+	case s.kind == symNamespace:
+		return n.exports.exported(s.scope, ref.member, 0)
+	case n.module.isNamespace(ref.name):
+		return s
+	default:
+		return symbol{}
 	}
-	return n.exports.exported(s.scope, ref.member, 0)
 }

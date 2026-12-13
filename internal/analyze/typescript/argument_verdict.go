@@ -1,9 +1,5 @@
 package typescript
 
-// functionArgumentQuestion is the doubt a name argument raises when there
-// is a sign of a function but no proof.
-const functionArgumentQuestion = "Is this argument a function? cdd sees a sign of one but no proof."
-
 // verdict is what a name argument adds.
 type verdict uint8
 

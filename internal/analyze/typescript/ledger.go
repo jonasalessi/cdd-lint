@@ -47,8 +47,8 @@ func (l *ledger) sight(construct config.ConstructID, at treesitter.Span) {
 }
 
 // doubt records a construct the analyzer cannot classify for certain.
-func (l *ledger) doubt(construct config.ConstructID, question string, at treesitter.Span) {
-	l.doubts = append(l.doubts, doubtAt(construct, question, l.path, at))
+func (l *ledger) doubt(q question, at treesitter.Span) {
+	l.doubts = append(l.doubts, doubtAt(q, l.path, at))
 }
 
 // judge applies a verdict to an argument at the given span.
@@ -58,7 +58,7 @@ func (l *ledger) judge(at treesitter.Span, v verdict) {
 		l.occur(config.ItemFunctionArgument, at)
 		l.sight(config.ConstructFunctionArgument, at)
 	case verdictDoubt:
-		l.doubt(config.ConstructFunctionArgument, functionArgumentQuestion, at)
+		l.doubt(unprovenFunctionArgument, at)
 	}
 }
 
@@ -90,9 +90,11 @@ func sightingAt(construct config.ConstructID, path string, at treesitter.Span) a
 	return analyze.Sighting{Construct: construct, Path: path, Line: at.Line, Col: at.Col}
 }
 
-// doubtAt is one doubt about construct at the given span.
-func doubtAt(construct config.ConstructID, question, path string, at treesitter.Span) analyze.Doubt {
-	return analyze.Doubt{Construct: construct, Question: question, Path: path, Line: at.Line, Col: at.Col}
+// doubtAt is one doubt of the kind q at the given span.
+func doubtAt(q question, path string, at treesitter.Span) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: q.construct, Question: q.text, Path: path, Line: at.Line, Col: at.Col, Instead: q.instead,
+	}
 }
 
 // keyword returns the first child of n, the keyword a statement starts

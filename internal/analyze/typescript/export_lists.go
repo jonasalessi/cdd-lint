@@ -70,11 +70,16 @@ func (e *exportLists) addExportSpecifier(spec, name, exported string) {
 		e.decls.addReexport(exported, reexportRef(spec, name))
 		return
 	}
+	if _, imported := e.module.imports[name]; imported || exported != name {
+		e.decls.addReexport(exported, e.localRef(name))
+	}
+}
+
+// localRef is the re-export target of a module-level name: the module and
+// the name it is imported under, or the file's own declaration.
+func (e *exportLists) localRef(name string) string {
 	if b, ok := e.module.imports[name]; ok {
-		e.decls.addReexport(exported, reexportRef(b.specifier, b.imported))
-		return
+		return reexportRef(b.specifier, b.imported)
 	}
-	if exported != name {
-		e.decls.addReexport(exported, reexportRef("", name))
-	}
+	return reexportRef("", name)
 }

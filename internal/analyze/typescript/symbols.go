@@ -39,6 +39,16 @@ type symbol struct {
 	key  string
 }
 
+// isProject reports whether s is a project declaration or module.
+func (s symbol) isProject() bool {
+	switch s.kind {
+	case symType, symFunction, symConstant, symNamespace:
+		return true
+	default:
+		return false
+	}
+}
+
 // typeKey is the identity of a project type: its file and its name.
 func (s symbol) typeKey() string {
 	return s.scope + refSeparator + s.name

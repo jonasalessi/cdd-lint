@@ -51,11 +51,11 @@ func (t *topLevel) addDefaultDeclaration(decl *ts.Node, owner *typeOwner) {
 }
 
 // readDefaultValue records `export default <expression>`. A bare name is
-// an export line that re-exports a declaration; any other expression is
-// code.
+// an export line that re-exports a declaration or an import; any other
+// expression is code.
 func (t *topLevel) readDefaultValue(n, value *ts.Node) {
 	if t.g.kindOf(value) == kindIdentifier {
-		t.decls.addReexport(exportDefault, reexportRef("", treesitter.Text(value, t.src)))
+		t.decls.addReexport(exportDefault, t.exports.localRef(treesitter.Text(value, t.src)))
 		return
 	}
 	t.decls.addDefault(defaultOfValue(t.g, value))
@@ -77,7 +77,8 @@ func defaultOfDeclaration(g *grammar, decl *ts.Node, owner *typeOwner) topDecl {
 	if owner != nil {
 		return topDecl{kind: analyze.DeclType, typeKind: owner.kind, binding: bound(bindingType)}
 	}
-	if k := g.kindOf(decl); k == kindFunctionDeclaration || k == kindGeneratorFunctionDeclaration {
+	if k := g.kindOf(decl); k == kindFunctionDeclaration || k == kindGeneratorFunctionDeclaration ||
+		k == kindFunctionSignature {
 		return topDecl{kind: analyze.DeclFunction, binding: bound(bindingFunction)}
 	}
 	return topDecl{kind: analyze.DeclConstant}

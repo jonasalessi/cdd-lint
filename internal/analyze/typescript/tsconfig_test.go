@@ -1,0 +1,117 @@
+package typescript
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// configOf writes files into a new project and reads its tsconfig.json.
+func configOf(t *testing.T, files map[string]string) tsconfig {
+	t.Helper()
+	dir := t.TempDir()
+	for rel, content := range files {
+		write(t, dir, rel, content)
+	}
+	cfg, err := readTSConfig(dir)
+	require.NoError(t, err)
+	return cfg
+}
+
+// candidatesOf is where cfg maps spec, failing when no paths entry does.
+func candidatesOf(t *testing.T, cfg tsconfig, spec string) []string {
+	t.Helper()
+	got, ok := cfg.aliasCandidates(spec)
+	require.True(t, ok, "no paths entry matches %q", spec)
+	return got
+}
+
+func TestTSConfigPathsMapOntoBaseURL(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"baseUrl": "web", "paths": {"@app/*": ["src/*"]}}}`,
+	})
+	assert.Equal(t, []string{"web/src/models/order"}, candidatesOf(t, cfg, "@app/models/order"))
+}
+
+func TestTSConfigInheritsPathsRelativeToTheFileThatSetsThem(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"config/base.json": `{"compilerOptions": {"paths": {"@app/*": ["../src/*"]}}}`,
+		"tsconfig.json":    `{"extends": "./config/base"}`,
+	})
+	assert.Equal(t, []string{"src/order"}, candidatesOf(t, cfg, "@app/order"))
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigInheritedBaseURLIsRelativeToItsFile(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"config/base.json": `{"compilerOptions": {"baseUrl": "../web"}}`,
+		"tsconfig.json":    `{"extends": "./config/base.json", "compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+	})
+	assert.Equal(t, "web", cfg.baseURL)
+	assert.Equal(t, []string{"web/src/order"}, candidatesOf(t, cfg, "@app/order"), "baseUrl sets the paths base")
+}
+
+func TestTSConfigOwnSettingsWinOverExtendedOnes(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"base.json":     `{"compilerOptions": {"baseUrl": "old", "paths": {"@old/*": ["old/*"]}}}`,
+		"tsconfig.json": `{"extends": ["./base.json"], "compilerOptions": {"baseUrl": ".", "paths": {"@app/*": ["src/*"]}}}`,
+	})
+	assert.Equal(t, ".", cfg.baseURL)
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes(), "paths are replaced, not merged")
+}
+
+func TestTSConfigLaterExtendsWin(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"a.json":        `{"compilerOptions": {"paths": {"@a/*": ["a/*"]}}}`,
+		"b.json":        `{"compilerOptions": {"paths": {"@b/*": ["b/*"]}}}`,
+		"tsconfig.json": `{"extends": ["./a.json", "./b.json"]}`,
+	})
+	assert.Equal(t, []string{"@b/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigIgnoresPackageExtendsAndCycles(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"loop.json":     `{"extends": "./tsconfig.json", "compilerOptions": {"paths": {"@loop/*": ["l/*"]}}}`,
+		"tsconfig.json": `{"extends": ["@tsconfig/node20/tsconfig.json", "./loop.json"]}`,
+	})
+	assert.Equal(t, []string{"@loop/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigReadsThePathsOfReferencedConfigs(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"tsconfig.json":       `{"files": [], "references": [{"path": "./tsconfig.app.json"}, {"path": "./tools"}]}`,
+		"tsconfig.app.json":   `{"extends": "./tsconfig.base.json", "compilerOptions": {"paths": {"@/*": ["./src/*"]}}}`,
+		"tsconfig.base.json":  `{"compilerOptions": {"baseUrl": "."}}`,
+		"tools/tsconfig.json": `{"compilerOptions": {"paths": {"#tools/*": ["./*"]}}}`,
+	})
+	assert.Equal(t, []string{"src/x"}, candidatesOf(t, cfg, "@/x"))
+	assert.Equal(t, []string{"tools/run"}, candidatesOf(t, cfg, "#tools/run"))
+	assert.Empty(t, cfg.baseURL, "a referenced baseUrl is not the root's")
+}
+
+func TestTSConfigMissingReferenceAddsNothing(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"tsconfig.json": `{"references": [{"path": "./gone.json"}], "compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+	})
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigReadsOnlyRegularFiles(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"base/keep":     "",
+		"base.json":     `{"compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+		"tsconfig.json": `{"extends": "./base"}`,
+	})
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes(), "the directory base is not a configuration")
+}
+
+func TestTSConfigThatIsADirectoryIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, tsconfigName), 0o755))
+	cfg, err := readTSConfig(dir)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.aliases)
+}

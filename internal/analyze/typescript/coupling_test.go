@@ -144,3 +144,72 @@ func TestClassImportedByDefaultAndByNameIsOneKey(t *testing.T) {
 	})
 	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
 }
+
+func TestDefaultExportOfAnImportResolvesToItsDeclaration(t *testing.T) {
+	r := measure(t, config.UnitType, withModels(map[string]string{
+		"src/barrel.ts": "import { Order } from \"./models/order\";\nexport default Order;\n",
+		"src/a.ts": "import Ticket from \"./barrel\";\nimport { Order } from \"./models\";\n" +
+			"export function f(t: Ticket, o: Order) { return [t, o]; }\n",
+	}))
+	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling), "one type")
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted)
+}
+
+func TestMemberOfANamespaceReexportIsTheType(t *testing.T) {
+	u := couplingOf(t, "import { models } from \"./barrel\";\n"+
+		"export function f(o: models.Order) { return models.Plan.Gold ?? o; }\n",
+	)
+	assert.Equal(t, 0, count(u, config.ItemContextualCoupling), "without the barrel, models is unresolved")
+	r := measure(t, config.UnitType, withModels(map[string]string{
+		"src/barrel.ts": "export * as models from \"./models/order\";\n",
+		"src/a.ts": "import { models } from \"./barrel\";\n" +
+			"export function f(o: models.Order) { return models.Plan.Gold ?? o; }\n",
+	}))
+	assert.Equal(t, 2, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling), "Order and Plan")
+}
+
+func TestMemberOfANamedImportNamesOnlyTheImport(t *testing.T) {
+	u := couplingOf(t, "import { Plan, makeOrder } from \"./models/order\";\n"+
+		"export const f = () => [Plan.Gold, makeOrder.name];\n")
+	refs := occurrencesOf(u, config.ItemContextualCoupling)
+	require.Len(t, refs, 1, "Plan, and not makeOrder")
+	assert.Equal(t, len("Plan"), refs[0].EndCol-refs[0].Col, "the reference is Plan, not Plan.Gold")
+}
+
+func TestProjectStarExportWinsOverAThirdPartyOne(t *testing.T) {
+	for _, barrel := range []string{
+		"export * from \"lodash\";\nexport * from \"./models/order\";\n",
+		"export * from \"./models/order\";\nexport * from \"lodash\";\n",
+	} {
+		r := measure(t, config.UnitType, withModels(map[string]string{
+			"src/barrel.ts": barrel,
+			"src/a.ts":      "import { Order, chunk } from \"./barrel\";\nexport function f(o: Order) { return chunk([o]); }\n",
+		}))
+		u := r.unit(t, outsideTypes("src/a.ts"))
+		assert.Equal(t, 1, count(u, config.ItemContextualCoupling), barrel)
+		assert.Equal(t, 1, count(u, config.ItemFrameworkCoupling), "chunk is still from lodash")
+	}
+}
+
+func TestTypeDeclaredInADeclarationFileResolves(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/types.d.ts":        "export interface User {}\nexport declare namespace API { type Id = string; }\n",
+		"src/legacy.d.mts":      "export declare class Legacy {}\n",
+		"src/models/index.d.ts": "export type Plan = \"gold\";\n",
+		"src/a.ts": "import type { User, API } from \"./types\";\nimport { Legacy } from \"./legacy.mjs\";\n" +
+			"import type { Plan } from \"./models\";\n" +
+			"export function f(u: User, l: Legacy, p: Plan) { return [u, l, p, API]; }\n",
+	})
+	assert.Equal(t, 3, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted, "a namespace is a project value")
+}
+
+func TestTypeWinsOverAValueOfTheSameName(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/user.ts": "export namespace User { export const empty = {}; }\nexport interface User { id: string }\n",
+		"src/a.ts":    "import { User } from \"./user\";\nexport function f(u: User) { return u; }\n",
+	})
+	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+}

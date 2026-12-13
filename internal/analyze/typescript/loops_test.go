@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -40,4 +42,19 @@ func TestIterationCallIsSighted(t *testing.T) {
 	)
 	_, listed := r.uncovered(config.ConstructHigherOrderIteration)
 	assert.False(t, listed, "loop and function_argument cover it")
+}
+
+func TestLoopInAFunctionThatALoopEnclosesIsANestedLoopDoubt(t *testing.T) {
+	r := measure(t, config.UnitFile, map[string]string{"src/a.ts": `export function f(m: number[][]) {
+  for (const r of m) { r.forEach((x) => { for (let i = 0; i < x; i++) { for (;;) { break; } } }); }
+  m.forEach(() => { while (false) {} });
+}
+`})
+	assert.Equal(t, 1, count(r.unit(t, "src/a.ts"), config.ItemNestedLoop), "the for inside the for of the arrow")
+	doubt, ok := r.uncovered(config.ConstructNestedLoop)
+	require.True(t, ok)
+	assert.Equal(t, analyze.ReasonDoubt, doubt.Reason)
+	assert.Equal(t, 1, doubt.Count, "a loop in a function that no loop encloses is no doubt")
+	assert.Equal(t, 2, doubt.Example.Line)
+	assert.Equal(t, loopAcrossFunction.text, doubt.Question)
 }
