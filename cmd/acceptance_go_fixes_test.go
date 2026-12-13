@@ -111,3 +111,19 @@ func TestAcceptanceGoImportBindsThePackageClauseNameOfAProjectPackage(t *testing
 
 	assert.Equal(t, 1, run.unit(t, "Cart").count("contextual_coupling"))
 }
+
+func TestAcceptanceGoLoopInAFuncLiteralInsideALoopIsNotNestedButADoubt(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"pkg/a.go": "package pkg\n\nfunc f(xs []int) {\n\tfor range xs {\n\t\tgo func() {\n" +
+			"\t\t\tfor range xs {\n\t\t\t}\n\t\t}()\n\t}\n}\n",
+	})
+
+	unit := run.unit(t, outsideTypes("pkg/a.go"))
+	assert.Equal(t, 2, unit.count("loop"))
+	assert.Equal(t, 0, unit.count("nested_loop"))
+	entry, ok := run.report.uncovered("nested_loop")
+	require.True(t, ok)
+	assert.Equal(t, "doubt", entry.Reason)
+	assert.Equal(t, 6, entry.Example.Line)
+	assert.Contains(t, entry.Question, "A loop encloses the func literal the loop runs in")
+}

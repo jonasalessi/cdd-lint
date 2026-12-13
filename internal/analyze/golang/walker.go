@@ -37,6 +37,25 @@ func (a ancestry) loopsAbove() int {
 	return loops
 }
 
+// loopAroundLiteral reports whether the node runs in a func literal that a
+// loop of an enclosing function holds.
+func (a ancestry) loopAroundLiteral() bool {
+	inLiteral := false
+	for _, n := range slices.Backward(a) {
+		switch n.(type) {
+		case *ast.FuncDecl:
+			return false
+		case *ast.FuncLit:
+			inLiteral = true
+		case *ast.ForStmt, *ast.RangeStmt:
+			if inLiteral {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // walker hands every node of a unit to each rule, keeping the ancestry.
 type walker struct {
 	rules []nodeRule

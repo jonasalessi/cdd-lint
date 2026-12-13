@@ -357,7 +357,7 @@ but its declarations are part of the project.
 | `error_check` | An `if` without `else` (see below). | Any other `if` about an error. |
 | `switch_case` | Each `case` and each `default` of a `switch`, a type switch or a `select`. `case A, B:` is 1. | The `switch` keyword. |
 | `loop` | Each `for`, in every form, `range` included, nested loops too. | |
-| `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop. |
+| `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop, which is a doubt. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; `&`, `\|`, `^`, `&^`. |
 | `contextual_coupling` | Each distinct type of the module that the unit names, embedding included. | The type of the unit itself (its receivers); functions, constants and variables of the project. |
 | `function_argument` | Each func literal; a name of a project function; a parameter, result, `var` or local declared with a func type, named or not, or bound to a func literal; `pkg.Func` of a project package; a method value `x.M` or method expression `T.M` when `x` is declared with, or bound to a literal of, a project type of any package that has the method `M`, or a project interface. | The target of `go` and `defer` (its arguments still count); a field; builtins; functions and method values of the standard library and of third-party packages, such as `unicode.ToUpper` in `strings.Map(unicode.ToUpper, s)`. |
@@ -427,6 +427,7 @@ embedding.
 | `error_check` | `conditional_branch` | `error_check` | is `<name>` an error? The if has the error_check shape, but without types `<name>` cannot be proven an error. The if counts as a conditional_branch, and would be an error_check if `<name>` is an error |
 | `function_argument` | nothing | `function_argument` | is `<argument>` a method value? The package declares a method of that name, but without types the receiver cannot be proven |
 | `unresolved_import` | nothing | `contextual_coupling` | internal import `"<path>"` has no package in the project: is it excluded or generated? |
+| `nested_loop` | nothing | `nested_loop` | is this loop nested? A loop encloses the func literal the loop runs in, but a func literal is a function of its own, so the loop is not counted as a nested_loop |
 
 A doubt is listed only when its answer could change the ICP: the item it
 would count as is configured for the file, and gives the unit other points
