@@ -72,15 +72,22 @@ func (r *exportResolver) declared(scope, name string, depth int) (symbol, bool) 
 	return symbol{}, false
 }
 
-// starExported looks name up in every `export *` module of scope.
+// starExported looks name up in every `export *` module of scope. A
+// project declaration wins over a third-party or built-in name, whatever
+// the order of the re-exports.
 func (r *exportResolver) starExported(scope, name string, depth int) (symbol, bool) {
+	var external symbol
 	for _, d := range r.table.Lookup(scope, namespaceName) {
 		spec, _ := parseReexportRef(d.Ref)
-		if s := r.symbolIn(r.locate(scope, spec), name, depth+1); s.kind != symUnresolved && s.kind != symNone {
+		s := r.symbolIn(r.locate(scope, spec), name, depth+1)
+		if s.isProject() {
 			return s, true
 		}
+		if s.kind == symExternal && external.kind == symNone {
+			external = s
+		}
 	}
-	return symbol{}, false
+	return external, external.kind == symExternal
 }
 
 // followReexport resolves the target of one re-export entry of scope. An

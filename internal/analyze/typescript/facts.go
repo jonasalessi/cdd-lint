@@ -139,6 +139,12 @@ func (m *moduleScope) isNamespace(name string) bool {
 	return ok && b.imported == namespaceName
 }
 
+// isImported reports whether name is bound by an import.
+func (m *moduleScope) isImported(name string) bool {
+	_, ok := m.imports[name]
+	return ok
+}
+
 // addImport records an import binding under its local name.
 func (m *moduleScope) addImport(local string, b importBinding) {
 	if _, seen := m.imports[local]; !seen {
