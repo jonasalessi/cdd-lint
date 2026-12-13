@@ -86,6 +86,28 @@ func TestLambdaAndAnonymousClassArgumentsCount(t *testing.T) {
 	assert.Equal(t, 2, count(u, config.ItemFunctionArgument))
 }
 
+func TestParenthesizedAndCastFunctionArgumentsCount(t *testing.T) {
+	u := inClass(t, "void f() { run((Runnable) () -> { }); run((() -> { })); run(((Runnable) (Sample::g))); }")
+	assert.Equal(t, 3, count(u, config.ItemFunctionArgument))
+}
+
+func TestCastValueArgumentIsNoFunctionArgument(t *testing.T) {
+	res := measure(
+		t,
+		"class Sample { void f(java.util.List<Object> xs, Object p) { xs.removeIf((java.util.function.Predicate<Object>) p); } }",
+	)
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemFunctionArgument))
+	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration))
+}
+
+func TestCastLambdaCoversItsHigherOrderCall(t *testing.T) {
+	res := measure(
+		t,
+		"class Sample { void f(java.util.List<Object> xs) { xs.removeIf((java.util.function.Predicate<Object>) x -> true); } }",
+	)
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
+}
+
 func TestReturnedAnonymousClassIsNeitherInheritanceNorArgument(t *testing.T) {
 	res := measure(t, "class Sample { Runnable keep() { return new Runnable() { public void run() { } }; } }")
 	u := unitNamed(t, res, "Sample")

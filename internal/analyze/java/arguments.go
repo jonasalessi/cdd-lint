@@ -20,7 +20,8 @@ var higherOrder = map[string]bool{
 }
 
 // functionArguments counts each function passed in one call: a lambda, a
-// method reference or an anonymous class. Each counts at the argument.
+// method reference or an anonymous class, inside parentheses or a cast or
+// not. Each counts at the argument.
 func functionArguments(c *collector, n *ts.Node) {
 	for _, child := range treesitter.NamedChildren(n) {
 		argument := child
@@ -32,13 +33,28 @@ func functionArguments(c *collector, n *ts.Node) {
 
 // isFunction reports whether an argument is a function.
 func isFunction(g *grammar, n *ts.Node) bool {
-	switch g.kindOf(n) {
+	switch n = unwrapped(g, n); g.kindOf(n) {
 	case kindLambdaExpression, kindMethodReference:
 		return true
 	case kindObjectCreationExpression:
 		return g.childOfKind(n, kindClassBody) != nil
 	default:
 		return false
+	}
+}
+
+// unwrapped returns the expression inside the parentheses and casts around
+// n, such as the lambda of `(Runnable) () -> {}`.
+func unwrapped(g *grammar, n *ts.Node) *ts.Node {
+	for {
+		switch g.kindOf(n) {
+		case kindParenthesizedExpression:
+			n = g.firstCode(n)
+		case kindCastExpression:
+			n = n.ChildByFieldId(g.fields.value)
+		default:
+			return n
+		}
 	}
 }
 
