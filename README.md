@@ -177,7 +177,7 @@ cdd init --yes \
 | `--items` | Item ids to count in place of the template items. Each language keeps the ids that it supports; a language left with no item is an error. |
 | `--points id=N` | Points of one selected item, a whole number of 0 or more. Repeat the flag, or separate the pairs with commas. |
 | `--packages` | Package prefixes that are internal to the project. |
-| `--no-default-excludes` | Writes an empty `exclude` list, so generated code and build output are analyzed. |
+| `--no-default-excludes` | Writes an empty `exclude` list, so generated code is analyzed. Directories named `build`, `dist`, `target`, `out`, `vendor` or `node_modules` are never analyzed. |
 | `--timeout` | Analysis budget written to the file. Default `5m`. |
 | `--scan-timeout` | Budget for detecting languages and packages. Default `4s`. |
 | `--force` | Overwrites an existing configuration file. |
