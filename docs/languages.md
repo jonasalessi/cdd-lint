@@ -356,7 +356,7 @@ but its declarations are part of the project.
 | `conditional_branch` | Each `if`, each `else if` and the final `else`. | An `if` that `error_check` counts, when `error_check` is configured. |
 | `error_check` | An `if` without `else` (see below). | Any other `if` about an error. |
 | `switch_case` | Each `case` and each `default` of a `switch`, a type switch or a `select`. `case A, B:` is 1. | The `switch` keyword. |
-| `loop` | Each `for`, in every form, `range` included. | |
+| `loop` | Each `for`, in every form, `range` included, nested loops too. | |
 | `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; `&`, `\|`, `^`, `&^`. |
 | `contextual_coupling` | Each distinct type of the module that the unit names, embedding included. | The type of the unit itself (its receivers); functions, constants and variables of the project. |
@@ -413,9 +413,10 @@ that skips the side of the unit, an error check counts nothing there.
 The analyzer reports these constructs: `if`, `else_if`, `else`,
 `error_check`, `case`, `default`, `loop`, `nested_loop`,
 `logical_operator`, `function_argument`, `project_type`,
-`project_function`, `embedding` and `defer_recover` (each `defer` and
-each `recover()`). The rule of `function_argument` names `defer`, so it
-covers `defer_recover`. The rule of `contextual_coupling` covers
+`project_function`, `embedding`, `defer` and `recover` (each call of
+the predeclared `recover()`). The rule of `function_argument` names
+`defer`, so it covers `defer`. No item names `recover`, so the report
+lists it until the team decides. The rule of `contextual_coupling` covers
 embedding.
 
 | Doubt construct | Counts as | Would count as | Question |

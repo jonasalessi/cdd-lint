@@ -10,8 +10,9 @@ import (
 const recoverName = "recover"
 
 // errorHandling sights each `defer` and each call of the predeclared
-// recover. No Go item counts them; the uncovered list shows them until the
-// team decides.
+// recover. No Go item counts them. The rule of function_argument names the
+// target of a defer, so it covers defer; nothing covers recover, so the
+// uncovered list shows it until the team decides.
 type errorHandling struct {
 	rec *recorder
 }
@@ -20,17 +21,10 @@ type errorHandling struct {
 func (e *errorHandling) visit(n ast.Node, _ ancestry) {
 	switch n := n.(type) {
 	case *ast.DeferStmt:
-		e.rec.sight(config.ConstructDeferRecover, n.Pos())
+		e.rec.sight(config.ConstructDefer, n.Pos())
 	case *ast.CallExpr:
-		if isPredeclaredRecover(n.Fun) {
-			e.rec.sight(config.ConstructDeferRecover, n.Pos())
+		if isPredeclaredCall(n.Fun, recoverName) {
+			e.rec.sight(config.ConstructRecover, n.Pos())
 		}
 	}
-}
-
-// isPredeclaredRecover reports whether fun is recover, not shadowed in the
-// file.
-func isPredeclaredRecover(fun ast.Expr) bool {
-	id, ok := fun.(*ast.Ident)
-	return ok && id.Name == recoverName && id.Obj == nil
 }

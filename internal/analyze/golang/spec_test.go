@@ -55,10 +55,11 @@ func TestDefaultItemsCoverTheGoConstructs(t *testing.T) {
 		config.ConstructIf, config.ConstructElseIf, config.ConstructElse, config.ConstructErrorCheck,
 		config.ConstructCase, config.ConstructDefault, config.ConstructLoop, config.ConstructNestedLoop,
 		config.ConstructLogicalOperator, config.ConstructProjectType, config.ConstructProjectFunction,
-		config.ConstructEmbedding, config.ConstructFunctionArgument, config.ConstructDeferRecover,
+		config.ConstructEmbedding, config.ConstructFunctionArgument, config.ConstructDefer,
 	} {
 		assert.True(t, covered[c], "construct %q", c)
 	}
+	assert.False(t, covered[config.ConstructRecover], "no Go item names recover")
 }
 
 func TestDetectPackagesReadsTheModuleLine(t *testing.T) {

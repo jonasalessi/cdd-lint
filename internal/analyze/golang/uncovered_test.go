@@ -31,18 +31,27 @@ func (T) Run(xs []int, err error) error {
 }
 `
 
-func TestNoUncoveredConstructWithTheDefaultItems(t *testing.T) {
+func TestOnlyRecoverIsUncoveredWithTheDefaultItems(t *testing.T) {
 	res := runGo(t, map[string]string{"app/a.go": pkg(sightedSource)}, withDefaultItems)
 
-	assert.Empty(t, res.Uncovered)
+	require.Len(t, res.Uncovered, 1)
+	assert.Equal(t, config.ConstructRecover, res.Uncovered[0].Construct)
+	assert.Equal(t, 1, res.Uncovered[0].Count)
 }
 
 func TestDeferIsUncoveredWithoutFunctionArgument(t *testing.T) {
 	res := runGo(t, map[string]string{"app/a.go": pkg(sightedSource)}, withoutItem(config.ItemFunctionArgument))
 
-	entry, ok := uncovered(res, config.ConstructDeferRecover)
+	entry, ok := uncovered(res, config.ConstructDefer)
 	require.True(t, ok)
-	assert.Equal(t, 2, entry.Count, "the defer and the recover call")
+	assert.Equal(t, 1, entry.Count, "the defer, not the recover call")
+}
+
+func TestShadowedRecoverIsNotSighted(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg("func f() {\n\trecover := func() {}\n\trecover()\n}\n")})
+
+	_, ok := uncovered(res, config.ConstructRecover)
+	assert.False(t, ok)
 }
 
 func TestEmbeddingIsUncoveredWithoutContextualCoupling(t *testing.T) {

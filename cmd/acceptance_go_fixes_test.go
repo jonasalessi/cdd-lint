@@ -58,3 +58,16 @@ func TestAcceptanceGoNilCheckOnAPointerParameterIsABranchAndNoDoubt(t *testing.T
 	_, ok := run.report.uncovered("error_check")
 	assert.False(t, ok, "a *int is never an error")
 }
+
+func TestAcceptanceGoRecoverIsUncoveredAndDeferIsCovered(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"pkg/a.go": "package pkg\n\nfunc f() {\n\tdefer func() {\n\t\t_ = recover()\n\t}()\n}\n",
+	})
+
+	entry, ok := run.report.uncovered("recover")
+	require.True(t, ok, "no Go item names recover")
+	assert.Equal(t, "not_covered", entry.Reason)
+	assert.Equal(t, 5, entry.Example.Line)
+	_, deferListed := run.report.uncovered("defer")
+	assert.False(t, deferListed, "function_argument names the target of a defer")
+}
