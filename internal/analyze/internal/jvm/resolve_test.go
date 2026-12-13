@@ -119,6 +119,12 @@ func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
 	assert.Equal(t, config.ItemContextualCoupling, doubts[0].Instead, "and as coupling if it is a project type")
 }
 
+func TestCollectedDoubtsAreTheFilesDoubts(t *testing.T) {
+	d := analyze.Doubt{Construct: config.ConstructNestedLoop, Line: 3, Col: 5}
+	f := &File{Segments: []*Segment{segment("A")}, Doubts: []analyze.Doubt{d}}
+	assert.Equal(t, []analyze.Doubt{d}, resolveFile(f, config.UnitType).Doubts)
+}
+
 func TestIsInternalMatchesWholeSegments(t *testing.T) {
 	prefixes := []string{"com.acme", ""}
 	assert.True(t, IsInternal("com.acme", prefixes))

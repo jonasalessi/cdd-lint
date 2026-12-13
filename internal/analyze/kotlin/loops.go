@@ -3,6 +3,7 @@ package kotlin
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -11,9 +12,7 @@ import (
 func loop(c *collector, n *ts.Node) {
 	keyword := n.Child(0)
 	c.Count(config.ItemLoop, config.ConstructLoop, keyword)
-	if isNested(c.g, n) {
-		c.Count(config.ItemNestedLoop, config.ConstructNestedLoop, keyword)
-	}
+	c.CountNesting(nesting(c.g, n), keyword)
 }
 
 // forLoop counts a `for` like any loop, and its binding as one local
@@ -29,18 +28,21 @@ func forLoop(c *collector, n *ts.Node) {
 	}
 }
 
-// isNested reports whether another loop encloses n before a function, a
-// lambda or a type body does: a loop in a lambda inside a loop belongs to
-// the lambda, not to the outer loop.
-func isNested(g *grammar, n *ts.Node) bool {
+// nesting finds the loop that encloses n before a function or a type body
+// does. A lambda or an anonymous function on the way leaves it unsure
+// whether n runs once per turn of that loop.
+func nesting(g *grammar, n *ts.Node) jvm.Nesting {
+	inLambda := false
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch g.kindOf(p) {
 		case kindForStatement, kindWhileStatement, kindDoWhileStatement:
-			return true
-		case kindFunctionDeclaration, kindLambdaLiteral, kindAnonymousFunction, kindClassBody,
-			kindEnumClassBody, kindAnonymousInitializer, kindSecondaryConstructor, kindGetter, kindSetter:
-			return false
+			return jvm.Enclosed(inLambda)
+		case kindLambdaLiteral, kindAnonymousFunction:
+			inLambda = true
+		case kindFunctionDeclaration, kindClassBody, kindEnumClassBody, kindAnonymousInitializer,
+			kindSecondaryConstructor, kindGetter, kindSetter:
+			return jvm.NotNested
 		}
 	}
-	return false
+	return jvm.NotNested
 }

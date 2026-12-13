@@ -7,12 +7,13 @@ import (
 
 // File is what Collect learned about one Java or Kotlin file and what
 // Resolve reads back: the package, the imports, one Segment per top-level
-// declaration, and the constructs seen in the file.
+// declaration, and the constructs seen and doubted in the file.
 type File struct {
 	Package   string
 	Imports   []Import
 	Segments  []*Segment
 	Sightings []analyze.Sighting
+	Doubts    []analyze.Doubt
 }
 
 // Segment is one top-level declaration with everything it nests: a type,
