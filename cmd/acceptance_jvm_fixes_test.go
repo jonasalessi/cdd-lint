@@ -20,6 +20,55 @@ func itemsWithout(lang acceptanceLanguage, ids ...string) map[string]string {
 	return items
 }
 
+// ratesKotlin declares a project object with a member function, an enum
+// with its entries and a class with a nested class, in com.acme.rates.
+var ratesKotlin = map[string]string{
+	"src/main/kotlin/com/acme/rates/Rates.kt": "package com.acme.rates\n\nobject Rates {\n    fun rate() = 1\n}\n\n" +
+		"enum class Plan {\n    GOLD, Gold\n}\n\nclass Outer {\n    class Inner\n}\n",
+}
+
+func TestAcceptanceKotlinMemberImportAddsNoCouplingToItsOwner(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin}, withFiles(ratesKotlin, map[string]string{
+		kotlinDir + "Order.kt": "package com.acme.app\n\nimport com.acme.rates.Rates.rate\n" +
+			"import com.acme.rates.Plan.GOLD\nimport com.acme.rates.Plan.Gold\n\n" +
+			"class Order {\n    fun f() = rate() + GOLD.ordinal + Gold.ordinal\n}\n",
+	}))
+	assert.Equal(t, 0, run.unit(t, "Order").count("contextual_coupling"))
+	_, doubted := run.report.uncovered("unresolved_import")
+	assert.False(t, doubted, "a member import resolves through its type")
+}
+
+func TestAcceptanceKotlinImportOfANestedTypeCouplesToItsTopLevelType(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin}, withFiles(ratesKotlin, map[string]string{
+		kotlinDir + "Order.kt": "package com.acme.app\n\nimport com.acme.rates.Outer.Inner\n\n" +
+			"class Order(val a: Inner, val b: com.acme.rates.Outer)\n",
+	}))
+	assert.Equal(t, 1, run.unit(t, "Order").count("contextual_coupling"))
+}
+
+func TestAcceptanceOnDemandImportOfNestedTypesResolvesThroughTheTable(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceJava, also: []acceptanceLanguage{acceptanceKotlin}},
+		map[string]string{
+			"src/main/java/com/acme/shared/Outer.java": "package com.acme.shared;\n\n" +
+				"public class Outer {\n  public static class Inner {}\n  public interface Port {}\n}\n",
+			javaDir + "Order.java": "package com.acme.app;\n\nimport com.acme.shared.Outer.*;\n\n" +
+				"public class Order {\n  Inner a;\n  Port b;\n}\n",
+			kotlinDir + "Bill.kt": "package com.acme.app\n\nimport com.acme.shared.Outer.*\n\nclass Bill(val a: Inner, val b: Port)\n",
+		})
+	assert.Equal(t, 1, run.unit(t, "Order").count("contextual_coupling"), "both nested types couple to Outer")
+	assert.Equal(t, 1, run.unit(t, "Bill").count("contextual_coupling"))
+}
+
+func TestAcceptanceJavaStaticImportOfANestedTypeNamesTheType(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceJava}, map[string]string{
+		"src/main/java/com/acme/shared/Outer.java": "package com.acme.shared;\n\n" +
+			"public class Outer {\n  public static class Inner {}\n  public static int rate() { return 1; }\n}\n",
+		javaDir + "Order.java": "package com.acme.app;\n\nimport static com.acme.shared.Outer.Inner;\n" +
+			"import static com.acme.shared.Outer.rate;\n\npublic class Order {\n  Inner a;\n  int r = rate();\n}\n",
+	})
+	assert.Equal(t, 1, run.unit(t, "Order").count("contextual_coupling"), "Inner is a type, rate a member")
+}
+
 func TestAcceptanceUnresolvedImportDoubtNeedsContextualCoupling(t *testing.T) {
 	files := map[string]string{
 		javaDir + "Order.java": "package com.acme.app;\n\nimport com.acme.app.dto.OrderDto;\n\n" +

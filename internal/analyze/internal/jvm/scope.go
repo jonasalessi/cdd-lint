@@ -18,7 +18,7 @@ type fileScope struct {
 
 // newFileScope returns the scope of f, with its type imports indexed.
 func newFileScope(f *File, table *analyze.Table, p Platform) *fileScope {
-	return &fileScope{table: table, pkg: f.Package, imports: indexImports(f.Imports), platform: p}
+	return &fileScope{table: table, pkg: f.Package, imports: indexImports(f.Imports, table), platform: p}
 }
 
 // simple resolves one simple name.
@@ -48,10 +48,14 @@ func (s *fileScope) imported(path string, form Form) target {
 	return external(path, s.platform)
 }
 
-// fromOnDemand resolves name in the packages of the on-demand imports.
+// fromOnDemand resolves name among what the on-demand imports bring in:
+// the types of a package, or the nested types of a project type.
 func (s *fileScope) fromOnDemand(name string) target {
-	for _, pkg := range s.imports.onDemand {
-		if t := declared(s.table.Lookup(pkg, name)); t.found() {
+	for _, path := range s.imports.onDemand {
+		if t := declared(s.table.Lookup(path, name)); t.found() {
+			return t
+		}
+		if t := lookupPath(s.table, qualify(path, name)); t.isNested() {
 			return t
 		}
 	}
@@ -107,7 +111,7 @@ type unitScope struct {
 
 // resolve returns what ref names inside the unit. A variable of the same
 // name shadows a type in an expression, and the unit's own names resolve to
-// itself.
+// itself. A project type keeps what the rest of the name reaches inside it.
 func (u *unitScope) resolve(ref Ref) target {
 	first := ref.Segments[0]
 	if ref.Form != FormType && u.bound.Has(first) {
@@ -117,7 +121,7 @@ func (u *unitScope) resolve(ref Ref) target {
 		return target{kind: targetSelf}
 	}
 	if t := u.simple(first, ref.Form); t.found() {
-		return t
+		return t.below(u.table, ref.Segments[1:])
 	}
 	return u.qualified(ref)
 }
