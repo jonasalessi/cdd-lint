@@ -14,10 +14,10 @@ const initFunc = "init"
 const declField analyze.DeclKind = "field"
 
 // declarationsOf lists the top-level names of a file for the project table:
-// its package clause, each type, each field of its structs under "<Type>.<field>", each
-// function, each method under "<Type>.<Method>", and each package-level
-// const and var. A field or a method name holds a dot, so it never collides
-// with an identifier a reference can spell.
+// its package clause, each type, each field of its structs under
+// "<Type>.<field>", each function, each method under "<Type>.<Method>", and
+// each package-level const and var. A field or a method name holds a dot,
+// so it never collides with an identifier a reference can spell.
 func declarationsOf(src *source) []analyze.Declaration {
 	out := packageClause(src)
 	for _, decl := range src.file.Decls {
