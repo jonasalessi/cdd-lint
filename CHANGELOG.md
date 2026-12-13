@@ -24,9 +24,9 @@ major is still 0). Each entry ends with the issue or PR it came from.
   `tests` key holds the test globs, and `exclude` wins over it.
 - An item can apply to one side only:
   `function_argument: {points: 1, applies_to: production}`.
-- New items `switch_case`, `conditional_expression`, `loop`,
-  `nested_loop`, `logical_operator`, `optional_chaining`, `error_check`
-  (Go), `contextual_coupling`, `function_argument` and
+- New items `conditional_branch`, `switch_case`, `conditional_expression`,
+  `loop`, `nested_loop`, `logical_operator`, `optional_chaining`,
+  `error_check` (Go), `contextual_coupling`, `function_argument` and
   `framework_coupling`.
 - A root run warns once about each `cdd.config.yaml` in a subdirectory
   that `exclude` does not cover, and ignores it.
@@ -64,6 +64,8 @@ major is still 0). Each entry ends with the issue or PR it came from.
   not count.
 - **Breaking:** `cdd init` writes a new template for each language. The
   greenfield default limit is 7 in place of 10, and the test limit is 10.
+  Test files are no longer excluded. Java excludes
+  `**/src/main/java/**/config/**` and `**/src/main/java/**/dto/**`.
 - **Breaking:** `cdd init --items` and `--points id=N` replace `--metrics`
   and `--weight id=value`.
 - **Breaking:** the JSON and XML reports have version 2 of the editor
