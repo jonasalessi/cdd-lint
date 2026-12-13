@@ -15,7 +15,8 @@ VS Code extension passed `cdd check` with 0 violations. With the same
 points and the new unit rule, 17 units were over the limit.
 
 Nobody uses cdd-lint yet, so this feature ships as one breaking release,
-with no compatibility mode and no migration path.
+with no compatibility mode. [docs/upgrading.md](../../upgrading.md) maps a
+version 1 configuration to version 2.
 
 [test-cases.md](test-cases.md) lists the acceptance cases. The user stories
 `US-n` are those of the spec; each test names the stories that it covers.
@@ -27,7 +28,10 @@ with no compatibility mode and no migration path.
   template of the language. Kotlin uses the Java defaults.
 - "When in doubt, do not count" applies to every analyzer. A construct
   that an analyzer cannot classify for certain is a doubt: it is reported
-  and never counted.
+  and never counted. A doubt names the item the construct counts as now,
+  if any, and the item it would count as. It is listed only when that
+  item is configured for the unit's file and the two give the unit
+  different points.
 
 ## FR-1 — Units (US-1 to US-14)
 
@@ -41,6 +45,8 @@ with no compatibility mode and no migration path.
   module-level constants and variables. A type declared inside a free
   function belongs to it. A file without such code has no such unit.
 - `file`: each file is one unit, named by its path.
+- A type declared in more than one file of one directory, such as Go
+  build-tag twins, is one unit, owned by the first declaration file.
 - Go methods attach to their type across the files of the package. A
   method in a file of the other side, or in an excluded file, does not
   attach. A method of the other side counts in the `(outside types)` unit
@@ -59,11 +65,15 @@ with no compatibility mode and no migration path.
   members across files, scores, applies limits, sets side and status, and
   aggregates the uncovered list. It knows no language.
 - With paths, `--staged` or `--agent`, the files in scope get a full
-  `Collect`. Every other claimed file gets a declaration-only `Collect`.
+  `Collect`. Every other claimed file gets a declaration-only `Collect`,
+  also in a full run when `exclude` or `include` leaves it out: such a
+  file is part of the project and its types are project types, but it is
+  never measured.
   An out-of-scope file that holds a member of a unit in scope gets a full
   `Collect`.
 - The report lists every unit with code in a file in scope, and only these
-  units, each counted whole. The timeout applies to the whole run.
+  units, each counted whole. The timeout applies to the whole run,
+  `Resolve` included.
 - `cdd check --agent claude` gives the same verdict as CI.
 
 ## FR-3 — Coupling (US-48 to US-60)
@@ -72,16 +82,20 @@ with no compatibility mode and no migration path.
   names, in any position. Project functions, constants and modules are
   not coupling.
 - **TypeScript:** an import is internal when its path is relative,
-  matches a `tsconfig.json` path or base URL, or starts with a configured
-  prefix. Resolution tries the TypeScript extensions and index files, and
-  follows re-exports. A member of a namespace import names its type.
+  matches a `paths` entry or base URL of `tsconfig.json`, of the files its
+  relative `extends` names or (`paths` only) of the configs it references,
+  or starts with a configured prefix. Resolution tries the TypeScript
+  extensions, the declaration files and index files, and follows
+  re-exports; a project `export *` wins over a package one. A member of a
+  namespace import or of `export * as ns` names its type.
 - **Java and Kotlin:** a simple name resolves in this order: the unit and
   its nested types, single-type imports, the same package, on-demand
   imports, the default imports of the language. An inline fully qualified
   name counts when it names a project type.
 - **Go:** an unqualified name resolves in the package scope; a qualified
-  name through its import path inside the module. Embedding counts. A
-  receiver of the unit's own type does not.
+  name through its import path inside the module. An import without an
+  alias binds the package clause name. Embedding counts. A receiver of
+  the unit's own type does not.
 - **All:** a local, a parameter or a field is not a type reference. The
   unit and its nested types do not count. In `file` mode, a type of the
   same file is part of the unit. A static member or an enum constant names
@@ -103,13 +117,13 @@ uncovered list uses it too.
 | `switch_case` | each `case` keyword and `default` (Go: type switch and `select` too); each Kotlin `when` arm, `else` included | — |
 | `conditional_expression` | each ternary, JSX included | — |
 | `loop` | each loop of the language | higher-order iteration calls |
-| `nested_loop` | one more for each loop inside another loop of the same function | a loop in a lambda inside a loop |
+| `nested_loop` | one more for each loop inside another loop of the same function | a loop in a lambda inside a loop (a doubt) |
 | `logical_operator` | each `&&` and `\|\|` | `!`; bitwise; `??`, `?.`, Elvis; `&&=`, `\|\|=` are doubts |
 | `optional_chaining` | TypeScript `?.`, `??`, `??=`; Kotlin `?.`, `?:` | — |
 | `exception_handling` | `try` (with resources too), each `catch` (multi-catch is 1), `finally` | `throw`, `throws`, Promise `.catch()` |
 | `error_check` | a Go `if` without `else`, condition only an error `!= nil` (short assignment allowed), body one `return` | any other `if` about an error |
 | `contextual_coupling` | each distinct project type named | see FR-3 |
-| `function_argument` | each function passed as a call argument, a provable function name included | JSX props; the target of `go` and `defer`; a function that is not an argument |
+| `function_argument` | each function passed as a call argument, a provable function name included (a function-typed parameter or local, a method value) | JSX props; the target of `go` and `defer`; a function that is not an argument |
 | `inheritance` | each `extends` of a project class; Kotlin: a class supertype with a constructor call | `implements`; interface `extends`; embedding; library classes; anonymous classes |
 | `framework_coupling` | each distinct framework or third-party type | — |
 | `stdlib_coupling` | each distinct standard-library type | — |
@@ -122,9 +136,10 @@ uncovered list uses it too.
 - Comments, string literals and import lines never count. The code in a
   template-literal substitution counts.
 - Doubts, never counted: `&&=` and `||=`; a name argument that the
-  analyzer cannot prove is a function; an unresolved internal import; in
-  Go, an `if` with the error-check shape on a name that cannot be proven
-  an error.
+  analyzer cannot prove is a function; an unresolved internal import; a
+  loop in a function or lambda that a loop encloses; in Go, an `if` with
+  the error-check shape on a name that cannot be proven an error, which
+  counts as a `conditional_branch`.
 
 ## FR-5 — Configuration schema v2 (US-61 to US-71, US-76)
 
@@ -155,7 +170,9 @@ uncovered list uses it too.
 | Kotlin | `type` | 7 | 10 | `**/src/test/**` | `**/build/**`, `**/target/**` | conditional_branch, switch_case, loop, nested_loop, exception_handling, logical_operator, contextual_coupling, function_argument, inheritance; optional_chaining at 0 |
 
 - A mixed project gets one section per language. `tests` and `exclude`
-  hold the union of the globs.
+  hold a glob that every selected language lists as it is. A glob that
+  only some list is written once per extension of those languages, such
+  as `**/src/test/**/*.java`, unless it already ends in one of them.
 - The greenfield default limit is 7, in the band 7–14. The legacy default
   (25) and band (20–40) do not change. A legacy project gets no
   `test-icp-limits`.
@@ -185,7 +202,8 @@ uncovered list uses it too.
 - `framework_coupling`, `stdlib_coupling` and `local_variable` stay as
   optional items, off by default.
 - A fixed vocabulary replaces free-text descriptions.
-- Vendored code is out only through `exclude`.
+- Vendored code under `vendor` or `third_party` is never read. `build`,
+  `target`, `out` and `dist` are skipped beside a build manifest only.
 
 ## Out of scope
 

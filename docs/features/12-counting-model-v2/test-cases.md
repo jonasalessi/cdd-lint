@@ -156,3 +156,38 @@ One fixture project per language, counted by hand. A change in a count fails the
 | `TestAcceptanceCrossCheckJava` | Java |
 | `TestAcceptanceCrossCheckGo` | Go |
 | `TestAcceptanceCrossCheckKotlin` | Kotlin |
+
+## Project files, units and doubts (`cmd/acceptance_project_test.go`)
+
+| Test | Stories |
+| --- | --- |
+| `TestAcceptanceBuildTagTwinsAreOneUnit` | US-6 |
+| `TestAcceptanceAnExcludedFileIsStillPartOfTheProject` | US-50, US-87 |
+| `TestAcceptanceAnExcludedTypeScriptFileFeedsCoupling` | US-50 |
+| `TestAcceptanceAnExcludedFileWithASyntaxErrorIsSilent` | US-87 |
+| `TestAcceptanceAGoPackageNamedBuildIsMeasured` | US-1 |
+| `TestAcceptanceAJavaPackageNamedBuildIsMeasured` | US-1 |
+
+## TypeScript fixes (`cmd/acceptance_typescript_fixes_test.go`)
+
+| Test | Stories |
+| --- | --- |
+| `TestAcceptanceTypeScriptDoubtIsListedOnlyWhenItsItemIsConfigured` | US-78 |
+| `TestAcceptanceTypeScriptFunctionArgumentDoubtIsNotListedOnTheTestSide` | US-43, US-78 |
+| `TestAcceptanceTypeScriptLoopCoversNestedLoopsAndFunctionArgumentCoversPromiseCatch` | US-78 |
+| `TestAcceptanceTypeScriptReexportsResolveToTheDeclaration` | US-51 |
+| `TestAcceptanceTypeScriptPathsComeFromAnExtendedConfig` | US-51 |
+| `TestAcceptanceTypeScriptPathsComeFromReferencedConfigs` | US-51 |
+| `TestAcceptanceTypeScriptTypeOfADeclarationFileIsAProjectType` | US-51 |
+
+## Go fixes (`cmd/acceptance_go_fixes_test.go`)
+
+| Test | Stories |
+| --- | --- |
+| `TestAcceptanceGoUnprovenErrorCheckIsABranchAndADoubtWhenThePointsDiffer` | US-32, US-78 |
+| `TestAcceptanceGoUnprovenErrorCheckIsNoDoubtWhenBothItemsGiveTheSamePoints` | US-32, US-78 |
+| `TestAcceptanceGoNilCheckOnAPointerParameterIsABranchAndNoDoubt` | US-33 |
+| `TestAcceptanceGoRecoverIsUncoveredAndDeferIsCovered` | US-39, US-78 |
+| `TestAcceptanceGoProvenFunctionArgumentsCountAndFieldsRaiseNoDoubt` | US-39 |
+| `TestAcceptanceGoImportBindsThePackageClauseNameOfAProjectPackage` | US-52 |
+| `TestAcceptanceGoLoopInAFuncLiteralInsideALoopIsNotNestedButADoubt` | US-22 |
