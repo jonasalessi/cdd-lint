@@ -41,6 +41,11 @@ func (t target) isType() bool {
 	return t.kind == targetProjectType && !t.member
 }
 
+// isClass reports whether the name reaches a project class.
+func (t target) isClass() bool {
+	return t.isType() && t.decl.Ref == KindClass
+}
+
 // isNested reports whether the name reaches a nested project type.
 func (t target) isNested() bool {
 	return t.isType() && t.decl.Kind == DeclNested

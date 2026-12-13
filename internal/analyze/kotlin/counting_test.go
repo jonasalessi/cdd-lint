@@ -123,6 +123,14 @@ func TestSupertypesAreSighted(t *testing.T) {
 	assert.Equal(t, 1, sighted(res, config.ConstructAnonymousClass))
 }
 
+func TestBareSupertypeThatIsAClassOfTheUnitIsInheritance(t *testing.T) {
+	res := measure(t, "class Outer {\n    open class Base\n    interface Port\n"+
+		"    class Impl : Base, Port {\n        constructor() : super()\n    }\n}\n")
+	assert.Equal(t, 1, count(unitNamed(t, res, "Outer"), config.ItemInheritance))
+	assert.Equal(t, 1, sighted(res, config.ConstructExtendsClass))
+	assert.Equal(t, 1, sighted(res, config.ConstructImplements))
+}
+
 func TestLocalVariablesKeepTheirRule(t *testing.T) {
 	u := unitNamed(
 		t,

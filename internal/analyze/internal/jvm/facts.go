@@ -31,9 +31,15 @@ type Segment struct {
 	// Supers are the class supertypes that are inheritance when they
 	// resolve to a project type. Each one is in Refs too.
 	Supers []Ref
+	// BareSupers are the supertypes of a Kotlin class written without a
+	// constructor call: inheritance when they resolve to a project class,
+	// an interface otherwise. Each one is in Refs too.
+	BareSupers []Ref
 	// Local are the type names that resolve to the segment itself: its own
 	// name, its nested and local types, and its type parameters.
 	Local Names
+	// Classes are the names among Local that declare a class.
+	Classes Names
 	// Bound are the names of variables, parameters and fields, which shadow
 	// a type of the same name in an expression.
 	Bound Names
@@ -41,7 +47,7 @@ type Segment struct {
 
 // NewSegment returns an empty segment located at at.
 func NewSegment(at treesitter.Span) *Segment {
-	return &Segment{Line: at.Line, Col: at.Col, Local: Names{}, Bound: Names{}}
+	return &Segment{Line: at.Line, Col: at.Col, Local: Names{}, Classes: Names{}, Bound: Names{}}
 }
 
 // Form says where a name is written, which decides what it may name.

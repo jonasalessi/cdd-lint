@@ -76,10 +76,11 @@ var descriptions = map[config.ItemID]string{
 	config.ItemNestedLoop:         "one more per loop inside another loop of the same function (not across a lambda)",
 	config.ItemLogicalOperator:    "each && and || (not !, not infix and/or, not ?. or ?:)",
 	config.ItemOptionalChaining:   "each ?. and each Elvis ?:",
-	config.ItemInheritance:        "each class supertype with a constructor call `: Base()` of a project class",
-	config.ItemFrameworkCoupling:  "each distinct framework or third-party type named",
-	config.ItemStdlibCoupling:     "each distinct kotlin.* or JDK type named",
-	config.ItemLocalVariable:      "each property, val/var constructor parameter and for binding",
+	config.ItemInheritance: "each supertype that is a project class, with or without a constructor call " +
+		"(not interfaces)",
+	config.ItemFrameworkCoupling: "each distinct framework or third-party type named",
+	config.ItemStdlibCoupling:    "each distinct kotlin.* or JDK type named",
+	config.ItemLocalVariable:     "each property, val/var constructor parameter and for binding",
 }
 
 // Spec returns the Kotlin language spec. Every call returns fresh slices

@@ -69,6 +69,20 @@ func TestAcceptanceJavaStaticImportOfANestedTypeNamesTheType(t *testing.T) {
 	assert.Equal(t, 1, run.unit(t, "Order").count("contextual_coupling"), "Inner is a type, rate a member")
 }
 
+func TestAcceptanceKotlinBareSupertypeOfAProjectClassIsInheritance(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin, also: []acceptanceLanguage{acceptanceJava}},
+		map[string]string{
+			kotlinDir + "Base.kt":      "package com.acme.app\n\nopen class Base\n\ninterface Iface\n",
+			javaDir + "JavaBase.java":  "package com.acme.app;\n\npublic class JavaBase {}\n",
+			kotlinDir + "Child.kt":     "package com.acme.app\n\nclass Child : Base, Iface {\n    constructor() : super()\n}\n",
+			kotlinDir + "FromJava.kt":  "package com.acme.app\n\nclass FromJava : JavaBase {\n    constructor() : super()\n}\n",
+			kotlinDir + "OnlyIface.kt": "package com.acme.app\n\nclass OnlyIface : Iface\n",
+		})
+	assert.Equal(t, 1, run.unit(t, "Child").count("inheritance"), "Base, not Iface")
+	assert.Equal(t, 1, run.unit(t, "FromJava").count("inheritance"), "a Java class is a project class too")
+	assert.Equal(t, 0, run.unit(t, "OnlyIface").count("inheritance"))
+}
+
 func TestAcceptanceUnresolvedImportDoubtNeedsContextualCoupling(t *testing.T) {
 	files := map[string]string{
 		javaDir + "Order.java": "package com.acme.app;\n\nimport com.acme.app.dto.OrderDto;\n\n" +

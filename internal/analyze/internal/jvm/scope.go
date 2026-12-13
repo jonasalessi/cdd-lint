@@ -106,7 +106,7 @@ func parent(path string) string {
 // unitScope adds the names one unit binds to the file scope.
 type unitScope struct {
 	*fileScope
-	local, bound Names
+	local, classes, bound Names
 }
 
 // resolve returns what ref names inside the unit. A variable of the same

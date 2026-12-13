@@ -11,7 +11,7 @@ var rates = target{kind: targetProjectType, key: "a.Rates", decl: TypeDecl("a", 
 
 func TestBelowNothingIsTheTypeItself(t *testing.T) {
 	got := rates.below(nil, nil)
-	assert.True(t, got.isType())
+	assert.True(t, got.isClass())
 	assert.False(t, got.isNested())
 }
 
