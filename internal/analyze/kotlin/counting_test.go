@@ -115,6 +115,12 @@ func TestLocalVariablesKeepTheirRule(t *testing.T) {
 	assert.Equal(t, 4, count(u, config.ItemLocalVariable), "a val parameter, a member, a local and a for binding")
 }
 
+func TestTrailingLambdaAfterValueArgumentsCoversItsHigherOrderCall(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>) {\n    repeat(3) { }\n    xs.fold(0) { acc, x -> acc + x }\n}\n")
+	assert.Equal(t, 2, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemFunctionArgument))
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
+}
+
 func TestCallWithoutArgumentsIsNoHigherOrderIteration(t *testing.T) {
 	res := measure(t, "fun f(xs: List<Int>) = xs.firstOrNull()\n")
 	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))

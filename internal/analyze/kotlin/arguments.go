@@ -82,7 +82,7 @@ func isFunction(g *grammar, src []byte, n *ts.Node) bool {
 // passesFunction reports whether a call receives a function: a trailing
 // lambda or a function argument.
 func passesFunction(g *grammar, src []byte, n *ts.Node) bool {
-	if g.childOfKind(n, kindAnnotatedLambda) != nil {
+	if g.childOfKind(n, kindAnnotatedLambda) != nil || takesTrailingLambda(g, n) {
 		return true
 	}
 	arguments := g.childOfKind(n, kindValueArguments)
@@ -90,6 +90,17 @@ func passesFunction(g *grammar, src []byte, n *ts.Node) bool {
 		value := lastCode(g, &argument)
 		return value != nil && isFunction(g, src, value)
 	})
+}
+
+// takesTrailingLambda reports whether the call n is the callee of a call
+// that adds a trailing lambda: the grammar reads `repeat(3) { }` as the
+// call `repeat(3)` called with the lambda.
+func takesTrailingLambda(g *grammar, n *ts.Node) bool {
+	outer := n.Parent()
+	if g.kindOf(outer) != kindCallExpression || treesitter.FirstNamedChild(outer).Id() != n.Id() {
+		return false
+	}
+	return g.childOfKind(outer, kindAnnotatedLambda) != nil
 }
 
 // lastCode returns the last named child of n that is not a comment.

@@ -36,3 +36,12 @@ func TestAcceptanceLoopCoversNestedLoops(t *testing.T) {
 		assert.False(t, ok, "%s: loop counts the nested loop", lang)
 	}
 }
+
+func TestAcceptanceKotlinTrailingLambdaAfterValueArgumentsIsCovered(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin, items: itemsWithout(acceptanceKotlin, "loop")},
+		map[string]string{kotlinDir + "Sample.kt": "package com.acme.app\n\n" +
+			"fun f(xs: List<Int>): Int {\n    repeat(3) { }\n    return xs.fold(0) { acc, x -> acc + x }\n}\n"})
+	assert.Equal(t, 2, run.unit(t, outsideTypes(kotlinDir+"Sample.kt")).count("function_argument"))
+	_, ok := run.report.uncovered("higher_order_iteration")
+	assert.False(t, ok, "function_argument counted both calls")
+}
