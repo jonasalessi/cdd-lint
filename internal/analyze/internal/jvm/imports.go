@@ -22,14 +22,23 @@ func (a importAudit) facts(f *File, path string) (doubts []analyze.Doubt, sighti
 	for _, imp := range f.Imports {
 		switch {
 		case a.unresolved(imp):
-			doubts = append(doubts, analyze.Doubt{Construct: config.ConstructUnresolvedImport,
-				Question: unresolvedQuestion, Path: path, Line: imp.At.Line, Col: imp.At.Col})
+			doubts = append(doubts, unresolvedDoubt(imp, path))
 		case a.importsMember(imp):
 			sightings = append(sightings, analyze.Sighting{Construct: config.ConstructProjectFunction,
 				Path: path, Line: imp.At.Line, Col: imp.At.Col})
 		}
 	}
 	return doubts, sightings
+}
+
+// unresolvedDoubt is the doubt of an internal import that resolves to
+// nothing: it counts as nothing now, and as coupling if it is a project
+// type.
+func unresolvedDoubt(imp Import, path string) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: config.ConstructUnresolvedImport, Question: unresolvedQuestion,
+		Path: path, Line: imp.At.Line, Col: imp.At.Col, Instead: config.ItemContextualCoupling,
+	}
 }
 
 // ownerOf returns the path an import must resolve: the type that holds a

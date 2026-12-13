@@ -115,6 +115,8 @@ func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
 	require.Len(t, doubts, 2)
 	assert.Equal(t, config.ConstructUnresolvedImport, doubts[0].Construct)
 	assert.NotEmpty(t, doubts[0].Question)
+	assert.Empty(t, doubts[0].Counted, "it counts as nothing now")
+	assert.Equal(t, config.ItemContextualCoupling, doubts[0].Instead, "and as coupling if it is a project type")
 }
 
 func TestIsInternalMatchesWholeSegments(t *testing.T) {

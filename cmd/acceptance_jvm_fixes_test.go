@@ -19,6 +19,24 @@ func itemsWithout(lang acceptanceLanguage, ids ...string) map[string]string {
 	return items
 }
 
+func TestAcceptanceUnresolvedImportDoubtNeedsContextualCoupling(t *testing.T) {
+	files := map[string]string{
+		javaDir + "Order.java": "package com.acme.app;\n\nimport com.acme.app.dto.OrderDto;\n\n" +
+			"public class Order {\n  OrderDto dto;\n}\n",
+	}
+	listed := measure(t, acceptanceConfig{lang: acceptanceJava}, files)
+	_, ok := listed.report.uncovered("unresolved_import")
+	assert.True(t, ok, "it would count as contextual coupling")
+
+	dropped := measure(
+		t,
+		acceptanceConfig{lang: acceptanceJava, items: itemsWithout(acceptanceJava, "contextual_coupling")},
+		files,
+	)
+	_, ok = dropped.report.uncovered("unresolved_import")
+	assert.False(t, ok, "without contextual_coupling its answer changes nothing")
+}
+
 func TestAcceptanceLoopCoversNestedLoops(t *testing.T) {
 	cases := map[string]acceptanceRun{
 		"java": measure(t, acceptanceConfig{lang: acceptanceJava, items: itemsWithout(acceptanceJava, "nested_loop")},
