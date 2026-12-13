@@ -19,11 +19,12 @@ var ErrTimeout = errors.New("analysis stopped before every file was analyzed")
 
 // Run measures the project under req.Root and returns the weighed report.
 //
-// Every file a configured language claims and the include/exclude patterns
-// keep feeds the project table of its language. The files in scope, every
-// file without req.Paths, get a full Collect; the others are read for their
-// declarations only, except the files that hold members of a unit in scope.
-// The report lists every unit with code in a file in scope, counted whole.
+// Every file a configured language claims feeds the project table of its
+// language. The files in scope, every file the include/exclude patterns
+// keep without req.Paths, get a full Collect; the others are read for their
+// declarations only, except the measured files that hold members of a unit
+// in scope. A file the patterns leave out is never in scope. The report
+// lists every unit with code in a file in scope, counted whole.
 //
 // A configured language the registry does not know is rejected up front. An
 // unavailable analyzer is rejected only when the files in scope select its

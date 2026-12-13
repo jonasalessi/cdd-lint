@@ -9,12 +9,14 @@ doubts the analyzer reports, and what it cannot see.
 
 ## Rules for all languages
 
-- **The whole project.** A run reads the declarations of every file that
-  the configuration claims. It then counts the files in scope with this
-  project table. So same-package types without an import are coupling, Go
-  methods join their type across files, and an imported function is not
-  taken for a type. An excluded file is not part of the project: its types
-  are not project types, and its members belong to no unit.
+- **The whole project.** A run reads the declarations of every file of a
+  configured language. It then counts the files in scope with this project
+  table. So same-package types without an import are coupling, Go methods
+  join their type across files, and an imported function is not taken for
+  a type. A file that `exclude` matches or `include` leaves out is still
+  part of the project: its types are project types, but it is never
+  measured, its members belong to no unit, and it adds no doubt and no
+  warning.
 - **What counts.** All code of the unit counts, nested functions, lambdas
   and closures included. Comments, string literals and import lines never
   count.

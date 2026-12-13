@@ -30,3 +30,54 @@ func TestAcceptanceBuildTagTwinsAreOneUnit(t *testing.T) {
 		assert.Equal(t, 1, unit.count("loop"), "the untagged method joins both twins (args %v)", args)
 	}
 }
+
+// javaExcludedDto is a service in src/main/java that names a DTO the Java
+// default excludes leave out.
+var javaExcludedDto = map[string]string{
+	"src/main/java/com/acme/dto/OrderDto.java": "package com.acme.dto;\n\npublic class OrderDto {\n  public int total;\n}\n",
+	"src/main/java/com/acme/app/Service.java": "package com.acme.app;\n\nimport com.acme.dto.OrderDto;\n\n" +
+		"public class Service {\n  int total(OrderDto o) {\n    return o.total;\n  }\n}\n",
+}
+
+func TestAcceptanceAnExcludedFileIsStillPartOfTheProject(t *testing.T) {
+	cfg := acceptanceConfig{lang: acceptanceJava, exclude: []string{"**/src/main/java/**/dto/**"}}
+	dir := acceptanceProject(t, cfg, javaExcludedDto)
+
+	for _, args := range [][]string{nil, {"src/main/java/com/acme/app/Service.java"}} {
+		run := checkJSON(t, dir, args...)
+		assert.Equal(
+			t,
+			1,
+			run.unit(t, "Service").count("contextual_coupling"),
+			"OrderDto is a project type (args %v)",
+			args,
+		)
+		assert.False(t, run.hasUnit("OrderDto"), "an excluded file is never measured (args %v)", args)
+		_, doubt := run.report.uncovered("unresolved_import")
+		assert.False(t, doubt, "the import resolves (args %v)", args)
+	}
+}
+
+func TestAcceptanceAnExcludedTypeScriptFileFeedsCoupling(t *testing.T) {
+	cfg := acceptanceConfig{lang: acceptanceTS, unit: "file", exclude: []string{"**/generated/**"}}
+	run := measure(t, cfg, map[string]string{
+		"src/generated/order.ts": "export interface Order {\n  id: string;\n}\n",
+		"src/a.ts": "import { Order } from \"./generated/order\";\n\n" +
+			"export function pick(a: Order, b: Order): Order {\n  return a.id ? a : b;\n}\n",
+	})
+
+	assert.Equal(t, 1, run.unit(t, "src/a.ts").count("contextual_coupling"))
+	assert.False(t, run.hasUnit("src/generated/order.ts"))
+}
+
+func TestAcceptanceAnExcludedFileWithASyntaxErrorIsSilent(t *testing.T) {
+	cfg := acceptanceConfig{lang: acceptanceGo, exclude: []string{"**/*_gen.go"}}
+	run := measure(t, cfg, map[string]string{
+		"pkg/a.go":     "package pkg\n\ntype A struct{}\n",
+		"pkg/b_gen.go": "package pkg\n\nfunc broken( {\n",
+	})
+
+	assert.Equal(t, 0, run.code, run.stderr)
+	require.Len(t, run.report.Files, 1, "no warning for the excluded file")
+	assert.Equal(t, "pkg/a.go", run.report.Files[0].Path)
+}

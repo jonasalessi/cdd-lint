@@ -26,28 +26,34 @@ type collected struct {
 
 // firstRound collects the files in scope fully and the others of the
 // selected languages for their declarations only. The files in scope go
-// first, so a run that runs out of time still measures them.
+// first and the files the run does not measure go last, so a run that runs
+// out of time still measures the files in scope.
 func firstRound(f found, selected map[config.Language]bool) []collectJob {
 	var jobs []collectJob
 	for _, c := range f.all {
 		if selected[c.lang] {
-			jobs = append(jobs, collectJob{candidate: c, full: !f.narrowed || f.scope[c.path]})
+			jobs = append(jobs, collectJob{candidate: c, full: f.scope[c.path]})
 		}
 	}
 	slices.SortStableFunc(jobs, fullFirst)
 	return jobs
 }
 
-// fullFirst orders the full jobs before the declaration-only ones.
+// fullFirst orders the full jobs before the declaration-only ones, and the
+// files the run does not measure last.
 func fullFirst(a, b collectJob) int {
 	return cmp.Compare(jobRank(a), jobRank(b))
 }
 
 func jobRank(j collectJob) int {
-	if j.full {
+	switch {
+	case j.full:
 		return 0
+	case j.measured:
+		return 1
+	default:
+		return 2
 	}
-	return 1
 }
 
 func countFull(jobs []collectJob) int {
@@ -78,19 +84,28 @@ func mergeFacts(into, more map[string]collected) {
 	maps.Copy(into, more)
 }
 
-// collectFile reads one file and collects it with the worker's analyzer.
+// collectFile reads one file and collects it with the worker's analyzer. A
+// file the run does not measure and cannot read or collect adds nothing to
+// the project table instead of failing the run.
 func collectFile(root string) jobFunc[collectJob, collected] {
 	return func(ctx context.Context, analyzers *analyzerSet, job collectJob) (collected, error) {
-		src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(job.path)))
-		if err != nil {
-			return collected{}, fmt.Errorf("analyze %s: %w", job.path, err)
+		facts, err := readAndCollect(ctx, analyzers, root, job)
+		if err != nil && !job.measured && !stoppedEarly(err) {
+			return collected{collectJob: job, facts: Facts{Path: job.path}}, nil
 		}
-		in := CollectInput{Path: job.path, Src: src, Full: job.full}
-		facts, err := analyzers.get(job.lang).Collect(ctx, in)
 		if err != nil {
 			return collected{}, fmt.Errorf("analyze %s: %w", job.path, err)
 		}
 		facts.Path = job.path
 		return collected{collectJob: job, facts: facts}, nil
 	}
+}
+
+// readAndCollect reads one file and runs the worker's Collect on it.
+func readAndCollect(ctx context.Context, analyzers *analyzerSet, root string, job collectJob) (Facts, error) {
+	src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(job.path)))
+	if err != nil {
+		return Facts{}, err
+	}
+	return analyzers.get(job.lang).Collect(ctx, CollectInput{Path: job.path, Src: src, Full: job.full})
 }

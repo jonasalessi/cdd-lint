@@ -12,7 +12,8 @@ import (
 )
 
 // walker descends from start, which is root or a directory under it, and
-// keeps every file the filter claims, with paths relative to root.
+// keeps every file the filter claims, measured or not, with paths relative
+// to root.
 // Directories detect.SkipDir names, including version control and build
 // output, are never entered unless start itself is one: the caller asked for
 // it. A canceled context ends the walk with what it found so far, because Run
@@ -70,7 +71,7 @@ func (w *walker) keep(path string) error {
 	}
 	slashed := filepath.ToSlash(rel)
 	w.noteNestedConfig(slashed)
-	if c, err := w.filter.file(slashed); err == nil {
+	if c, claimed := w.filter.claim(slashed); claimed {
 		w.found = append(w.found, c)
 	}
 	return nil

@@ -87,8 +87,7 @@ func TestCheckJavaExtendsOfAProjectClassIsInheritanceAndCoupling(t *testing.T) {
 }
 
 func TestCheckJavaUnresolvedInternalImportIsADoubt(t *testing.T) {
-	run := measure(t, acceptanceConfig{lang: acceptanceJava, exclude: []string{"**/dto/**"}}, map[string]string{
-		"src/main/java/com/acme/app/dto/OrderDto.java": "package com.acme.app.dto;\n\npublic class OrderDto {}\n",
+	run := measure(t, acceptanceConfig{lang: acceptanceJava}, map[string]string{
 		javaDir + "Order.java": "package com.acme.app;\n\nimport com.acme.app.dto.OrderDto;\n\n" +
 			"public class Order {\n  OrderDto dto;\n}\n",
 	})

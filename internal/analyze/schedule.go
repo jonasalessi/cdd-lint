@@ -28,8 +28,8 @@ func (s keySet) any(lang config.Language, keys []UnitKey) bool {
 	return false
 }
 
-// secondRound returns the files out of scope that a narrowed run must
-// collect fully so the units in scope are counted whole: a file that holds
+// secondRound returns the measured files out of scope that a narrowed run
+// must collect fully so the units in scope are counted whole: a file that holds
 // a member of a unit in scope, and a file that declares a type a unit in
 // scope is keyed by, such as the owner of a member in scope or a twin of a
 // type in scope.
@@ -37,7 +37,7 @@ func secondRound(facts map[string]collected, scope map[string]bool) []collectJob
 	keys := scopeKeys(facts, scope)
 	var jobs []collectJob
 	for _, c := range facts {
-		if scope[c.path] || c.full {
+		if scope[c.path] || c.full || !c.measured {
 			continue
 		}
 		if keys.any(c.lang, c.facts.MemberOwners) || keys.any(c.lang, typeKeys(c.facts)) {

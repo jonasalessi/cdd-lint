@@ -43,8 +43,8 @@ func (a *fakeAnalyzer) Collect(ctx context.Context, in CollectInput) (Facts, err
 		<-ctx.Done()
 		return Facts{}, ctx.Err()
 	}
-	if f.err != nil {
-		return Facts{}, f.err
+	if err := f.errorOf(in.Path); err != nil {
+		return Facts{}, err
 	}
 	facts := f.facts[in.Path]
 	facts.Private = in.Path
@@ -80,7 +80,9 @@ type fakeLanguage struct {
 	results map[string]FileResult
 	facts   map[string]Facts
 	err     error
-	block   bool
+	// errs overrides err per path.
+	errs  map[string]error
+	block bool
 	// blockPath limits blocking to one path when set; otherwise every
 	// analyzed path blocks.
 	blockPath    string
@@ -108,6 +110,14 @@ func (f *fakeLanguage) newAnalyzer(opts Options) Analyzer {
 	f.built = append(f.built, a)
 	f.mu.Unlock()
 	return a
+}
+
+// errorOf is the error Collect returns for path, if any.
+func (f *fakeLanguage) errorOf(path string) error {
+	if err, ok := f.errs[path]; ok {
+		return err
+	}
+	return f.err
 }
 
 func (f *fakeLanguage) record(in CollectInput) {
