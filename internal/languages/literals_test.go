@@ -35,36 +35,39 @@ func TestLiterals(t *testing.T) {
 	forbidden := forbiddenLiterals()
 	fset := token.NewFileSet()
 	var violations []string
-	err := filepath.WalkDir(moduleRoot, func(p string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if skipDir(entry.Name()) {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
-			return nil
-		}
-		rel, err := filepath.Rel(moduleRoot, p)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		file, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
+	for _, rel := range moduleSources(t) {
+		file, err := parser.ParseFile(fset, filepath.Join(moduleRoot, rel), nil, parser.SkipObjectResolution)
+		require.NoError(t, err)
 		violations = append(violations, inspect(fset, file, rel, forbidden)...)
-		return nil
-	})
-	require.NoError(t, err)
+	}
 	if len(violations) > 0 {
 		t.Errorf("vocabulary literals or language tables outside their home:\n  %s",
 			strings.Join(violations, "\n  "))
 	}
+}
+
+// moduleSources lists the module's non-test Go files, slash-separated and
+// relative to the module root. The root itself is always walked, even
+// though its relative name starts with a dot.
+func moduleSources(t *testing.T) []string {
+	t.Helper()
+	var sources []string
+	err := filepath.WalkDir(moduleRoot, func(p string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() && p != moduleRoot && skipDir(entry.Name()) {
+			return filepath.SkipDir
+		}
+		if strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, "_test.go") {
+			rel, relErr := filepath.Rel(moduleRoot, p)
+			sources = append(sources, filepath.ToSlash(rel))
+			return relErr
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	return sources
 }
 
 // inspect collects the violations of one file.
@@ -111,6 +114,7 @@ func TestLiteralsHelpers(t *testing.T) {
 	require.True(t, literalExempt("internal/config/vocabulary.go"))
 	require.True(t, literalExempt("internal/analyze/kotlin/spec.go"))
 	require.True(t, literalExempt("internal/analyze/typescript/stdlib.go"))
+	require.True(t, literalExempt("internal/analyze/typescript/parser.go"))
 	require.False(t, literalExempt("internal/analyze/kotlin/analyzer.go"))
 	require.False(t, literalExempt("internal/detect/languages.go"))
 
@@ -127,4 +131,5 @@ func TestLiteralsHelpers(t *testing.T) {
 
 	_, err := os.Stat(filepath.Join(moduleRoot, "go.mod"))
 	require.NoError(t, err, "moduleRoot must be the repository root")
+	require.Contains(t, moduleSources(t), "internal/analyze/analyze.go", "the walk must reach the module's sources")
 }

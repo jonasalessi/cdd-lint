@@ -30,14 +30,16 @@ func forbiddenLiterals() map[string]bool {
 }
 
 // literalExempt reports whether rel may spell out vocabulary ids: the
-// vocabulary itself, each language's spec, and each language's standard
-// library table, which is language knowledge like the spec and names
-// modules such as the Node.js "console" that collide with the vocabulary.
+// vocabulary itself, each language's spec, each language's standard
+// library table and each tree-sitter analyzer's node-kind table. The last
+// two are language knowledge like the spec, and they name modules and
+// grammar nodes, such as the Node.js "console" or the TypeScript
+// "switch_case", that collide with the vocabulary.
 func literalExempt(rel string) bool {
 	if rel == "internal/config/vocabulary.go" {
 		return true
 	}
-	for _, pattern := range []string{"internal/analyze/*/spec.go", "internal/analyze/*/stdlib.go"} {
+	for _, pattern := range []string{"internal/analyze/*/spec.go", "internal/analyze/*/stdlib.go", "internal/analyze/*/parser.go"} {
 		if ok, _ := path.Match(pattern, rel); ok {
 			return true
 		}

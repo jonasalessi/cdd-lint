@@ -59,7 +59,7 @@ family, and the families differ by language. These files are common:
 | `analyzer.go` | The `Analyzer` type, its constructor, `Collect` and `Resolve`. |
 | `units.go` | How top-level declarations become units and declarations. |
 | `imports.go` | How an import binds names. |
-| `parser.go` | Tree-sitter analyzers only: the grammar and its node-kind table. |
+| `parser.go` | Tree-sitter analyzers only: the grammar and its node-kind table. The literal check skips it, because a grammar node such as `switch_case` can share its name with an id. |
 | `stdlib.go` | The standard-library rules. Java uses the one in `internal/analyze/internal/jvm/`; see [stdlib-classification.md](stdlib-classification.md). |
 
 ## TypeScript: `internal/analyze/typescript`
