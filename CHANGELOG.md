@@ -89,6 +89,8 @@ major is still 0). Each entry ends with the issue or PR it came from.
 - A run whose timeout elapses while a TypeScript, Java or Kotlin file is
   being parsed reports what it measured and exits 2. Before, it could
   stop with exit 1 and no report, naming the file being parsed.
+- A decimal ICP limit such as `1.9` is refused, the way decimal points
+  are, instead of being cut to `1`.
 
 ## [0.4.0] - 2026-12-03
 

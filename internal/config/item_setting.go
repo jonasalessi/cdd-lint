@@ -1,67 +1,50 @@
 package config
 
 import (
-	"bytes"
 	"fmt"
 
 	"gopkg.in/yaml.v3"
 )
 
-// itemSettingDoc is the mapping form of an item setting.
-type itemSettingDoc struct {
-	Points    yaml.Node `yaml:"points"`
-	AppliesTo Side      `yaml:"applies_to"`
-}
-
 // UnmarshalYAML reads `item_id: 1` or `item_id: {points: 1, applies_to:
 // production}`. A missing applies_to means both sides.
 func (s *ItemSetting) UnmarshalYAML(n *yaml.Node) error {
-	if n.Kind == yaml.ScalarNode {
-		points, err := decodePoints(n)
-		*s = ItemSetting{Points: points, AppliesTo: SideBoth}
-		return err
+	if n.Kind == yaml.MappingNode {
+		return s.decodeMapping(n)
 	}
-	return s.decodeMapping(n)
-}
-
-func (s *ItemSetting) decodeMapping(n *yaml.Node) error {
-	var doc itemSettingDoc
-	if err := decodeStrict(n, &doc); err != nil {
-		return err
-	}
-	if doc.Points.Kind == 0 {
-		return fmt.Errorf("line %d: points is required", n.Line)
-	}
-	points, err := decodePoints(&doc.Points)
-	*s = ItemSetting{Points: points, AppliesTo: doc.AppliesTo}
-	if s.AppliesTo == "" {
-		s.AppliesTo = SideBoth
-	}
+	points, err := decodeInteger(n, "points")
+	*s = ItemSetting{Points: points, AppliesTo: SideBoth}
 	return err
 }
 
-// decodePoints reads an integer. yaml would truncate 0.5 to 0 silently, so
-// anything but an integer scalar is an error.
-func decodePoints(n *yaml.Node) (int, error) {
-	if n.Kind != yaml.ScalarNode || n.ShortTag() != "!!int" {
-		return 0, fmt.Errorf("line %d: points %q must be an integer", n.Line, n.Value)
+// decodeMapping reads the mapping form key by key, so every error names the
+// line of the document it is on.
+func (s *ItemSetting) decodeMapping(n *yaml.Node) error {
+	*s = ItemSetting{AppliesTo: SideBoth}
+	hasPoints := false
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key := n.Content[i]
+		if err := s.decodeKey(key, n.Content[i+1]); err != nil {
+			return err
+		}
+		hasPoints = hasPoints || key.Value == "points"
 	}
-	var points int
-	err := n.Decode(&points)
-	return points, err
-}
-
-// decodeStrict decodes a mapping node and rejects a key the target does not
-// know, the way Parse does for the whole document.
-func decodeStrict(n *yaml.Node, out any) error {
-	raw, err := yaml.Marshal(n)
-	if err != nil {
-		return err
-	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	dec.KnownFields(true)
-	if err := dec.Decode(out); err != nil {
-		return fmt.Errorf("line %d: %w", n.Line, err)
+	if !hasPoints {
+		return fmt.Errorf("line %d: points is required", n.Line)
 	}
 	return nil
+}
+
+// decodeKey reads one key of the mapping form.
+func (s *ItemSetting) decodeKey(key, value *yaml.Node) error {
+	var err error
+	switch key.Value {
+	case "points":
+		s.Points, err = decodeInteger(value, "points")
+	case "applies_to":
+		err = value.Decode(&s.AppliesTo)
+	default:
+		err = fmt.Errorf("line %d: unknown item setting %q; expected points or applies_to", key.Line, key.Value)
+	}
+	return err
 }

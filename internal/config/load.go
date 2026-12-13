@@ -112,6 +112,9 @@ func valueOf(mapping *yaml.Node, key string) *yaml.Node {
 func (p *PatternItems) UnmarshalYAML(n *yaml.Node) error {
 	var out PatternItems
 	err := eachPair(n, func(key string, value *yaml.Node) error {
+		if err := requireItemValues(value); err != nil {
+			return err
+		}
 		var settings map[ItemID]ItemSetting
 		if err := value.Decode(&settings); err != nil {
 			return err
@@ -130,8 +133,8 @@ func (p *PatternItems) UnmarshalYAML(n *yaml.Node) error {
 func (p *PatternLimits) UnmarshalYAML(n *yaml.Node) error {
 	var out PatternLimits
 	err := eachPair(n, func(key string, value *yaml.Node) error {
-		var limit int
-		if err := value.Decode(&limit); err != nil {
+		limit, err := decodeInteger(value, "limit")
+		if err != nil {
 			return err
 		}
 		out = append(out, PatternLimit{Pattern: key, Limit: limit})
@@ -144,10 +147,21 @@ func (p *PatternLimits) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
+// requireItemValues refuses an item written without a value, which yaml
+// would decode as zero points without calling ItemSetting.UnmarshalYAML.
+func requireItemValues(items *yaml.Node) error {
+	for i := 0; i+1 < len(items.Content); i += 2 {
+		if items.Content[i+1].ShortTag() == tagNull {
+			return fmt.Errorf("line %d: item %q has no points", items.Content[i].Line, items.Content[i].Value)
+		}
+	}
+	return nil
+}
+
 // eachPair walks the key/value pairs of a mapping node in document order.
 // A null node is an empty mapping; anything else is an error naming the line.
 func eachPair(n *yaml.Node, fn func(key string, value *yaml.Node) error) error {
-	if n.Tag == "!!null" {
+	if n.Tag == tagNull {
 		return nil
 	}
 	if n.Kind != yaml.MappingNode {

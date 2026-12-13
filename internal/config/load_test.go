@@ -106,7 +106,7 @@ func TestParseErrors(t *testing.T) {
 		{
 			"unknown item setting key",
 			header + "items:\n  alpha:\n    \".*\": {loop: {points: 1, weight: 2}}\n",
-			"field weight not found",
+			`line 8: unknown item setting "weight"`,
 		},
 		{
 			"item setting without points",
@@ -114,6 +114,17 @@ func TestParseErrors(t *testing.T) {
 			"points is required",
 		},
 		{"limit is not a number", header + "icp-limits:\n  alpha:\n    \".*\": ten\n", "ten"},
+		{"limit is a fraction", header + "icp-limits:\n  alpha:\n    \".*\": 1.9\n", `limit "1.9" must be an integer`},
+		{
+			"item without points",
+			header + "items:\n  alpha:\n    \".*\":\n      loop:\n",
+			`line 9: item "loop" has no points`,
+		},
+		{
+			"points without a value",
+			header + "items:\n  alpha:\n    \".*\": {loop: {points: }}\n",
+			"line 8: points is missing",
+		},
 		{"timeout is not a duration", header + "timeout: soon\n", "soon"},
 		{"version is not a number", "version: one\n", "line 1"},
 	}
