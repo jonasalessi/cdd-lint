@@ -113,6 +113,15 @@ func TestUnresolvedInternalImportIsADoubt(t *testing.T) {
 	assert.Contains(t, entry.Question, testModule+"/missing")
 }
 
+func TestUnresolvedInternalImportIsNoDoubtWithoutContextualCoupling(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("import \"" + testModule + "/missing\"\n\nfunc f() { missing.Do() }\n"),
+	}, withoutItem(config.ItemContextualCoupling))
+
+	_, ok := uncovered(res, config.ConstructUnresolvedImport)
+	assert.False(t, ok, "the answer would only change contextual_coupling")
+}
+
 func TestBlankInternalImportIsNoDoubt(t *testing.T) {
 	res := runGo(t, map[string]string{
 		"app/a.go": pkg("import _ \"" + testModule + "/missing\"\n\nfunc f() {}\n"),

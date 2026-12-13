@@ -145,7 +145,7 @@ position has no occurrence.
 | `construct` | The construct id, for example `decorator`, `optional_chain`, `implements`, `logical_assignment`. |
 | `count` | The occurrences in the whole run. |
 | `example` | `path` and `line` of the first occurrence. |
-| `reason` | `not_covered`: no configured item covers the construct. `doubt`: the analyzer could not classify it, so it did not count it. |
+| `reason` | `not_covered`: no configured item covers the construct. `doubt`: the analyzer could not classify it, so it counts only as what it surely is, often nothing; a Go `if` that may be an error check counts as a `conditional_branch`. |
 | `question` | The question for the team. Only for a doubt, and absent when empty. |
 
 ## The XML report

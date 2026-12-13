@@ -14,7 +14,8 @@ import (
 // each `default` of a switch, a type switch and a select is one switch_case,
 // however many values the case lists.
 type branches struct {
-	rec *recorder
+	rec   *recorder
+	forms typeForms
 }
 
 // visit counts n when it is a branch.
@@ -44,11 +45,11 @@ func (b *branches) countIf(n *ast.IfStmt, elseIf bool) {
 
 // countHead counts an `if` that is not an `else if`, by its shape.
 func (b *branches) countHead(n *ast.IfStmt) {
-	switch check := classifyErrorCheck(n); check.shape {
+	switch check := classifyErrorCheck(n, b.forms); check.shape {
 	case shapeErrorCheck:
 		b.countErrorCheck(n)
 	case shapeUnproven:
-		b.rec.doubt(config.ConstructErrorCheck, unprovenErrorQuestion(check.subject), n.Pos())
+		b.rec.doubt(unprovenErrorDoubt(check.subject), n.Pos())
 		b.branch(n, config.ConstructIf)
 	default:
 		b.branch(n, config.ConstructIf)

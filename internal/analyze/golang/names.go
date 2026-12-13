@@ -2,6 +2,7 @@ package golang
 
 import (
 	"go/ast"
+	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 )
@@ -26,9 +27,16 @@ type symbol struct {
 	key  string
 }
 
+// projectKey returns the table key of the project name that the symbol
+// resolves, spelled name.
+func (s symbol) projectKey(name string) analyze.UnitKey {
+	return analyze.UnitKey{Scope: strings.TrimSuffix(s.key, "."+name), Name: name}
+}
+
 // names resolves the names of one file: unqualified names in the package
 // scope, qualified names through the imports.
 type names struct {
+	file     *ast.File
 	scope    string
 	table    *analyze.Table
 	internal internalPaths
@@ -39,10 +47,11 @@ type names struct {
 // newNames returns the resolver of the names of src.
 func newNames(src *source, table *analyze.Table) *names {
 	return &names{
+		file:     src.file,
 		scope:    src.scope,
 		table:    table,
 		internal: src.internal,
-		imports:  importsOf(src.file),
+		imports:  importsOf(src.file, table),
 		topLevel: topLevelDecls(src.file),
 	}
 }

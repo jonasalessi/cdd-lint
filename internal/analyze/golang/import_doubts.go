@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"strconv"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -18,11 +19,21 @@ func (r *fileResolver) doubtUnresolvedImports() {
 		if err != nil || isBlankImport(spec) || !r.unresolvedInternal(importPath) {
 			continue
 		}
-		question := fmt.Sprintf(
+		r.rec.doubt(unresolvedImportDoubt(importPath), spec.Pos())
+	}
+}
+
+// unresolvedImportDoubt asks the team about an internal import without a
+// package in the project. The names it gives count nothing now, and its
+// types would be contextual_coupling.
+func unresolvedImportDoubt(importPath string) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: config.ConstructUnresolvedImport,
+		Question: fmt.Sprintf(
 			"internal import %q has no package in the project: is it excluded or generated?",
 			importPath,
-		)
-		r.rec.doubt(config.ConstructUnresolvedImport, question, spec.Pos())
+		),
+		Instead: config.ItemContextualCoupling,
 	}
 }
 

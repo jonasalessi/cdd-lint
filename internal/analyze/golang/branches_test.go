@@ -3,6 +3,10 @@ package golang
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -108,22 +112,53 @@ func TestEveryForIsOneLoopAndAnInnerForIsNested(t *testing.T) {
 	})
 }
 
-func TestLoopInAFuncLiteralInsideALoopIsNotNested(t *testing.T) {
-	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(xs []int) {
+// loopInALiteralInsideALoop runs a loop in a func literal that a loop
+// encloses, and a loop nested in that one.
+const loopInALiteralInsideALoop = `func f(xs []int) {
 	for range xs {
 		g := func() {
 			for range xs {
+				for range xs {
+				}
 			}
 		}
 		g()
 	}
 }
-`)})
+`
+
+func TestLoopInAFuncLiteralInsideALoopIsNotNestedButADoubt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(loopInALiteralInsideALoop)})
 
 	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
-		config.ItemLoop:       2,
-		config.ItemNestedLoop: 0,
+		config.ItemLoop:       3,
+		config.ItemNestedLoop: 1,
 	})
+	entry, ok := uncovered(res, config.ConstructNestedLoop)
+	require.True(t, ok)
+	assert.Equal(t, analyze.ReasonDoubt, entry.Reason)
+	assert.Equal(t, 1, entry.Count, "the innermost loop is nested in its own function")
+	assert.Equal(t, 6, entry.Example.Line)
+	assert.Contains(t, entry.Question, "A loop encloses the func literal the loop runs in")
+}
+
+func TestLoopInAFuncLiteralInsideALoopIsNoDoubtWithoutNestedLoop(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(loopInALiteralInsideALoop)}, withoutItem(config.ItemNestedLoop))
+
+	_, ok := uncovered(res, config.ConstructNestedLoop)
+	assert.False(t, ok)
+}
+
+func TestLoopInAFuncLiteralOutsideALoopIsNoDoubt(t *testing.T) {
+	res := runGo(
+		t,
+		map[string]string{
+			"app/a.go": pkg("func f(xs []int) {\n\tg := func() {\n\t\tfor range xs {\n\t\t}\n\t}\n\tg()\n}\n"),
+		},
+	)
+
+	_, ok := uncovered(res, config.ConstructNestedLoop)
+	assert.False(t, ok)
 }
 
 func TestLogicalOperatorsCountOncePerOperator(t *testing.T) {

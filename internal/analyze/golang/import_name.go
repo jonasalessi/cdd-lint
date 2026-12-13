@@ -8,10 +8,11 @@ import (
 	"unicode/utf8"
 )
 
-// assumedName returns the local name a spec without an alias introduces. Go
-// takes it from the package clause of the imported package, which a per-file
-// analyzer cannot read, so this is goimports' ImportPathToAssumedName: the
-// last element of the path, stepping over a "vN" major-version element,
+// assumedName returns the local name a spec without an alias introduces when
+// the imported package is outside the project. Go takes it from the package
+// clause of the imported package, which the project table holds only for
+// the project's own packages, so this is goimports' ImportPathToAssumedName:
+// the last element of the path, stepping over a "vN" major-version element,
 // without a leading "go-" and cut at the first character an identifier
 // cannot hold. A package whose real clause disagrees binds no qualifier the
 // walk can match, so its names are not resolved.

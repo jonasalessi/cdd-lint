@@ -50,7 +50,7 @@ func items() []config.ItemID {
 
 // covers lists the constructs each item counts or explicitly excludes.
 // The loop rule names nested loops, and function_argument names the target
-// of `defer`, so they cover those constructs.
+// of `defer`, so they cover those constructs. No item names recover.
 func covers() map[config.ItemID][]config.ConstructID {
 	return map[config.ItemID][]config.ConstructID{
 		config.ItemConditionalBranch: {
@@ -64,7 +64,7 @@ func covers() map[config.ItemID][]config.ConstructID {
 		config.ItemContextualCoupling: {
 			config.ConstructProjectType, config.ConstructProjectFunction, config.ConstructEmbedding,
 		},
-		config.ItemFunctionArgument: {config.ConstructFunctionArgument, config.ConstructDeferRecover},
+		config.ItemFunctionArgument: {config.ConstructFunctionArgument, config.ConstructDefer},
 	}
 }
 
@@ -76,13 +76,13 @@ func descriptions() map[config.ItemID]string {
 		config.ItemErrorCheck: "an if without else whose condition is only an error != nil " +
 			"(short assignment allowed) and whose body is one return",
 		config.ItemSwitchCase:      "each case keyword and default of a switch, type switch or select; case A, B: is 1",
-		config.ItemLoop:            "each for, in every form, range included",
+		config.ItemLoop:            "each for, in every form, range included, nested loops too",
 		config.ItemNestedLoop:      "one more for each for inside another for of the same function",
 		config.ItemLogicalOperator: "each && and ||; ! and bitwise operators do not count",
 		config.ItemContextualCoupling: "each distinct type of the module the unit names, embedding included; " +
 			"not its own type",
-		config.ItemFunctionArgument: "each func literal, function name or method value passed as a call argument; " +
-			"not the target of go or defer",
+		config.ItemFunctionArgument: "each func literal, function name, func-typed parameter or local, " +
+			"or method value passed as a call argument; not the target of go or defer",
 		config.ItemFrameworkCoupling: "each distinct third-party package the unit names",
 		config.ItemStdlibCoupling:    "each distinct standard-library package the unit names (fmt, net/http)",
 		config.ItemLocalVariable:     "each var, const, struct field, := and range name",

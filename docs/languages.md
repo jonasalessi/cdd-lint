@@ -406,11 +406,11 @@ but its declarations are part of the project.
 | `conditional_branch` | Each `if`, each `else if` and the final `else`. | An `if` that `error_check` counts, when `error_check` is configured. |
 | `error_check` | An `if` without `else` (see below). | Any other `if` about an error. |
 | `switch_case` | Each `case` and each `default` of a `switch`, a type switch or a `select`. `case A, B:` is 1. | The `switch` keyword. |
-| `loop` | Each `for`, in every form, `range` included. | |
-| `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop. |
+| `loop` | Each `for`, in every form, `range` included, nested loops too. | |
+| `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop, which is a doubt. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; `&`, `\|`, `^`, `&^`. |
 | `contextual_coupling` | Each distinct type of the module that the unit names, embedding included. | The type of the unit itself (its receivers); functions, constants and variables of the project. |
-| `function_argument` | Each func literal; a name of a project function; `pkg.Func` of a project package; a method value `x.M` or method expression `T.M` when `x` is declared with a project type that has the method `M`. | The target of `go` and `defer` (its arguments still count); locals and variables of function type; builtins; functions of the standard library and of third-party packages, such as `unicode.ToUpper` in `strings.Map(unicode.ToUpper, s)`. |
+| `function_argument` | Each func literal; a name of a project function; a parameter, result, `var` or local declared with a func type, named or not, or bound to a func literal; `pkg.Func` of a project package; a method value `x.M` or method expression `T.M` when `x` is declared with, or bound to a literal of, a project type of any package that has the method `M`, or a project interface. | The target of `go` and `defer` (its arguments still count); a field; builtins; functions and method values of the standard library and of third-party packages, such as `unicode.ToUpper` in `strings.Map(unicode.ToUpper, s)`. |
 | `framework_coupling` | Each distinct third-party package that the unit names. | |
 | `stdlib_coupling` | Each distinct standard-library package that the unit names: `strings.TrimSpace` names `strings`. | |
 | `local_variable` | Each name of a `var` or `const` (package level too), each named struct field, each new name of `:=`, each `range` key and value bound with `:=`. | Parameters; results; interface methods; embedded fields; the `v` of `switch v := x.(type)`. |
@@ -430,8 +430,14 @@ An `if` is an error check when all of these are true:
 So `if err := f(); err != nil { return err }` is 1 `error_check` and 0
 `conditional_branch`. Without types, `x` is an error when it is named
 `err` or ends in `Err`, when it is declared with the type `error`, or when
-it is the last of two or more names that `:=` binds to one call. For any
-other name, the `if` counts as a branch and the analyzer reports a doubt.
+it is the last of two or more names that `:=` binds to one call.
+
+When the declaration of `x` proves that it is not an error, the `if` is a
+plain branch with no doubt. The proof is a parameter, result or `var`
+declared with a type that is not an interface, or a name bound to a
+composite literal, `&T{}`, a func or basic literal, or a call of
+`recover()`, `new(...)` or `make(...)`. For any other name, the `if`
+counts as a branch and the analyzer reports a doubt.
 
 When `error_check` is not configured for the file, an error check counts
 as a `conditional_branch`. When it is configured with an `applies_to`
@@ -443,9 +449,12 @@ that skips the side of the unit, an error check counts nothing there.
   dot imports. A local, a parameter, a field, a type parameter or a local
   type with the same name is not a reference.
 - A qualified name `q.X` resolves through the import that binds `q`. An
-  alias binds its alias. Without an alias, the import binds the name that
-  goimports assumes for the path: `gopkg.in/yaml.v3` binds `yaml` and
-  `github.com/jackc/pgx/v5` binds `pgx`.
+  alias binds its alias. Without an alias, an import of a project package
+  binds the name of its package clause, read from its files that are not
+  an external test package (`package x_test`) and not built only with the
+  `ignore` tag (`//go:build ignore`). An import of any other package binds
+  the name that goimports assumes for the path: `gopkg.in/yaml.v3` binds
+  `yaml` and `github.com/jackc/pgx/v5` binds `pgx`.
 - A package is internal when it is in the module of the nearest `go.mod`
   or under a prefix of `internal_coupling.packages`.
 - A package outside the project is standard library when the first
@@ -457,25 +466,40 @@ that skips the side of the unit, an error check counts nothing there.
 The analyzer reports these constructs: `if`, `else_if`, `else`,
 `error_check`, `case`, `default`, `loop`, `nested_loop`,
 `logical_operator`, `function_argument`, `project_type`,
-`project_function`, `embedding` and `defer_recover` (each `defer` and
-each `recover()`). The rule of `function_argument` names `defer`, so it
-covers `defer_recover`. The rule of `contextual_coupling` covers
+`project_function`, `embedding`, `defer` and `recover` (each call of
+the predeclared `recover()`). The rule of `function_argument` names
+`defer`, so it covers `defer`. No item names `recover`, so the report
+lists it until the team decides. The rule of `contextual_coupling` covers
 embedding.
 
-| Doubt construct | Question |
-| --- | --- |
-| `error_check` | is `<name>` an error? The if has the error_check shape, but without types the name cannot be proven an error, so it counts as a branch |
-| `function_argument` | is `<argument>` a method value? The package declares a method of that name, but without types the receiver cannot be proven |
-| `unresolved_import` | internal import `"<path>"` has no package in the project: is it excluded or generated? |
+| Doubt construct | Counts as | Would count as | Question |
+| --- | --- | --- | --- |
+| `error_check` | `conditional_branch` | `error_check` | is `<name>` an error? The if has the error_check shape, but without types `<name>` cannot be proven an error. The if counts as a conditional_branch, and would be an error_check if `<name>` is an error |
+| `function_argument` | nothing | `function_argument` | is `<argument>` a method value? The package declares a method of that name, but without types the receiver cannot be proven |
+| `unresolved_import` | nothing | `contextual_coupling` | internal import `"<path>"` has no package in the project: is it excluded or generated? |
+| `nested_loop` | nothing | `nested_loop` | is this loop nested? A loop encloses the func literal the loop runs in, but a func literal is a function of its own, so the loop is not counted as a nested_loop |
+
+A doubt is listed only when its answer could change the ICP: the item it
+would count as is configured for the file, and gives the unit other points
+than the item it counts as now. So with `conditional_branch` and
+`error_check` at the same points, the `error_check` doubt is not listed.
 
 ### Known limitations
 
-- No type checking. A method value is a doubt when its receiver comes from
-  a `:=`, a call result or a nested selector. A method value on a type of
-  another package is not counted.
+- No type checking. A selector argument `x.M` whose receiver type is
+  unknown, such as a call result or a nested selector, is a doubt when the
+  package declares a method `M` and none of its structs a field `M`. A
+  selector on a struct of the project that embeds nothing and lacks the
+  method is a field, with no doubt.
+- A function or method value of the standard library or of a third-party
+  package passed by name, such as `unicode.ToUpper` in
+  `strings.Map(unicode.ToUpper, s)`, is not counted and raises no doubt.
+- A package-level `var` of func type declared in another file, and a field
+  of func type, do not count when passed by name.
 - The analyzer trusts the `err` and `...Err` naming convention.
-- An import whose package clause differs from the name assumed for its
-  path, and that has no alias, does not resolve.
+- An import of a package outside the project whose package clause
+  differs from the name assumed for its path, and that has no alias, does
+  not resolve.
 - `import "C"` is standard library, because its path has no dot.
 - With `--explain`, the span of an `else` is its block, because `go/ast`
   keeps no position for the keyword.

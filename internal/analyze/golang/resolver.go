@@ -66,7 +66,7 @@ func (r *fileResolver) ownKeys(plan *unitPlan) map[string]bool {
 // the coupling keys in own.
 func unitRules(rec *recorder, n *names, own map[string]bool) []nodeRule {
 	return []nodeRule{
-		&branches{rec: rec},
+		&branches{rec: rec, forms: typeForms{names: n}},
 		&loops{rec: rec},
 		&logicalOperators{rec: rec},
 		newCoupling(rec, n, own),

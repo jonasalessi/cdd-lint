@@ -118,14 +118,20 @@ func g() (int, error) { return 0, nil }
 	})
 }
 
-func TestUnprovenErrorCheckIsABranchAndADoubt(t *testing.T) {
-	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(p *int) int {
+// unprovenErrorCheck compares with nil a name whose type nothing proves.
+const unprovenErrorCheck = `func f() int {
+	p := load()
 	if p != nil {
-		return *p
+		return 1
 	}
 	return 0
 }
-`)})
+
+func load() *int { return nil }
+`
+
+func TestUnprovenErrorCheckIsABranchAndADoubt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(unprovenErrorCheck)}, withPoints(config.ItemErrorCheck, 2))
 
 	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
 		config.ItemErrorCheck:        0,
@@ -135,4 +141,23 @@ func TestUnprovenErrorCheckIsABranchAndADoubt(t *testing.T) {
 	require.True(t, ok, "the unproven error check is a doubt")
 	assert.Equal(t, 1, doubt.Count)
 	assert.Contains(t, doubt.Question, "is p an error?")
+	assert.Contains(
+		t,
+		doubt.Question,
+		"The if counts as a conditional_branch, and would be an error_check if p is an error",
+	)
+}
+
+func TestUnprovenErrorCheckIsNoDoubtWhenBothItemsGiveTheSamePoints(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(unprovenErrorCheck)})
+
+	_, ok := uncovered(res, config.ConstructErrorCheck)
+	assert.False(t, ok, "a conditional_branch and an error_check add the same")
+}
+
+func TestUnprovenErrorCheckIsNoDoubtWithoutErrorCheck(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(unprovenErrorCheck)}, withoutItem(config.ItemErrorCheck))
+
+	_, ok := uncovered(res, config.ConstructErrorCheck)
+	assert.False(t, ok)
 }
