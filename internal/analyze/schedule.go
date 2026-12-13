@@ -28,18 +28,19 @@ func (s keySet) any(lang config.Language, keys []UnitKey) bool {
 	return false
 }
 
-// secondRound returns the files out of scope that a narrowed run must
-// collect fully so the units in scope are counted whole: a file that holds
-// a member of a unit in scope, and a file that declares the owner of a
-// member in scope.
+// secondRound returns the measured files out of scope that a narrowed run
+// must collect fully so the units in scope are counted whole: a file that holds
+// a member of a unit in scope, and a file that declares a type a unit in
+// scope is keyed by, such as the owner of a member in scope or a twin of a
+// type in scope.
 func secondRound(facts map[string]collected, scope map[string]bool) []collectJob {
-	units, owners := scopeKeys(facts, scope)
+	keys := scopeKeys(facts, scope)
 	var jobs []collectJob
 	for _, c := range facts {
-		if scope[c.path] || c.full {
+		if scope[c.path] || c.full || !c.measured {
 			continue
 		}
-		if units.any(c.lang, c.facts.MemberOwners) || owners.any(c.lang, typeKeys(c.facts)) {
+		if keys.any(c.lang, c.facts.MemberOwners) || keys.any(c.lang, typeKeys(c.facts)) {
 			jobs = append(jobs, collectJob{candidate: c.candidate, full: true})
 		}
 	}
@@ -47,19 +48,17 @@ func secondRound(facts map[string]collected, scope map[string]bool) []collectJob
 	return jobs
 }
 
-// scopeKeys returns the keys of the units with code in scope, and the
-// owners of the members in scope.
-func scopeKeys(facts map[string]collected, scope map[string]bool) (units, owners keySet) {
-	units, owners = keySet{}, keySet{}
+// scopeKeys returns the keys of the units with code in scope: the types
+// declared in scope and the owners of the members in scope.
+func scopeKeys(facts map[string]collected, scope map[string]bool) keySet {
+	keys := keySet{}
 	for _, c := range facts {
-		if !scope[c.path] {
-			continue
+		if scope[c.path] {
+			keys.add(c.lang, typeKeys(c.facts))
+			keys.add(c.lang, c.facts.MemberOwners)
 		}
-		units.add(c.lang, typeKeys(c.facts))
-		units.add(c.lang, c.facts.MemberOwners)
-		owners.add(c.lang, c.facts.MemberOwners)
 	}
-	return units, owners
+	return keys
 }
 
 // typeKeys returns the keys of the types a file declares.

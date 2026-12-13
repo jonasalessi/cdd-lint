@@ -131,6 +131,30 @@ func TestRunPreservesFinalizedBlockingOutcomeWhenCancellationReturnsAPartialResu
 	assert.Equal(t, []string{"a.alpha"}, paths(got.Files))
 }
 
+func TestRunStopsResolvingWhenTheDeadlinePassesDuringResolve(t *testing.T) {
+	// One worker, so the files are resolved in path order and the deadline
+	// passes while a.alpha is resolved.
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b", "c.alpha": "c"})
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	t.Cleanup(cancel)
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil), onResolve: func(path string) {
+		if path == "a.alpha" {
+			<-ctx.Done()
+		}
+	}}
+
+	got, err := Run(ctx, Request{Root: root, Config: testConfig(langAlpha), Languages: []Language{alpha.language()}})
+
+	require.ErrorIs(t, err, ErrTimeout)
+	assert.True(t, got.Partial)
+	assert.Equal(t, []string{"a.alpha"}, paths(got.Files), "the file resolved in time is reported")
+	require.Len(t, got.Warnings, 1)
+	assert.Contains(t, got.Warnings[0], "1 files analyzed, 2 skipped")
+	assert.Len(t, alpha.contexts, 1, "Resolve is not called after the deadline")
+}
+
 func TestRunReturnsAPartialResultWhenTheCallerCancels(t *testing.T) {
 	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b"})
 	cfg := testConfig(langAlpha)

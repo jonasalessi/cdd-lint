@@ -18,12 +18,16 @@ import (
 type candidate struct {
 	path string
 	lang config.Language
+	// measured is false for a file that exclude matches or include leaves
+	// out: it is part of the project, so its declarations feed the project
+	// table, but it is never in scope.
+	measured bool
 }
 
 // found is what the collection step selected: every file of the project
 // the configuration claims, and the ones in scope of the run.
 type found struct {
-	// all is every claimed file, in path order.
+	// all is every claimed file, measured or not, in path order.
 	all []candidate
 	// scope holds the paths of the files the report is about.
 	scope map[string]bool
@@ -61,7 +65,7 @@ func (fd finder) find(ctx context.Context, root string, paths []string) (found, 
 	if err != nil {
 		return found{}, err
 	}
-	f := found{all: all, scope: pathSet(all), narrowed: len(paths) > 0, nested: w.nested}
+	f := found{all: all, scope: pathSet(measured(all)), narrowed: len(paths) > 0, nested: w.nested}
 	if !f.narrowed {
 		return f, nil
 	}
@@ -130,9 +134,21 @@ func (fd finder) symlinkedDirectory(rel string) ([]candidate, error) {
 	return nil, fmt.Errorf("%s: symlinked directory is not supported", rel)
 }
 
-// walk descends from start and returns every file the run analyzes.
+// walk descends from start and returns every file the run measures.
 func (fd finder) walk(ctx context.Context, root, start string) ([]candidate, error) {
-	return (&walker{filter: fd.filter, root: root, start: start}).run(ctx)
+	all, err := (&walker{filter: fd.filter, root: root, start: start}).run(ctx)
+	return measured(all), err
+}
+
+// measured keeps the candidates the run measures.
+func measured(candidates []candidate) []candidate {
+	var out []candidate
+	for _, c := range candidates {
+		if c.measured {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // pathSet returns the paths of candidates as a set.

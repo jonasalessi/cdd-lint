@@ -101,10 +101,11 @@ func TestRunBuildsTheProjectTableFromEveryClaimedFile(t *testing.T) {
 	table := alpha.contexts[0].Table
 	assert.Equal(t, []Declaration{{Scope: "p", Name: "Order", Kind: DeclType, File: "order.alpha"}},
 		table.Lookup("p", "Order"))
-	assert.Empty(t, table.Lookup("p", "Hidden"), "an excluded file is not in the table")
+	assert.Equal(t, []Declaration{{Scope: "p", Name: "Hidden", Kind: DeclType, File: "skip.alpha"}},
+		table.Lookup("p", "Hidden"), "an excluded file is part of the project")
 	assert.True(t, table.HasScope("p"))
 	assert.False(t, table.HasScope("q"))
-	assert.Len(t, table.InScope("p"), 1)
+	assert.Len(t, table.InScope("p"), 2)
 }
 
 func TestRunQualifiesTwoTypesThatShareAName(t *testing.T) {

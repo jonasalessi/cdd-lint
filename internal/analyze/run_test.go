@@ -55,6 +55,7 @@ func TestRunMatchesExtensionsCaseInsensitively(t *testing.T) {
 
 func TestRunSkipsDependencyAndBuildDirectories(t *testing.T) {
 	root := writeTree(t, map[string]string{
+		"package.json":                    "{}",
 		"src/a.alpha":                     "a",
 		"node_modules/dep/b.alpha":        "b",
 		"vendor/c.alpha":                  "c",
@@ -64,6 +65,7 @@ func TestRunSkipsDependencyAndBuildDirectories(t *testing.T) {
 		"out/g.alpha":                     "g",
 		".git/objects/h.alpha":            "h",
 		"src/nested/node_modules/i.alpha": "i",
+		"third_party/j.alpha":             "j",
 	})
 	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
 
@@ -71,6 +73,38 @@ func TestRunSkipsDependencyAndBuildDirectories(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"src/a.alpha"}, paths(got.Files))
+	assert.Equal(t, []string{"src/a.alpha"}, alpha.paths(), "a skipped directory is not part of the project")
+}
+
+func TestRunEntersABuildDirectoryWithoutAManifestBesideIt(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"internal/build/a.alpha":   "a",
+		"com/acme/target/b.alpha":  "b",
+		"app/pom.xml":              "<project/>",
+		"app/target/c.alpha":       "c",
+		"app/src/out/d.alpha":      "d",
+		"web/package.json":         "{}",
+		"web/dist/e.alpha":         "e",
+		"web/src/dist/f.alpha":     "f",
+		"gradle/build.gradle.kts":  "",
+		"gradle/build/g.alpha":     "g",
+		"settings/settings.gradle": "",
+		"settings/out/h.alpha":     "h",
+		"ant/build.xml":            "<project/>",
+		"ant/build/i.alpha":        "i",
+		"kts/settings.gradle.kts":  "",
+		"kts/target/j.alpha":       "j",
+		"groovy/build.gradle":      "",
+		"groovy/dist/k.alpha":      "k",
+	})
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
+
+	got, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"app/src/out/d.alpha", "com/acme/target/b.alpha", "internal/build/a.alpha", "web/src/dist/f.alpha",
+	}, paths(got.Files), "only the build output beside a manifest is skipped")
 }
 
 func TestRunExcludeWinsOverInclude(t *testing.T) {

@@ -174,5 +174,5 @@ func TestRunExcludeWinsOverTests(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{"b.alpha"}, paths(got.Files))
-	assert.Equal(t, []string{"b.alpha"}, alpha.paths(), "an excluded test file is never read")
+	assert.Equal(t, []string{"b.alpha"}, alpha.fullPaths(), "an excluded test file is read for its declarations only")
 }

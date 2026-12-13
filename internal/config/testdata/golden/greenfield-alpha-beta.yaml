@@ -181,11 +181,14 @@ internal_coupling:
 # FILE FILTERING
 # -----------------------------------------------------------------------------
 # Patterns follow glob: or regex: syntax. If no prefix is provided, glob: is
-# assumed. `exclude` wins over `include` and over `tests`.
-# include: If not empty, only files matching at least one pattern are analyzed.
+# assumed. `exclude` wins over `include` and over `tests`. In a project of
+# several languages, `cdd init` writes a default glob that only some of them
+# list once per extension of those, e.g. **/src/test/**/*.java.
+# include: If not empty, only files matching at least one pattern are measured.
 include: []
-# exclude: Files matching these patterns are not analyzed and are not part of
-# the project (generated code, build output, dependencies). Defaults written
+# exclude: Files matching these patterns are not measured (generated code,
+# build output, dependencies). Like the files `include` leaves out, they stay
+# part of the project: their types are still project types. Defaults written
 # by `cdd init`:
 #   go         -> **/vendor/** · **/*.pb.go · **/*_gen.go
 #   java       -> **/src/main/java/**/config/** · **/src/main/java/**/dto/**

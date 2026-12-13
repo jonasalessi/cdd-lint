@@ -8,8 +8,8 @@ import (
 )
 
 // Table is the project table of one language, or of the languages that
-// share it: every declaration of every file the config claims. Excluded
-// files are not in it.
+// share it: every declaration of every file the config claims, the files
+// that include and exclude leave out included.
 type Table struct {
 	byName  map[UnitKey][]Declaration
 	byScope map[string][]Declaration

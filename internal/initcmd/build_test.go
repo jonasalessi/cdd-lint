@@ -206,15 +206,37 @@ func TestBuildPointsOverride(t *testing.T) {
 	assert.Equal(t, one(), items[config.ItemLoop])
 }
 
-func TestBuildMixedProjectsJoinTestsAndExcludes(t *testing.T) {
+func TestBuildMixedProjectsScopeTheGlobsOfSomeLanguagesToTheirFiles(t *testing.T) {
 	a := Answers{Languages: []config.Language{langGamma, langBeta, langAlpha}, DefaultExcludes: true}
 	cfg, _, err := Build(a, testSpecs())
 	require.NoError(t, err)
-	assert.Equal(t, []string{"**/vendor/**", "**/build/**", "**/target/**"}, cfg.Exclude,
-		"specs order, without duplicates")
-	assert.Equal(t, []string{"**/*_test.alpha", "**/src/test/**"}, cfg.Tests)
+	assert.Equal(t, []string{
+		"**/vendor/**/*.alpha",
+		"**/build/**/*.beta", "**/build/**/*.gamma",
+		"**/target/**/*.beta", "**/target/**/*.gamma",
+	}, cfg.Exclude, "specs order, once per extension of the languages that list each glob")
+	assert.Equal(t, []string{"**/*_test.alpha", "**/src/test/**/*.beta", "**/src/test/**/*.gamma"}, cfg.Tests,
+		"a glob that already ends in an extension of its language is kept")
 	assert.Equal(t, config.UnitFile, cfg.Units[langBeta])
 	assert.Equal(t, config.UnitType, cfg.Units[langAlpha])
+}
+
+func TestBuildMixedProjectsKeepTheGlobsEveryLanguageLists(t *testing.T) {
+	a := Answers{Languages: []config.Language{langGamma, langBeta}, DefaultExcludes: true}
+	cfg, _, err := Build(a, testSpecs())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"**/build/**", "**/target/**"}, cfg.Exclude, "without duplicates")
+	assert.Equal(t, []string{"**/src/test/**"}, cfg.Tests)
+}
+
+func TestWithExtensionNarrowsAGlobToOneExtension(t *testing.T) {
+	assert.Equal(t, "**/src/test/**/*.java", withExtension("**/src/test/**", ".java"))
+	assert.Equal(t, "**/*_gen.go", withExtension("**/*_gen", ".go"))
+}
+
+func TestEndsInOneOfIgnoresCase(t *testing.T) {
+	assert.True(t, endsInOneOf("**/*.D.TS", []string{".tsx", ".ts"}))
+	assert.False(t, endsInOneOf("**/src/test/**", []string{".java"}))
 }
 
 func TestBuildWithoutDefaultExcludes(t *testing.T) {

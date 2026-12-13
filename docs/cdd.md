@@ -67,6 +67,10 @@ type alias, struct or named type.
 
 - Members in other files belong to the same unit. Example: Go methods with
   a receiver, in another file of the same package.
+- A type declared in more than one file of the same package and language,
+  such as a Go type with one declaration per platform behind build tags,
+  is one unit. The declaration file that comes first in path order owns
+  it, and the other declarations join it like members.
 - Nested, anonymous and local types are not units. Their code counts in the
   top-level type that contains them.
 - All code outside types in one file is one more unit, named
@@ -84,7 +88,8 @@ package or module.
 it matches the `tests` globs. All other units are production units. A unit
 never mixes the two sides. A member in a file of the other side counts in
 the `(outside types)` unit of its own file, and its type is then coupling
-like any other type. A member in an excluded file is not part of any unit.
+like any other type. An excluded file is never measured: a member in it is
+not part of any unit, but its types are still project types.
 
 Test units have their own limit, `test-icp-limits`. Without it, the
 production limit applies to tests.
@@ -131,8 +136,11 @@ counts once. These rules apply:
   type declared in the same file is part of the unit.
 - Project functions, constants and modules are not coupling.
 - Types of the language, the standard library, frameworks and third-party
-  packages are not project types. Code copied into the repository from a
-  dependency is not a project type either; remove it with `exclude`.
+  packages are not project types. Neither is code copied into the
+  repository from a dependency under a `vendor` or `third_party`
+  directory, which a run never enters. A type in a file that `exclude`
+  matches is still a project type: `exclude` decides what is measured, not
+  what the project declares.
 
 ICP is a measure inside one unit. It never adds the ICP of the units that a
 unit uses.
@@ -225,6 +233,9 @@ Teams that use CDD report these effects:
   is not there; `optional_chaining` (`?.` and `?:`) is at 0 points.
 - **Optional extra items.** `framework_coupling`, `stdlib_coupling` and
   `local_variable` are off by default.
-- **Vendored code** is out only through `exclude`.
+- **Excluded files stay in the project.** `exclude` and `include` decide
+  which files are measured. A file they leave out is still read for its
+  declarations, in every run, so a narrowed run and CI see the same
+  project types.
 - **No hotspots or extraction suggestions.** With `--explain`, the report
   gives each occurrence, but it does not suggest a refactoring.

@@ -9,12 +9,22 @@ doubts the analyzer reports, and what it cannot see.
 
 ## Rules for all languages
 
-- **The whole project.** A run reads the declarations of every file that
-  the configuration claims. It then counts the files in scope with this
-  project table. So same-package types without an import are coupling, Go
-  methods join their type across files, and an imported function is not
-  taken for a type. An excluded file is not part of the project: its types
-  are not project types, and its members belong to no unit.
+- **The whole project.** A run reads the declarations of every file of a
+  configured language. It then counts the files in scope with this project
+  table. So same-package types without an import are coupling, Go methods
+  join their type across files, and an imported function is not taken for
+  a type. A file that `exclude` matches or `include` leaves out is still
+  part of the project: its types are project types, but it is never
+  measured, its members belong to no unit, and it adds no doubt and no
+  warning.
+- **Directories a run never enters.** `.git`, `node_modules`, `vendor` and
+  `third_party` are never entered. `build`, `target`, `out` and `dist` are
+  build output, never entered, when their parent directory holds a build
+  manifest: `pom.xml`, `build.gradle`, `build.gradle.kts`,
+  `settings.gradle`, `settings.gradle.kts`, `build.xml` or `package.json`.
+  Elsewhere they are packages like any other, such as a Go package
+  `internal/build`. The files of a directory a run never enters are not
+  part of the project. A path named on the command line is entered.
 - **What counts.** All code of the unit counts, nested functions, lambdas
   and closures included. Comments, string literals and import lines never
   count.

@@ -108,10 +108,3 @@ func TestLanguagesMissingRoot(t *testing.T) {
 	_, err := Languages(context.Background(), fixture("does-not-exist"), testSpecs())
 	assert.Error(t, err)
 }
-
-func TestSkipDir(t *testing.T) {
-	for _, name := range []string{".git", "node_modules", "vendor", "build", "dist", "target", "out"} {
-		assert.True(t, SkipDir(name), name)
-	}
-	assert.False(t, SkipDir("src"))
-}
