@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"path"
 	"slices"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -48,9 +49,9 @@ type assembler struct {
 
 // assemble returns every unit of the resolved files, in path order, with
 // each member fragment merged into the unit whose key it names. Type units
-// that share a key, such as one type declared in two files behind build
-// tags, are one unit: the first declaration file in path order owns it and
-// the others join it like fragments. A fragment whose owner is missing
+// that share a key in one directory, such as one type declared in two files
+// behind build tags, are one unit: the first declaration file in path order
+// owns it and the others join it like fragments. A fragment whose owner is missing
 // becomes the unit itself, so no code goes unmeasured.
 func assemble(resolved []resolvedFile) []*assembledUnit {
 	a := &assembler{byKey: map[ownerKey]*assembledUnit{}}
@@ -71,19 +72,27 @@ func (a *assembler) addOwners(r resolvedFile) {
 	}
 }
 
-// addOwner records u as a unit, or joins it to the unit that already holds
-// its key.
+// addOwner records u as a unit, or joins it to its twin: the unit that
+// already holds its key, declared in the same directory. Two types that
+// share a key in different directories, such as one class in two modules,
+// stay two units; fragments join the first.
 func (a *assembler) addOwner(lang config.Language, path string, u Unit) {
 	k := ownerKey{lang: lang, key: u.Key}
-	if owner, taken := a.byKey[k]; taken {
-		owner.join(path, u)
+	first, taken := a.byKey[k]
+	if taken && sameDir(first.declFile(), path) {
+		first.join(path, u)
 		return
 	}
 	owner := &assembledUnit{lang: lang, unit: u, files: []string{path}}
 	a.units = append(a.units, owner)
-	if u.Key != (UnitKey{}) {
+	if !taken && u.Key != (UnitKey{}) {
 		a.byKey[k] = owner
 	}
+}
+
+// sameDir reports whether two root-relative paths are in one directory.
+func sameDir(a, b string) bool {
+	return path.Dir(a) == path.Dir(b)
 }
 
 func (a *assembler) addFragments(r resolvedFile) {

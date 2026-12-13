@@ -70,3 +70,22 @@ func TestRunNarrowedToATwinCountsTheMergedUnitWhole(t *testing.T) {
 	assert.Equal(t, []string{"t.alpha", "t_darwin.alpha", "t_linux.alpha"}, alpha.fullPaths(),
 		"the other twin and the member file are collected fully, other.alpha is not")
 }
+
+func TestRunKeepsTypesThatShareAKeyInTwoDirectoriesApart(t *testing.T) {
+	root := writeTree(t, map[string]string{"app/t.alpha": "a", "lib/t.alpha": "b"})
+	declared := Facts{Declarations: []Declaration{{Scope: "p", Name: "T", Kind: DeclType}}}
+	alpha := &fakeLanguage{
+		id:    langAlpha,
+		ext:   ".alpha",
+		facts: map[string]Facts{"app/t.alpha": declared, "lib/t.alpha": declared},
+		results: map[string]FileResult{
+			"app/t.alpha": {Units: []Unit{twinUnit(3, nil)}},
+			"lib/t.alpha": {Units: []Unit{twinUnit(5, nil)}},
+		},
+	}
+
+	got, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, got.UnitCount(), "one class in two modules is two units")
+}
