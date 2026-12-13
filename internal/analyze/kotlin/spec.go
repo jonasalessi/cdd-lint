@@ -74,7 +74,7 @@ var descriptions = map[config.ItemID]string{
 	config.ItemFunctionArgument:   "each lambda (trailing too), anonymous function or callable reference passed in a call",
 	config.ItemLoop:               "each for, while and do-while, nested loops included (not map, filter or forEach)",
 	config.ItemNestedLoop:         "one more per loop inside another loop of the same function (not across a lambda)",
-	config.ItemLogicalOperator:    "each && and || (not !, not ?. or ?:)",
+	config.ItemLogicalOperator:    "each && and || (not !, not infix and/or, not ?. or ?:)",
 	config.ItemOptionalChaining:   "each ?. and each Elvis ?:",
 	config.ItemInheritance:        "each class supertype with a constructor call `: Base()` of a project class",
 	config.ItemFrameworkCoupling:  "each distinct framework or third-party type named",
