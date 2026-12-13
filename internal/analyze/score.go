@@ -25,13 +25,28 @@ func (s unitScoring) points(id config.ItemID) int {
 	return s.settings[id].Points
 }
 
+// value returns what one occurrence of id adds to the unit: its points when
+// it counts for the side, else 0. An empty id adds 0.
+func (s unitScoring) value(id config.ItemID) int {
+	if !s.counts(id) {
+		return 0
+	}
+	return s.points(id)
+}
+
+// scoringOf is the scoring of a unit declared in path: the item settings
+// of path and its side.
+func (b resultBuilder) scoringOf(lang config.Language, path string) unitScoring {
+	return unitScoring{settings: b.languages[lang].rules.items.For(path), side: b.sides.Of(path)}
+}
+
 // score weighs one assembled unit: side, items of its declaration file,
 // the occurrences that count, the breakdown, the total, the limit and the
 // status.
 func (b resultBuilder) score(u *assembledUnit) UnitReport {
 	decl := u.declFile()
 	r := b.languages[u.lang].rules
-	s := unitScoring{settings: r.items.For(decl), side: b.sides.Of(decl)}
+	s := b.scoringOf(u.lang, decl)
 	occurrences := countedOccurrences(orderOccurrences(u.unit.Occurrences, u.files), s)
 	items := breakdown(occurrences, s)
 	report := UnitReport{
@@ -81,9 +96,12 @@ func countedOccurrences(occurrences []Occurrence, s unitScoring) []OccurrenceRep
 	return out
 }
 
-// superseded reports whether a configured item replaces o for the unit.
+// superseded reports whether an item configured for the unit's file
+// replaces o. Its applies_to does not matter: on a side it skips, the
+// construct is still its own and counts nothing.
 func superseded(o Occurrence, s unitScoring) bool {
-	return o.SupersededBy != "" && s.counts(o.SupersededBy)
+	_, configured := s.settings[o.SupersededBy]
+	return o.SupersededBy != "" && configured
 }
 
 // keyedItem is one distinct key of a distinct-key item.

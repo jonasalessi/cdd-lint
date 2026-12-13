@@ -116,7 +116,8 @@ uncovered list uses it too.
 | `local_variable` | locals and fields | — |
 
 - In Go, `conditional_branch` excludes an error check only when
-  `error_check` is configured for the unit.
+  `error_check` is configured for the unit's file, whatever its
+  `applies_to`.
 - A construct that two items describe counts in both.
 - Comments, string literals and import lines never count. The code in a
   template-literal substitution counts.

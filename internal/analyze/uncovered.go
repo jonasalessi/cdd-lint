@@ -15,11 +15,18 @@ type uncoveredKey struct {
 	reason    string
 }
 
-// uncoveredTally aggregates sightings and doubts into the uncovered list,
-// given the constructs the configured items of each language cover.
+// uncoveredRules decides what the uncovered list keeps: the constructs the
+// configured items of each language cover, and the scoring of a unit
+// declared in a file, which settles whether a doubt matters.
+type uncoveredRules struct {
+	covered map[config.Language]map[config.ConstructID]bool
+	scoring func(lang config.Language, path string) unitScoring
+}
+
+// uncoveredTally aggregates sightings and doubts into the uncovered list.
 type uncoveredTally struct {
 	entries map[uncoveredKey]*Uncovered
-	covered map[config.Language]map[config.ConstructID]bool
+	rules   uncoveredRules
 }
 
 // sighting is one construct seen at one place, with its reason and the
@@ -52,15 +59,16 @@ func earlier(a, b Location) bool {
 }
 
 // uncovered lists the sightings of constructs that no configured item of
-// their language covers, plus every doubt: those of the units reported, and
-// those that belong to no unit in the files in scope.
+// their language covers, plus every doubt whose answer could change the
+// ICP: those of the units reported, and those that belong to no unit in
+// the files in scope.
 func uncovered(
-	covered map[config.Language]map[config.ConstructID]bool,
+	rules uncoveredRules,
 	units []*assembledUnit,
 	resolved []resolvedFile,
 	scope map[string]bool,
 ) []Uncovered {
-	t := &uncoveredTally{entries: map[uncoveredKey]*Uncovered{}, covered: covered}
+	t := &uncoveredTally{entries: map[uncoveredKey]*Uncovered{}, rules: rules}
 	for _, u := range units {
 		t.addSeen(seenIn{lang: u.lang, path: u.declFile(), sightings: u.unit.Sightings, doubts: u.unit.Doubts})
 	}
@@ -91,15 +99,20 @@ type seenIn struct {
 	doubts    []Doubt
 }
 
-// addSeen counts the sightings no configured item covers and every doubt.
+// addSeen counts the sightings no configured item covers and the doubts
+// that matter for the unit or file they were seen in.
 func (t *uncoveredTally) addSeen(s seenIn) {
+	scoring := t.rules.scoring(s.lang, s.path)
 	for _, st := range s.sightings {
-		if !t.covered[s.lang][st.Construct] {
+		if !t.rules.covered[s.lang][st.Construct] {
 			key := uncoveredKey{lang: s.lang, construct: st.Construct, reason: ReasonNotCovered}
 			t.add(sighting{key: key, at: Location{Path: pathOr(st.Path, s.path), Line: st.Line}})
 		}
 	}
 	for _, d := range s.doubts {
+		if mootDoubt(d, scoring) {
+			continue
+		}
 		key := uncoveredKey{lang: s.lang, construct: d.Construct, reason: ReasonDoubt}
 		t.add(sighting{key: key, at: Location{Path: pathOr(d.Path, s.path), Line: d.Line}, question: d.Question})
 	}

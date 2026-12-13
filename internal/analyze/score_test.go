@@ -91,7 +91,7 @@ func TestScoreDropsASupersededOccurrenceWhenTheOtherItemIsConfigured(t *testing.
 		withoutCheck.Items, "without error_check the if is a branch")
 }
 
-func TestScoreKeepsASupersededOccurrenceWhenTheOtherItemSkipsTheSide(t *testing.T) {
+func TestScoreDropsASupersededOccurrenceWhenTheOtherItemSkipsTheSide(t *testing.T) {
 	superseded := occurrence(config.ItemConditionalBranch, 2)
 	superseded.SupersededBy = config.ItemErrorCheck
 	cfg := withItems(map[config.ItemID]config.ItemSetting{
@@ -102,7 +102,7 @@ func TestScoreKeepsASupersededOccurrenceWhenTheOtherItemSkipsTheSide(t *testing.
 
 	unit := measureOne(t, cfg, "a_test.alpha", superseded)
 
-	assert.Equal(t, 1, unit.Total)
+	assert.Equal(t, 0, unit.Total, "the error check counts nothing in a test file, and is no branch there")
 }
 
 func TestScoreStatusComparesTheTotalWithTheLimit(t *testing.T) {

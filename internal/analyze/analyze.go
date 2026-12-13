@@ -176,7 +176,7 @@ type Occurrence struct {
 	// occurrence of each key.
 	Key string
 	// SupersededBy, when set, drops this occurrence if that item is
-	// configured for the unit's file and side.
+	// configured for the unit's file, whatever its applies_to.
 	SupersededBy config.ItemID
 }
 
@@ -188,11 +188,19 @@ type Sighting struct {
 	Line, Col int
 }
 
-// Doubt is a construct the analyzer could not classify for certain. It is
-// reported and never counted.
+// Doubt is a construct the analyzer could not classify for certain. The
+// doubt itself is never counted: the construct counts as Counted, or as
+// nothing when Counted is empty.
 type Doubt struct {
 	Construct config.ConstructID
 	Question  string
 	Path      string
 	Line, Col int
+	// Counted is the item the construct counts as now, if any. Instead is
+	// the item it would count as if the answer were yes. A doubt that sets
+	// Instead is listed only when the answer could change the ICP: Instead
+	// is configured for the unit's file and its points for the unit's side
+	// differ from those of Counted. A doubt without Instead is always
+	// listed.
+	Counted, Instead config.ItemID
 }

@@ -383,8 +383,9 @@ So `if err := f(); err != nil { return err }` is 1 `error_check` and 0
 it is the last of two or more names that `:=` binds to one call. For any
 other name, the `if` counts as a branch and the analyzer reports a doubt.
 
-When `error_check` is not configured for the file, or does not apply to
-the side of the unit, an error check counts as a `conditional_branch`.
+When `error_check` is not configured for the file, an error check counts
+as a `conditional_branch`. When it is configured with an `applies_to`
+that skips the side of the unit, an error check counts nothing there.
 
 ### Coupling
 

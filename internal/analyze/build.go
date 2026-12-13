@@ -26,7 +26,8 @@ func (b resultBuilder) build(a analysis, f found) RunResult {
 		reports[i] = scoredUnit{lang: u.lang, report: b.score(u)}
 	}
 	files := groupByFile(reports, scopeWarnings(a, f.scope))
-	result := RunResult{Files: files, Uncovered: uncovered(b.coveredConstructs(), units, a.resolved, f.scope)}
+	rules := uncoveredRules{covered: b.coveredConstructs(), scoring: b.scoringOf}
+	result := RunResult{Files: files, Uncovered: uncovered(rules, units, a.resolved, f.scope)}
 	result.Blocked = result.Violations() > 0 && b.blocks
 	return result
 }
