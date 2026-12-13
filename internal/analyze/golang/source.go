@@ -22,6 +22,9 @@ type source struct {
 	scope     string
 	internal  internalPaths
 	generated bool
+	// buildIgnored is set when the build constraint of the file requires
+	// the ignore tag.
+	buildIgnored bool
 }
 
 // parseSource parses one file. A full parse resolves identifiers and keeps
@@ -33,7 +36,10 @@ func parseSource(in analyze.CollectInput) (*source, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &source{fset: fset, file: file, generated: in.Full && ast.IsGenerated(file)}, nil
+	header := in.Src[:fset.Position(file.Package).Offset]
+	return &source{
+		fset: fset, file: file, generated: in.Full && ast.IsGenerated(file), buildIgnored: buildIgnored(header),
+	}, nil
 }
 
 // parseMode is the go/parser mode of a full or a declaration-only parse.

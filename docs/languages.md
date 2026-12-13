@@ -399,9 +399,12 @@ that skips the side of the unit, an error check counts nothing there.
   dot imports. A local, a parameter, a field, a type parameter or a local
   type with the same name is not a reference.
 - A qualified name `q.X` resolves through the import that binds `q`. An
-  alias binds its alias. Without an alias, the import binds the name that
-  goimports assumes for the path: `gopkg.in/yaml.v3` binds `yaml` and
-  `github.com/jackc/pgx/v5` binds `pgx`.
+  alias binds its alias. Without an alias, an import of a project package
+  binds the name of its package clause, read from its files that are not
+  an external test package (`package x_test`) and not built only with the
+  `ignore` tag (`//go:build ignore`). An import of any other package binds
+  the name that goimports assumes for the path: `gopkg.in/yaml.v3` binds
+  `yaml` and `github.com/jackc/pgx/v5` binds `pgx`.
 - A package is internal when it is in the module of the nearest `go.mod`
   or under a prefix of `internal_coupling.packages`.
 - A package outside the project is standard library when the first
@@ -443,8 +446,9 @@ than the item it counts as now. So with `conditional_branch` and
 - A package-level `var` of func type declared in another file, and a field
   of func type, do not count when passed by name.
 - The analyzer trusts the `err` and `...Err` naming convention.
-- An import whose package clause differs from the name assumed for its
-  path, and that has no alias, does not resolve.
+- An import of a package outside the project whose package clause
+  differs from the name assumed for its path, and that has no alias, does
+  not resolve.
 - `import "C"` is standard library, because its path has no dot.
 - With `--explain`, the span of an `else` is its block, because `go/ast`
   keeps no position for the keyword.

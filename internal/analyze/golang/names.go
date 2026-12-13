@@ -51,7 +51,7 @@ func newNames(src *source, table *analyze.Table) *names {
 		scope:    src.scope,
 		table:    table,
 		internal: src.internal,
-		imports:  importsOf(src.file),
+		imports:  importsOf(src.file, table),
 		topLevel: topLevelDecls(src.file),
 	}
 }

@@ -100,3 +100,14 @@ func f(h Handler, c *lib.Client, o Order) {
 	_, doubted := run.report.uncovered("function_argument")
 	assert.False(t, doubted, "o.ID is a field of a struct that embeds nothing")
 }
+
+func TestAcceptanceGoImportBindsThePackageClauseNameOfAProjectPackage(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"lib/moneykit/gen.go":   "//go:build ignore\n\npackage main\n\nfunc main() {}\n",
+		"lib/moneykit/money.go": "package money\n\ntype Money struct{}\n",
+		"pkg/a.go": "package pkg\n\nimport \"example.com/m/lib/moneykit\"\n\n" +
+			"type Cart struct{ total money.Money }\n",
+	})
+
+	assert.Equal(t, 1, run.unit(t, "Cart").count("contextual_coupling"))
+}
