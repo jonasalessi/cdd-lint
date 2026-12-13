@@ -133,14 +133,13 @@ icp-limits:
 enforcement:
   block_on_ci: true
   legacy_mode: strict_on_new_only
-  # target_limit: 8                   # optional goal for progressive tightening
 
 # -----------------------------------------------------------------------------
 # ANALYSIS
 # -----------------------------------------------------------------------------
-# timeout: Max wall-clock time for a full `cdd check` / `cdd report` run.
+# timeout: Max wall-clock time for one `cdd check` run.
 # Go duration syntax (30s, 5m, 1h). 0s = no limit. When exceeded the run stops,
-# reports the files analysed so far and exits with an error.
+# reports the units it measured so far and exits with code 2.
 timeout: 1h30m
 
 # -----------------------------------------------------------------------------
