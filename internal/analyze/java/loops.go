@@ -3,6 +3,7 @@ package java
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -11,9 +12,7 @@ import (
 func loop(c *collector, n *ts.Node) {
 	keyword := n.Child(0)
 	c.Count(config.ItemLoop, config.ConstructLoop, keyword)
-	if isNested(c.g, n) {
-		c.Count(config.ItemNestedLoop, config.ConstructNestedLoop, keyword)
-	}
+	c.CountNesting(nesting(c.g, n), keyword)
 }
 
 // enhancedFor counts a for-each like any loop, and its binding as a local
@@ -26,18 +25,21 @@ func enhancedFor(c *collector, n *ts.Node) {
 	}
 }
 
-// isNested reports whether another loop encloses n before a method, a
-// lambda or a type body does: a loop in a lambda inside a loop belongs to
-// the lambda, not to the outer loop.
-func isNested(g *grammar, n *ts.Node) bool {
+// nesting finds the loop that encloses n before a method or a type body
+// does. A lambda on the way leaves it unsure whether n runs once per turn
+// of that loop.
+func nesting(g *grammar, n *ts.Node) jvm.Nesting {
+	inLambda := false
 	for p := n.Parent(); p != nil; p = p.Parent() {
 		switch g.kindOf(p) {
 		case kindForStatement, kindEnhancedForStatement, kindWhileStatement, kindDoStatement:
-			return true
+			return jvm.Enclosed(inLambda)
+		case kindLambdaExpression:
+			inLambda = true
 		case kindMethodDeclaration, kindConstructorDeclaration, kindCompactConstructorDeclaration,
-			kindLambdaExpression, kindClassBody, kindInterfaceBody, kindEnumBody, kindStaticInitializer:
-			return false
+			kindClassBody, kindInterfaceBody, kindEnumBody, kindStaticInitializer:
+			return jvm.NotNested
 		}
 	}
-	return false
+	return jvm.NotNested
 }

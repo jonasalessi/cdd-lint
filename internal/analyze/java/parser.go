@@ -60,6 +60,7 @@ const (
 	kindClassBody
 	kindInterfaceBody
 	kindEnumBody
+	kindEnumBodyDeclarations
 	kindFieldDeclaration
 	kindConstantDeclaration
 	kindLocalVariableDeclaration
@@ -72,6 +73,8 @@ const (
 	kindMethodInvocation
 	kindFieldAccess
 	kindArgumentList
+	kindParenthesizedExpression
+	kindCastExpression
 	kindTypeParameter
 	kindTypePattern
 	kindInstanceofExpression
@@ -130,6 +133,7 @@ var kindNames = [kindCount]string{
 	kindClassBody:                     "class_body",
 	kindInterfaceBody:                 "interface_body",
 	kindEnumBody:                      "enum_body",
+	kindEnumBodyDeclarations:          "enum_body_declarations",
 	kindFieldDeclaration:              "field_declaration",
 	kindConstantDeclaration:           "constant_declaration",
 	kindLocalVariableDeclaration:      "local_variable_declaration",
@@ -142,6 +146,8 @@ var kindNames = [kindCount]string{
 	kindMethodInvocation:              "method_invocation",
 	kindFieldAccess:                   "field_access",
 	kindArgumentList:                  "argument_list",
+	kindParenthesizedExpression:       "parenthesized_expression",
+	kindCastExpression:                "cast_expression",
 	kindTypeParameter:                 "type_parameter",
 	kindTypePattern:                   "type_pattern",
 	kindInstanceofExpression:          "instanceof_expression",
@@ -168,6 +174,7 @@ const (
 	fieldObject      = "object"
 	fieldField       = "field"
 	fieldArguments   = "arguments"
+	fieldValue       = "value"
 )
 
 // fields holds the numeric field ids of the grammar.
@@ -175,7 +182,7 @@ type fields struct {
 	name, alternative, condition uint16
 	operator, body, kindType     uint16
 	parameters, object, field    uint16
-	arguments                    uint16
+	arguments, value             uint16
 }
 
 // grammar is the Java parse table plus the symbol and field ids resolved
@@ -211,6 +218,7 @@ func newFields(lang *ts.Language) fields {
 		object:      lang.FieldIdForName(fieldObject),
 		field:       lang.FieldIdForName(fieldField),
 		arguments:   lang.FieldIdForName(fieldArguments),
+		value:       lang.FieldIdForName(fieldValue),
 	}
 }
 
@@ -243,6 +251,18 @@ func (g *grammar) childOfKind(n *ts.Node, k kind) *ts.Node {
 func (g *grammar) isComment(n *ts.Node) bool {
 	k := g.kindOf(n)
 	return k == kindLineComment || k == kindBlockComment
+}
+
+// firstCode returns the first named child of n that is not a comment, nil
+// when there is none.
+func (g *grammar) firstCode(n *ts.Node) *ts.Node {
+	for _, child := range treesitter.NamedChildren(n) {
+		candidate := child
+		if !g.isComment(&candidate) {
+			return &candidate
+		}
+	}
+	return nil
 }
 
 // sharedGrammar builds the parse table once for process-wide sharing. The

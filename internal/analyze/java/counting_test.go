@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
@@ -42,10 +43,30 @@ func TestNestedForIsTwoLoopsAndOneNestedLoop(t *testing.T) {
 	assert.Equal(t, 1, count(u, config.ItemNestedLoop))
 }
 
-func TestLoopInALambdaInsideALoopIsNotNested(t *testing.T) {
-	u := inClass(t, "void f(int n) { while (n > 0) { Runnable r = () -> { for (;;) { } }; } }")
+func TestLoopInALambdaInsideALoopIsADoubtNotANestedLoop(t *testing.T) {
+	res := measure(t, "class Sample {\nvoid f(int n) { while (n > 0) { Runnable r = () -> { for (;;) { } }; } }\n}\n")
+	u := unitNamed(t, res, "Sample")
 	assert.Equal(t, 2, count(u, config.ItemLoop))
 	assert.Equal(t, 0, count(u, config.ItemNestedLoop))
+	require.Len(t, res.Doubts, 1)
+	d := res.Doubts[0]
+	assert.Equal(t, config.ConstructNestedLoop, d.Construct)
+	assert.Equal(t, []int{2, 54}, []int{d.Line, d.Col}, "at the keyword of the loop in the lambda")
+	assert.Empty(t, d.Counted)
+	assert.Equal(t, config.ItemNestedLoop, d.Instead)
+	assert.Contains(t, d.Question, "a loop encloses the lambda this loop runs in")
+}
+
+func TestLoopNestedInsideTheLambdaItselfIsANestedLoop(t *testing.T) {
+	res := measure(t, "class Sample { Runnable r = () -> { for (;;) { while (true) { } } }; }")
+	assert.Equal(t, 1, count(unitNamed(t, res, "Sample"), config.ItemNestedLoop))
+	assert.Empty(t, res.Doubts)
+}
+
+func TestLoopInAnAnonymousClassInsideALoopIsNoDoubt(t *testing.T) {
+	res := measure(t, "class Sample { void f() { for (;;) { new Thread() { public void run() { for (;;) { } } }; } } }")
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemNestedLoop))
+	assert.Empty(t, res.Doubts)
 }
 
 func TestStreamCallIsNoLoop(t *testing.T) {
@@ -84,6 +105,28 @@ func TestLambdaAndAnonymousClassArgumentsCount(t *testing.T) {
 	u := inClass(t, "void f(Executor e, java.util.List<String> xs) {\n"+
 		"xs.removeIf(x -> x.isEmpty());\ne.execute(new Runnable() { public void run() { } }); }")
 	assert.Equal(t, 2, count(u, config.ItemFunctionArgument))
+}
+
+func TestParenthesizedAndCastFunctionArgumentsCount(t *testing.T) {
+	u := inClass(t, "void f() { run((Runnable) () -> { }); run((() -> { })); run(((Runnable) (Sample::g))); }")
+	assert.Equal(t, 3, count(u, config.ItemFunctionArgument))
+}
+
+func TestCastValueArgumentIsNoFunctionArgument(t *testing.T) {
+	res := measure(
+		t,
+		"class Sample { void f(java.util.List<Object> xs, Object p) { xs.removeIf((java.util.function.Predicate<Object>) p); } }",
+	)
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemFunctionArgument))
+	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration))
+}
+
+func TestCastLambdaCoversItsHigherOrderCall(t *testing.T) {
+	res := measure(
+		t,
+		"class Sample { void f(java.util.List<Object> xs) { xs.removeIf((java.util.function.Predicate<Object>) x -> true); } }",
+	)
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
 }
 
 func TestReturnedAnonymousClassIsNeitherInheritanceNorArgument(t *testing.T) {

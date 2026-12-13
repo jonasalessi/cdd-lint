@@ -153,6 +153,7 @@ const (
 	tokenAssign    = "="
 	tokenSafeCall  = "?."
 	tokenMemberRef = "::"
+	tokenRBrace    = "}"
 )
 
 // fields holds the numeric field ids of the grammar.
@@ -165,6 +166,7 @@ type fields struct {
 type tokens struct {
 	star, val, variable, interfaceKeyword uint16
 	enum, assign, safeCall, memberRef     uint16
+	rBrace                                uint16
 }
 
 // grammar is the Kotlin parse table plus the symbol, field and token ids
@@ -211,6 +213,7 @@ func newTokens(lang *ts.Language) tokens {
 		assign:           lang.IdForNodeKind(tokenAssign, false),
 		safeCall:         lang.IdForNodeKind(tokenSafeCall, false),
 		memberRef:        lang.IdForNodeKind(tokenMemberRef, false),
+		rBrace:           lang.IdForNodeKind(tokenRBrace, false),
 	}
 }
 

@@ -9,10 +9,15 @@ import (
 
 // localType binds the name of a class, object or companion the segment
 // declares, nested or local included, so a reference to it is a reference
-// to the unit itself.
+// to the unit itself, and keeps the names of its classes.
 func localType(c *collector, n *ts.Node) {
-	if name := n.ChildByFieldId(c.g.fields.name); name != nil {
-		c.Seg.Local.Add(c.Text(name))
+	name := n.ChildByFieldId(c.g.fields.name)
+	if name == nil {
+		return
+	}
+	c.Seg.Local.Add(c.Text(name))
+	if unit, _ := typeOf(c.g, n); unit == unitClass {
+		c.Seg.Classes.Add(c.Text(name))
 	}
 }
 

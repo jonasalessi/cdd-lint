@@ -16,20 +16,29 @@ type importAudit struct {
 }
 
 // facts returns the doubts and sightings of the file's imports: an internal
-// import that resolves to nothing is a doubt, and a static import of a
-// project type's member names a project function.
+// import that resolves to nothing is a doubt, and an import of a project
+// type's member names a project function.
 func (a importAudit) facts(f *File, path string) (doubts []analyze.Doubt, sightings []analyze.Sighting) {
 	for _, imp := range f.Imports {
 		switch {
 		case a.unresolved(imp):
-			doubts = append(doubts, analyze.Doubt{Construct: config.ConstructUnresolvedImport,
-				Question: unresolvedQuestion, Path: path, Line: imp.At.Line, Col: imp.At.Col})
+			doubts = append(doubts, unresolvedDoubt(imp, path))
 		case a.importsMember(imp):
 			sightings = append(sightings, analyze.Sighting{Construct: config.ConstructProjectFunction,
 				Path: path, Line: imp.At.Line, Col: imp.At.Col})
 		}
 	}
 	return doubts, sightings
+}
+
+// unresolvedDoubt is the doubt of an internal import that resolves to
+// nothing: it counts as nothing now, and as coupling if it is a project
+// type.
+func unresolvedDoubt(imp Import, path string) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: config.ConstructUnresolvedImport, Question: unresolvedQuestion,
+		Path: path, Line: imp.At.Line, Col: imp.At.Col, Instead: config.ItemContextualCoupling,
+	}
 }
 
 // ownerOf returns the path an import must resolve: the type that holds a
@@ -51,8 +60,13 @@ func (a importAudit) unresolved(imp Import) bool {
 	return !imp.OnDemand || !a.table.HasScope(owner)
 }
 
-// importsMember reports whether a static import brings in a member of a
-// project type.
+// importsMember reports whether an import brings in the members of a
+// project type: a static import of the type on demand, or a single import
+// that goes on past the type to a member.
 func (a importAudit) importsMember(imp Import) bool {
-	return imp.Static && lookupPath(a.table, ownerOf(imp)).kind == targetProjectType
+	t := lookupPath(a.table, imp.Path)
+	if imp.OnDemand {
+		return imp.Static && t.kind == targetProjectType
+	}
+	return t.kind == targetProjectType && t.member
 }

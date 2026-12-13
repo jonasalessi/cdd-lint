@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
@@ -30,10 +31,29 @@ func TestNestedForIsTwoLoopsAndOneNestedLoop(t *testing.T) {
 	assert.Equal(t, 1, count(u, config.ItemNestedLoop))
 }
 
-func TestLoopInALambdaInsideALoopIsNotNested(t *testing.T) {
-	u := outside(t, "fun f(n: Int) {\n    while (n > 0) { run { for (i in 1..n) { } } }\n}\n")
+func TestLoopInALambdaInsideALoopIsADoubtNotANestedLoop(t *testing.T) {
+	res := measure(t, "fun f(n: Int) {\n    while (n > 0) { run { for (i in 1..n) { } } }\n}\n")
+	u := unitNamed(t, res, inlinePath+" (outside types)")
 	assert.Equal(t, 2, count(u, config.ItemLoop))
 	assert.Equal(t, 0, count(u, config.ItemNestedLoop))
+	require.Len(t, res.Doubts, 1)
+	d := res.Doubts[0]
+	assert.Equal(t, config.ConstructNestedLoop, d.Construct)
+	assert.Equal(t, []int{2, 27}, []int{d.Line, d.Col}, "at the keyword of the loop in the lambda")
+	assert.Empty(t, d.Counted)
+	assert.Equal(t, config.ItemNestedLoop, d.Instead)
+	assert.Contains(t, d.Question, "a loop encloses the lambda this loop runs in")
+}
+
+func TestLoopInAnAnonymousFunctionInsideALoopIsADoubt(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>) {\n    for (x in xs) { g(fun() { while (true) { } }) }\n}\n")
+	require.Len(t, res.Doubts, 1)
+	assert.Equal(t, config.ConstructNestedLoop, res.Doubts[0].Construct)
+}
+
+func TestLoopInALocalFunctionInsideALoopIsNoDoubt(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>) {\n    for (x in xs) { run { fun g() { while (true) { } } } }\n}\n")
+	assert.Empty(t, res.Doubts)
 }
 
 func TestTryCatchFinallyIsThreeAndTryExpressionCounts(t *testing.T) {
@@ -103,6 +123,14 @@ func TestSupertypesAreSighted(t *testing.T) {
 	assert.Equal(t, 1, sighted(res, config.ConstructAnonymousClass))
 }
 
+func TestBareSupertypeThatIsAClassOfTheUnitIsInheritance(t *testing.T) {
+	res := measure(t, "class Outer {\n    open class Base\n    interface Port\n"+
+		"    class Impl : Base, Port {\n        constructor() : super()\n    }\n}\n")
+	assert.Equal(t, 1, count(unitNamed(t, res, "Outer"), config.ItemInheritance))
+	assert.Equal(t, 1, sighted(res, config.ConstructExtendsClass))
+	assert.Equal(t, 1, sighted(res, config.ConstructImplements))
+}
+
 func TestLocalVariablesKeepTheirRule(t *testing.T) {
 	u := unitNamed(
 		t,
@@ -113,6 +141,12 @@ func TestLocalVariablesKeepTheirRule(t *testing.T) {
 		"A",
 	)
 	assert.Equal(t, 4, count(u, config.ItemLocalVariable), "a val parameter, a member, a local and a for binding")
+}
+
+func TestTrailingLambdaAfterValueArgumentsCoversItsHigherOrderCall(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>) {\n    repeat(3) { }\n    xs.fold(0) { acc, x -> acc + x }\n}\n")
+	assert.Equal(t, 2, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemFunctionArgument))
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
 }
 
 func TestCallWithoutArgumentsIsNoHigherOrderIteration(t *testing.T) {

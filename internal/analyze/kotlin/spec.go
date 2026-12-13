@@ -55,8 +55,9 @@ var covers = map[config.ItemID][]config.ConstructID{
 		config.ConstructThrow},
 	config.ItemContextualCoupling: {config.ConstructProjectType, config.ConstructProjectFunction},
 	config.ItemFunctionArgument:   {config.ConstructFunctionArgument},
-	config.ItemLoop:               {config.ConstructLoop, config.ConstructHigherOrderIteration},
-	config.ItemNestedLoop:         {config.ConstructNestedLoop},
+	config.ItemLoop: {config.ConstructLoop, config.ConstructNestedLoop,
+		config.ConstructHigherOrderIteration},
+	config.ItemNestedLoop: {config.ConstructNestedLoop},
 	config.ItemLogicalOperator: {config.ConstructLogicalOperator, config.ConstructOptionalChain,
 		config.ConstructElvis},
 	config.ItemOptionalChaining: {config.ConstructOptionalChain, config.ConstructElvis},
@@ -71,14 +72,15 @@ var descriptions = map[config.ItemID]string{
 	config.ItemExceptionHandling:  "try (as an expression too), each catch, finally; not throw",
 	config.ItemContextualCoupling: "each distinct project type the unit names (not functions, constants or library types)",
 	config.ItemFunctionArgument:   "each lambda (trailing too), anonymous function or callable reference passed in a call",
-	config.ItemLoop:               "each for, while and do-while (not map, filter or forEach)",
+	config.ItemLoop:               "each for, while and do-while, nested loops included (not map, filter or forEach)",
 	config.ItemNestedLoop:         "one more per loop inside another loop of the same function (not across a lambda)",
-	config.ItemLogicalOperator:    "each && and || (not !, not ?. or ?:)",
+	config.ItemLogicalOperator:    "each && and || (not !, not infix and/or, not ?. or ?:)",
 	config.ItemOptionalChaining:   "each ?. and each Elvis ?:",
-	config.ItemInheritance:        "each class supertype with a constructor call `: Base()` of a project class",
-	config.ItemFrameworkCoupling:  "each distinct framework or third-party type named",
-	config.ItemStdlibCoupling:     "each distinct kotlin.* or JDK type named",
-	config.ItemLocalVariable:      "each property, val/var constructor parameter and for binding",
+	config.ItemInheritance: "each supertype that is a project class, with or without a constructor call " +
+		"(not interfaces)",
+	config.ItemFrameworkCoupling: "each distinct framework or third-party type named",
+	config.ItemStdlibCoupling:    "each distinct kotlin.* or JDK type named",
+	config.ItemLocalVariable:     "each property, val/var constructor parameter and for binding",
 }
 
 // Spec returns the Kotlin language spec. Every call returns fresh slices

@@ -9,7 +9,8 @@ import (
 )
 
 // Recorder writes what the rules of a JVM language read into one segment:
-// its counted occurrences and its names, and the file's sightings.
+// its counted occurrences and its names, and the file's sightings and
+// doubts.
 type Recorder struct {
 	Src  []byte
 	Path string
@@ -38,6 +39,13 @@ func (r *Recorder) Sight(construct config.ConstructID, n *ts.Node) {
 	r.File.Sightings = append(r.File.Sightings, analyze.Sighting{
 		Construct: construct, Path: r.Path, Line: line, Col: col,
 	})
+}
+
+// Doubt records d at n, in the file's doubts.
+func (r *Recorder) Doubt(d analyze.Doubt, n *ts.Node) {
+	d.Path = r.Path
+	d.Line, d.Col = treesitter.Position(n)
+	r.File.Doubts = append(r.File.Doubts, d)
 }
 
 // Ref records a name that may reference a type.

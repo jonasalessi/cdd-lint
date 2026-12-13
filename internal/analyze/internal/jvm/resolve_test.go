@@ -115,6 +115,14 @@ func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
 	require.Len(t, doubts, 2)
 	assert.Equal(t, config.ConstructUnresolvedImport, doubts[0].Construct)
 	assert.NotEmpty(t, doubts[0].Question)
+	assert.Empty(t, doubts[0].Counted, "it counts as nothing now")
+	assert.Equal(t, config.ItemContextualCoupling, doubts[0].Instead, "and as coupling if it is a project type")
+}
+
+func TestCollectedDoubtsAreTheFilesDoubts(t *testing.T) {
+	d := analyze.Doubt{Construct: config.ConstructNestedLoop, Line: 3, Col: 5}
+	f := &File{Segments: []*Segment{segment("A")}, Doubts: []analyze.Doubt{d}}
+	assert.Equal(t, []analyze.Doubt{d}, resolveFile(f, config.UnitType).Doubts)
 }
 
 func TestIsInternalMatchesWholeSegments(t *testing.T) {

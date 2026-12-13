@@ -240,12 +240,12 @@ The analyzer reads `.java` files. The template unit is `type`.
 | `conditional_branch` | Each `if`, each `else if` and the final `else` (on the `else` keyword). | The ternary; `switch`. |
 | `switch_case` | Each `case` label and each `default`, in statements and in switch expressions. `case A: case B:` is 2, `case A, B ->` is 1, `case null, default` is 1. | A guard `case X x when c` adds nothing (it is a `case_guard` sighting). |
 | `conditional_expression` | Each ternary. | |
-| `loop` | `for`, for-each, `while`, `do`. | Stream and collection calls. |
-| `nested_loop` | One more for each loop that has an enclosing loop. A loop three levels deep adds 1 for itself. | A loop across a method, constructor, lambda, class body (anonymous and local classes too) or static initializer. |
+| `loop` | `for`, for-each, `while`, `do`, nested loops included. | Stream and collection calls. |
+| `nested_loop` | One more for each loop that has an enclosing loop. A loop three levels deep adds 1 for itself. | A loop across a method, constructor, class body (anonymous and local classes too) or static initializer. A loop in a lambda that a loop encloses is a doubt. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; `&`, `\|`, `^`. |
 | `exception_handling` | The `try` (with resources too), each `catch` (a multi-catch `A \| B` is 1), the `finally`. | `throw`; `throws`. |
 | `contextual_coupling` | Each distinct project type that the unit names: in a type position, as the object of a call, as the head of a field access (`Plan.GOLD`), as a method-reference qualifier, or as an annotation. | Project methods through a static import; JDK, framework and library types. |
-| `function_argument` | Each lambda, method reference or anonymous class (`new X() { ... }`) written directly in an argument list. `xs.forEach(System.out::println)` is 1. | A lambda stored in a variable; a returned anonymous class. |
+| `function_argument` | Each lambda, method reference or anonymous class (`new X() { ... }`) written in an argument list, inside parentheses or a cast too. `xs.forEach(System.out::println)` is 1, and so is `run((Runnable) () -> {})`. | A lambda stored in a variable; a returned anonymous class. |
 | `inheritance` | Each `extends` of a class that resolves to a project type, also on nested and local classes of the unit. | `extends` of a JDK or framework class (`extends Thread`); `implements`; `extends` between interfaces; an anonymous class. |
 | `framework_coupling` | Each distinct framework or third-party type named, annotations included (`@Service`). | |
 | `stdlib_coupling` | Each distinct JDK type named, annotations included (`@Override`). | |
@@ -267,8 +267,16 @@ A simple name resolves in the order of the compiler:
    nothing counts;
 3. a single-type import;
 4. a type of the same package;
-5. an on-demand import (`import com.acme.*`) of a project package;
+5. an on-demand import of a project package (`import com.acme.*`) or of
+   the nested types of a project type (`import com.acme.Outer.*`);
 6. the default `java.lang` types.
+
+The project table records the nested types of each type under its
+top-level type, and whether each type is a class, an interface, an enum,
+a record or an annotation. A nested type couples to its top-level type. A
+static import names a type only when the table records it as a nested
+type (`import static com.acme.Outer.Inner`). Any other static import of a
+project type brings in a member, which adds no coupling.
 
 A fully qualified name written inline (`com.acme.money.Money`) counts when
 it names a project type. The analyzer classifies an import outside the
@@ -287,9 +295,13 @@ is not a function literal or reference), `logical_operator`, `try`,
 `implements`, `interface_extends`, `anonymous_class`, `project_type` and
 `project_function`.
 
-| Doubt construct | Question |
-| --- | --- |
-| `unresolved_import` | this import looks internal, but no project declaration matches it (is the file excluded or outside the scanned tree?); is it a project type? |
+| Doubt construct | Question | Counts as if yes |
+| --- | --- | --- |
+| `unresolved_import` | this import looks internal, but no project declaration matches it (is the file excluded or outside the scanned tree?); is it a project type? | `contextual_coupling` |
+| `nested_loop` | a loop encloses the lambda this loop runs in; is it a nested loop? | `nested_loop` |
+
+A doubt counts as nothing. It is listed only when the item it would count
+as is configured for the file and the answer could change the ICP.
 
 An import is internal when its path starts with a prefix of
 `internal_coupling.packages`, or when its parent package is in the project.
@@ -331,14 +343,14 @@ limit of Java. The template unit is `type`.
 | --- | --- | --- |
 | `conditional_branch` | Each `if` (as an expression too), each `else if` and the final `else`. `if (a) 1 else 2` is 2. | `when`. |
 | `switch_case` | Each `when` arm, with or without a subject, whatever number of values it lists, and the `else` arm. | |
-| `loop` | `for`, `while`, `do-while`. | `map`, `filter`, `forEach`, `repeat` and other iteration calls. |
-| `nested_loop` | One more for each loop that has an enclosing loop. | A loop across a function, lambda, anonymous function, class body, `init`, secondary constructor, getter or setter. |
+| `loop` | `for`, `while`, `do-while`, nested loops included. | `map`, `filter`, `forEach`, `repeat` and other iteration calls. |
+| `nested_loop` | One more for each loop that has an enclosing loop. | A loop across a function, class body, `init`, secondary constructor, getter or setter. A loop in a lambda or anonymous function that a loop encloses is a doubt. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; infix `and` and `or`; `?.`; `?:`. |
 | `optional_chaining` | Each `?.` and each Elvis `?:`. | `!!`. |
 | `exception_handling` | The `try` (as an expression too), each `catch`, the `finally`. | `throw`. |
 | `contextual_coupling` | Each distinct project type that the unit names, receivers of extension functions included. | Project functions and properties; library types. |
-| `function_argument` | Each lambda, `fun (...)`, `::f` or `Type::f` passed as a value argument (named arguments too), and a trailing lambda (1 per call). | `Foo::class`; a lambda stored in a variable. |
-| `inheritance` | Each supertype written with a constructor call (`: Base()`) that resolves to a project class. | `: Iface`; delegation `I by d`; supertypes of an `object :` expression; a library class. |
+| `function_argument` | Each lambda, `fun (...)`, `::f` or `Type::f` passed as a value argument (named arguments too), and a trailing lambda (1 per call), after value arguments too (`repeat(3) { }`). | `Foo::class`; a lambda stored in a variable. |
+| `inheritance` | Each supertype of a class that resolves to a project class, written with a constructor call (`: Base()`) or without one (`class A : Base { constructor() : super() }`). | A project interface (`: Iface`); delegation `I by d`; supertypes of an `object :` expression; a library class. |
 | `framework_coupling` | Each distinct framework or third-party type named, `kotlinx.*` included. | |
 | `stdlib_coupling` | Each distinct `kotlin.*` or JDK type named. | |
 | `local_variable` | Each property (top-level, member, local, `val (a, b) = p`), each `val` or `var` constructor parameter, each `for` binding (a destructuring is 1). | An interface property without an initializer, delegate or accessor body; plain, `catch` and lambda parameters. |
@@ -352,25 +364,37 @@ imports in place of `java.lang`: `kotlin.*`, `kotlin.collections`,
 `kotlin.ranges`, `kotlin.sequences`, `kotlin.text` and `kotlin.jvm`. They
 win over `java.lang`, so `String` is `kotlin.String`. An import alias
 binds its alias. A call that resolves to a project top-level function or
-property is a `project_function` sighting and never counts. An import
-such as `com.acme.Rates.rate` resolves to the type `Rates`.
+property is a `project_function` sighting and never counts.
+
+The table records nested types and kinds as for Java, objects and
+companion objects included. An import through a project type names a
+type only when its path ends at the type or at one of its recorded
+nested types (`import com.acme.Outer.Inner`). An import that goes on to
+a member, such as `import com.acme.Rates.rate` or the enum entry
+`import com.acme.Plan.GOLD`, adds no coupling to that type, as a Java
+static import does. `import com.acme.Outer.*` brings in the nested types
+of `Outer`.
 
 ### Uncovered constructs and doubts
 
 The analyzer reports the constructs of Java without `case_guard` and
-`ternary`, and with `optional_chain` and `elvis`. The template has no
-item for loops, logical operators, `?.`, `?:` or `extends`, so these show
-as `not_covered` until the team decides.
+`ternary`, and with `optional_chain` and `elvis`. The template items
+cover all of them: `loop`, `logical_operator` and `inheritance` are in
+it, and `optional_chaining` covers `?.` and `?:` at 0 points.
 
-The only doubt is `unresolved_import`, with the question of Java.
+The doubts are those of Java.
 
 ### Known limitations
 
-- The tree-sitter grammar rejects some code that the Kotlin compiler
-  accepts: a class member on the same line as the opening brace
-  (`class A { val x = 1 }`), a call to a function named after a soft
-  keyword (`open(x)`), and a guard in a `when` arm (`is String if c ->`).
-  Such a file gets a `syntax error` warning and no units.
+- The tree-sitter grammar rejects a class body whose last member ends on
+  the line of its closing brace (`class A { val x = 1 }`). The analyzer
+  then reads a copy of the file with `;` in place of the space before
+  that brace, which keeps every position, and uses it only when it
+  parses.
+- The grammar also rejects a call to a function named after a soft
+  keyword (`open(x)`) and a guard in a `when` arm (`is String if c ->`).
+  Such a file gets a `syntax error` warning, at its first error, and no
+  units.
 - No type checking, as in Java.
 
 ## Go

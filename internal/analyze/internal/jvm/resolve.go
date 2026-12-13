@@ -14,7 +14,7 @@ func Resolve(facts analyze.Facts, rc analyze.ResolveContext, p Platform) analyze
 	}
 	fs := newFileScope(f, rc.Table, p)
 	doubts, sightings := importAudit{fs}.facts(f, facts.Path)
-	res := analyze.FileResult{Doubts: doubts, Sightings: append(sightings, f.Sightings...)}
+	res := analyze.FileResult{Doubts: append(doubts, f.Doubts...), Sightings: append(sightings, f.Sightings...)}
 	for _, g := range groups(f, facts.Path, rc.Mode) {
 		unit, seen := newMeasurer(fs, facts.Path, g).measure()
 		res.Units = append(res.Units, unit)

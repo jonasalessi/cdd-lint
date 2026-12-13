@@ -9,7 +9,9 @@ import (
 
 // supertype sights one supertype of a named class or object and keeps a
 // class supertype, the one written with a constructor call `: Base()`,
-// which Resolve counts as inheritance when it is a project class. The
+// which Resolve counts as inheritance when it is a project class. A class
+// whose constructors delegate to super writes a class supertype without the
+// call, so its bare supertypes are kept for Resolve to tell apart. The
 // supertypes of an anonymous object are never inheritance.
 func supertype(c *collector, n *ts.Node) {
 	if owner := ownerOf(n); c.g.kindOf(owner) != kindObjectLiteral {
@@ -33,19 +35,27 @@ func (c *collector) namedSupertype(n, owner *ts.Node) {
 		c.Sight(config.ConstructExtendsClass, child)
 		c.keepSuper(c.g.childOfKind(child, kindUserType))
 	case kindUserType:
-		c.Sight(interfaceConstruct(c.g, owner), child)
+		c.bareSupertype(child, owner)
 	case kindExplicitDelegation:
 		c.Sight(config.ConstructImplements, child)
 	}
 }
 
-// interfaceConstruct is the construct a supertype without a constructor
-// call is: an interface an interface extends, or one a class implements.
-func interfaceConstruct(g *grammar, owner *ts.Node) config.ConstructID {
-	if isInterface(g, owner) {
-		return config.ConstructInterfaceExtends
+// bareSupertype sights a supertype written without a constructor call: an
+// interface an interface extends, or one an object implements. The bare
+// supertype of a class may be a class or an interface, so Resolve sights
+// it once the table tells which.
+func (c *collector) bareSupertype(n, owner *ts.Node) {
+	switch {
+	case isInterface(c.g, owner):
+		c.Sight(config.ConstructInterfaceExtends, n)
+	case c.g.kindOf(owner) == kindClassDeclaration:
+		if ref, ok := c.typeRef(n); ok {
+			c.Seg.BareSupers = append(c.Seg.BareSupers, ref)
+		}
+	default:
+		c.Sight(config.ConstructImplements, n)
 	}
-	return config.ConstructImplements
 }
 
 // keepSuper keeps the class supertype named by the user type n. The walk

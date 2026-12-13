@@ -23,7 +23,7 @@ func TestFieldsResolve(t *testing.T) {
 	g := sharedGrammar()
 	for _, name := range []string{
 		fieldName, fieldAlternative, fieldCondition, fieldOperator, fieldBody,
-		fieldType, fieldParameters, fieldObject, fieldField, fieldArguments,
+		fieldType, fieldParameters, fieldObject, fieldField, fieldArguments, fieldValue,
 	} {
 		require.NotZero(t, g.lang.FieldIdForName(name), "unknown field %q", name)
 	}
