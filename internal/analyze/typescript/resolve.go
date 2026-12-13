@@ -7,10 +7,6 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// unresolvedImportQuestion is the doubt an internal import raises when no
-// project file or declaration answers it.
-const unresolvedImportQuestion = "Which project file does this import name? cdd cannot resolve it."
-
 // fileResolver turns the facts of one file into units with the project
 // table.
 type fileResolver struct {
@@ -51,7 +47,7 @@ func (r *fileResolver) resolve() analyze.FileResult {
 func (r *fileResolver) doubtUnresolvedImports() {
 	for _, local := range r.facts.module.order {
 		if r.names.lookup(local).kind == symUnresolved {
-			r.ledger.doubt(config.ConstructUnresolvedImport, unresolvedImportQuestion, r.facts.module.imports[local].at)
+			r.ledger.doubt(unresolvedImport, r.facts.module.imports[local].at)
 		}
 	}
 }

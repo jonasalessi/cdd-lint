@@ -7,9 +7,6 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// logicalAssignmentQuestion is the doubt `&&=` and `||=` raise.
-const logicalAssignmentQuestion = "Is &&= or ||= a logical operator? No item says, so it is not counted."
-
 // operators counts the logical operators and the optional chaining of a
 // statement.
 type operators struct {
@@ -34,5 +31,5 @@ func (o *operators) optionalChain(n *ts.Node) {
 
 // logicalAssignment raises a doubt for `&&=` and `||=` and counts nothing.
 func (o *operators) logicalAssignment(n *ts.Node) {
-	o.ledger.doubt(config.ConstructLogicalAssignment, logicalAssignmentQuestion, treesitter.SpanOf(n))
+	o.ledger.doubt(logicalAssignment, treesitter.SpanOf(n))
 }
