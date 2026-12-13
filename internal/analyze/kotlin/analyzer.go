@@ -13,12 +13,12 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 )
 
-// analyzer counts the Kotlin ICP constructs of one file at a time. It owns
-// one tree-sitter parser and one reusable cursor, neither of which is safe
-// for concurrent use, so the pipeline builds one analyzer per worker and
-// closes it when the worker exits.
+// analyzer reads Kotlin files one at a time. It owns one tree-sitter parser
+// and one reusable cursor, neither of which is safe for concurrent use, so
+// the pipeline builds one analyzer per worker and closes it when the worker
+// exits.
 type analyzer struct {
-	prefixes []string
+	platform jvm.Platform
 	grammar  *grammar
 	parser   *ts.Parser
 	cursor   *ts.TreeCursor
@@ -28,7 +28,7 @@ type analyzer struct {
 // resources and implements io.Closer; the pipeline must close it.
 func NewAnalyzer(opts analyze.Options) analyze.Analyzer {
 	return &analyzer{
-		prefixes: opts.InternalPrefixes,
+		platform: jvm.Platform{Prefixes: opts.InternalPrefixes, IsStdlib: isStdlib, Defaults: defaultTypes()},
 		grammar:  sharedGrammar(),
 		parser:   ts.NewParser(),
 	}
@@ -49,31 +49,40 @@ func (a *analyzer) Close() error {
 	return nil
 }
 
-// Analyze parses src and returns the raw counts of every unit it contains.
-// A file that does not parse yields no units and one warning naming the
-// position of the first syntax error (FR-6). Only `.kt` is accepted: any
-// other extension is an error, never a silent guess.
-func (a *analyzer) Analyze(ctx context.Context, p string, src []byte) (analyze.FileResult, error) {
-	if ext := path.Ext(p); !strings.EqualFold(ext, extKotlin) {
-		return analyze.FileResult{}, fmt.Errorf("%s: unsupported Kotlin extension %q", p, ext)
+// Collect parses one file and reads its declarations and, on a full pass,
+// everything Resolve needs. A file that does not parse has one warning and
+// nothing else. Only `.kt` is accepted.
+func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyze.Facts, error) {
+	if ext := path.Ext(in.Path); !strings.EqualFold(ext, extKotlin) {
+		return analyze.Facts{}, fmt.Errorf("%s: unsupported Kotlin extension %q", in.Path, ext)
 	}
-	tree, err := a.parse(ctx, src)
+	tree, err := a.parse(ctx, in.Src)
 	if err != nil {
-		return analyze.FileResult{}, fmt.Errorf("%s: %w", p, err)
+		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
 	}
 	defer tree.Close()
-
 	root := tree.RootNode()
 	if root.HasError() {
-		return analyze.FileResult{Warnings: []string{treesitter.SyntaxWarning(root)}}, nil
+		return analyze.Facts{Path: in.Path, Warnings: []string{treesitter.SyntaxWarning(root)}}, nil
 	}
-	mods := modules(a.grammar, root, src, a.prefixes)
-	decls := units(a.grammar, root, src)
-	out := make([]analyze.Unit, 0, len(decls))
-	for i := range decls {
-		out = append(out, a.measure(&decls[i], mods, src))
+	return a.facts(root, in), nil
+}
+
+// facts reads the declarations of the file and, on a full pass, its
+// segments.
+func (a *analyzer) facts(root *ts.Node, in analyze.CollectInput) analyze.Facts {
+	r := newReader(a.grammar, in, a.treeCursor(root))
+	r.read(root)
+	facts := analyze.Facts{Path: in.Path, Declarations: r.declarations}
+	if in.Full {
+		facts.Private = r.file
 	}
-	return analyze.FileResult{Units: out}, nil
+	return facts
+}
+
+// Resolve turns the facts of one file into units.
+func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
+	return jvm.Resolve(facts, rc, a.platform)
 }
 
 // parse binds the grammar on first use and runs the parser over src within
@@ -88,22 +97,6 @@ func (a *analyzer) parse(ctx context.Context, src []byte) (*ts.Tree, error) {
 		}
 	}
 	return treesitter.Parse(ctx, a.parser, src)
-}
-
-// measure counts one unit, attributes the file's imports to it, and
-// locates every construct it charged.
-func (a *analyzer) measure(d *unitDecl, mods []jvm.Module, src []byte) analyze.Unit {
-	c := newCounter(a.grammar, src, d)
-	treesitter.Walk(a.treeCursor(&d.node), &d.node, c.visit)
-	c.countCoupling(mods)
-	return analyze.Unit{
-		Name:        d.name,
-		Kind:        d.kind,
-		Line:        d.line,
-		Col:         d.col,
-		Counts:      c.counts,
-		Occurrences: c.sortedOccurrences(),
-	}
 }
 
 // treeCursor returns the analyzer's cursor, creating it on first use. A

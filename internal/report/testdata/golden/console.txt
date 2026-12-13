@@ -1,6 +1,13 @@
-cdd check: FAIL violations=1 units=3 blocked=true root=/projects/shop elapsed=1.234s
+cdd check: FAIL violations=1 at_limit=1 units=4 blocked=true root=/projects/shop elapsed=1.234s
 
-violation: src/checkout.ts:12:3 class CheckoutService icp=14.5 limit=10 over=4.5
-  metrics: code_branch=6 external_coupling=11x0.5 condition=3
+violation: src/checkout.ts:12:1 class CheckoutService icp=9 limit=7 over=2 side=production
+  files: src/checkout.ts src/checkout.extra.ts
+  items: conditional_branch=4x1=4 logical_operator=1x1=1 optional_chaining=3x0=0 contextual_coupling=2x2=4
+
+at_limit: src/checkout.ts:3:1 outside_types src/checkout.ts (outside types) icp=7 limit=7 side=production
+  items: conditional_expression=3x1=3 function_argument=4x1=4
+
+not_covered: typescript decorator count=2 example=src/checkout.ts:11
+doubt: typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"
 
 warning: src/checkout.ts: unsupported syntax at 42:7, unit skipped

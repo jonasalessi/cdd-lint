@@ -23,13 +23,17 @@ lays out the theory in full.
 
 ## What CDD measures
 
-Every `if`, `&&`, `catch`, coupling to another type and inheritance level adds
-points to the unit that holds it. The team picks which of those count and how
-much, then sets one limit. A unit over the limit fails the way a compile error
-fails, and someone refactors it before it merges.
+Every `if`, `case`, loop, `&&`, `catch`, function passed as an argument and
+type of the project that a unit names adds points to that unit. The team
+picks which of these items count and how many points each one costs. Then
+the team sets one limit. A unit over the limit fails the way a compile
+error fails, and someone refactors it before it merges. A unit equal to the
+limit is "at limit": it passes, and the report shows it.
 
-Ten is the usual starting limit for a new project. Legacy code starts higher,
-somewhere between 20 and 40, and comes down as the code improves.
+The counting rules are in [docs/cdd.md](docs/cdd.md#how-to-count).
+`cdd init` writes a template for each language. The default limit is 7 for a new project and 10 for tests.
+Legacy code starts higher, between 20 and 40, and comes down as the code
+improves.
 
 ## Installation
 
@@ -121,36 +125,38 @@ cdd hook claude # Install a Claude Code hook that checks every file the agent ed
 
 ### cdd init
 
-`init` writes that file, so it is where a project starts. It walks the first
-two steps of CDD, agreeing on which constructs count as ICPs and agreeing on
-the limit.
+`init` writes the configuration file, so a project starts here. It does the
+first two steps of CDD: agree on the items that count as ICPs, and agree on
+the limit. Each language starts from its template: its unit setting,
+items, test globs, test limit and excludes. A mixed
+project gets one section per language, and `tests` and `exclude` hold the
+globs of every language.
 
-With no flags it asks one question at a time.
+With no flags, `init` asks one question at a time:
 
-1. Which languages to configure. `cdd` scans the project first and ticks what
-   it finds, so usually you press enter.
-2. Greenfield or legacy. Greenfield keeps the limit tight from the first
-   commit and defaults to 10, in a band of 7 to 14. Legacy measures what
-   already exists and defaults to 25, in a band of 20 to 40.
-3. For legacy only, how hard to enforce: `strict_all`, `strict_on_new_only`,
-   `boy_scout` or `measure_only`.
-4. The limit itself. Anything outside the band prints a warning and is still
-   accepted, so pick 6 if the team wants 6.
-5. Which metrics to count, three or more per language. `init` hides the ones
-   an analyzer cannot see, which is why Go never offers
-   `exception_handling`.
-6. Whether to edit the default weights, which package prefixes count as
-   internal, and whether to skip tests and generated code. The defaults suit
-   most projects.
+1. Which languages to configure. `cdd` scans the project first and selects
+   the languages it finds, so usually you press enter.
+2. Greenfield or legacy. Greenfield keeps the limit strict from the first
+   commit. Its default is 7, in a band of 7 to 14, and tests get a limit of
+   10. Legacy measures the code that exists. Its default is 25, in a band of
+   20 to 40, and the same limit applies to tests.
+3. For legacy only, the enforcement mode: `strict_all`,
+   `strict_on_new_only`, `boy_scout` or `measure_only`.
+4. The limit. A value outside the band prints a warning and is accepted,
+   so a team that wants 6 can pick 6.
+5. Which items to count, once for each language. `init` offers only the
+   items that the language supports, and selects the items of its template.
+6. Which package prefixes are internal to the project, and whether to
+   exclude generated code and build output.
 
-The answers come out as commented YAML that explains every key.
-[cdd.config.yaml](cdd.config.yaml) is the file this repository uses on
-itself, and `init` writes the same comments into yours.
+The answers become commented YAML that explains every key, with the rule
+of each item next to it. [cdd.config.yaml](cdd.config.yaml) is the file
+that this repository uses on itself.
 
 #### Without the questions
 
-Every answer is also a flag. `--yes` skips the prompts and fills the rest with
-defaults, which is what you want in CI or a setup script.
+Every answer is also a flag. `--yes` skips the questions and uses the
+defaults for the rest. Use it in CI or in a setup script.
 
 ```sh
 cdd init --yes \
@@ -158,7 +164,8 @@ cdd init --yes \
   --project-type legacy \
   --legacy-mode strict_on_new_only \
   --limit 25 \
-  --metrics code_branch,condition,internal_coupling,external_coupling
+  --items conditional_branch,switch_case,loop,logical_operator,contextual_coupling \
+  --points contextual_coupling=2
 ```
 
 | Flag | What it sets |
@@ -166,106 +173,230 @@ cdd init --yes \
 | `--languages` | Languages to configure: `go`, `java`, `kotlin`, `typescript`. |
 | `--project-type` | `greenfield` or `legacy`. |
 | `--legacy-mode` | Enforcement mode, legacy projects only. |
-| `--limit` | ICP limit for every language. `0` takes the default of the project type. |
-| `--metrics` | Metric ids to enable, three or more. |
-| `--weight id=value` | Overrides one weight. Repeat the flag per metric. |
-| `--packages` | Package prefixes that count as internal coupling. |
-| `--no-default-excludes` | Keeps tests and generated code in the analysis. |
+| `--limit` | ICP limit for every language. `0` takes the default of the project type: 7 for greenfield, 25 for legacy. |
+| `--items` | Item ids to count in place of the template items. Each language keeps the ids that it supports; a language left with no item is an error. |
+| `--points id=N` | Points of one selected item, a whole number of 0 or more. Repeat the flag, or separate the pairs with commas. |
+| `--packages` | Package prefixes that are internal to the project. |
+| `--no-default-excludes` | Writes an empty `exclude` list, so generated code and build output are analyzed. |
 | `--timeout` | Analysis budget written to the file. Default `5m`. |
 | `--scan-timeout` | Budget for detecting languages and packages. Default `4s`. |
 | `--force` | Overwrites an existing configuration file. |
 | `--output` | Writes the file here instead of the path in `--config`. |
-| `--yes` | Skips every prompt. |
+| `--yes` | Skips every question. |
 
-`init` never overwrites a `cdd.config.yaml` by accident. In a terminal it asks
-first; with `--yes` or in CI it fails with `cdd.config.yaml exists; pass
---force to overwrite`. Pass `--force` to overwrite without asking.
+`init` never overwrites a `cdd.config.yaml` by accident. In a terminal it
+asks first. With `--yes` or in CI it fails with `cdd.config.yaml exists;
+pass --force to overwrite`. Pass `--force` to overwrite without a question.
 
-#### The metric vocabulary
+#### The item vocabulary
 
-| Metric id | Weight | Languages | Counts |
-| --- | --- | --- | --- |
-| `code_branch` | 1.0 | all | `if`/`else`, `switch`/`when`, ternary, loops |
-| `condition` | 1.0 | all | `&&`, `\|\|`, `??` (TypeScript) and `?:` (Kotlin) clauses, one per clause in any expression |
-| `exception_handling` | 1.0 | not Go | `try` / `catch` / `finally` blocks |
-| `internal_coupling` | 1.0 | all | References to types that belong to this project |
-| `external_coupling` | 0.5 | all | Framework and third-party types |
-| `stdlib_coupling` | 0.5 | all | Standard library types: JDK packages in Java and Kotlin, `kotlin.*` in Kotlin, Node.js built-in modules in TypeScript, the Go standard library by import path. Off by default |
-| `inheritance` | 1.0 | all | `extends` / `implements`, counted per level; embedded structs and interfaces in Go |
-| `local_variable` | 0.5 | all | Locals and fields. Off by default |
-| `lambda` | 1.0 | all | Lambdas, method references, func literals. Off by default |
+Each item is one construct of the method, with its own whole-number points
+per occurrence. The table gives the default that `cdd init` writes for each
+language: a number is the points, `off` means that the language supports
+the item but the template does not write it, and `—` means that the
+language does not support it. A configuration that sets an unsupported
+item is invalid.
 
-Every metric except `stdlib_coupling`, `local_variable` and `lambda` is ticked
-by default. Weights are per language and per file pattern, so a DTO package
-can count coupling at half the weight of everything else without a second
-file. [docs/languages.md](docs/languages.md) says exactly what each analyzer
-counts under each metric, and what it cannot see.
+| Item id | Counts 1 per occurrence | TypeScript | Java | Kotlin | Go |
+| --- | --- | --- | --- | --- | --- |
+| `conditional_branch` | Each `if`, each `else if` and the final `else`, so if-else is 2. A Kotlin `if` expression too. Not the ternary, not `switch`. | 1 | 1 | 1 | 1 |
+| `switch_case` | Each `case` keyword and each `default`; each Kotlin `when` arm, `else` included. Java `case A, B ->` is 1, `case A: case B:` is 2. | 1 | 1 | 1 | 1 |
+| `conditional_expression` | Each ternary operator, JSX included. | 1 | 1 | — | — |
+| `loop` | Each loop of the language: `for` in every form, for-each, `while`, `do-while`, Go `range`. Not `map`, `filter`, `forEach` or other iteration calls. | 1 | 1 | 1 | 1 |
+| `nested_loop` | One more point for each loop inside another loop of the same function. A loop in a lambda inside a loop does not count. | off | 1 | 1 | off |
+| `logical_operator` | Each `&&` and each `\|\|`. Not `!`, not bitwise operators, not `??`, `?.` or `?:`. `&&=` and `\|\|=` are doubts. | 1 | 1 | 1 | 1 |
+| `optional_chaining` | TypeScript: each `?.`, `??` and `??=`. Kotlin: each `?.` and each Elvis `?:`. | 0 | — | 0 | — |
+| `exception_handling` | The `try`, each `catch` and the `finally`, so try-catch-finally is 3. A multi-catch is 1. Not `throw`, `throws` or a Promise `.catch()`. | 1 | 1 | 1 | — |
+| `error_check` | A Go `if` without `else` whose condition is only an error `!= nil` and whose body is one `return`. Such an `if` is then not a `conditional_branch`. | — | — | — | 1 |
+| `contextual_coupling` | Each distinct project type that the unit names, in any position. Not project functions or constants, not library types. | 1 | 1 | 1 | 1 |
+| `function_argument` | Each function passed as a call argument: a lambda, an arrow function, a function expression, a method reference, a Java anonymous class, a Kotlin trailing lambda, a Go func literal, or a name that provably holds a function. Not a JSX prop, not the target of Go `go` or `defer`. | 1, production only | 1 | 1 | 1 |
+| `inheritance` | Each `extends` of a project class; in Kotlin, a class supertype with a constructor call. Not `implements`, not `extends` between interfaces, not a library class. | 1 | 1 | 1 | — |
+| `framework_coupling` | Each distinct framework or third-party type or package that the unit names. | off | off | off | off |
+| `stdlib_coupling` | Each distinct standard-library type or package that the unit names. | off | off | off | off |
+| `local_variable` | Each local variable and field, by the rules of the language. | off | off | off | off |
+
+A construct that two items describe counts in both. Example: `extends` of
+another unit counts in `inheritance` and in `contextual_coupling`.
+[docs/languages.md](docs/languages.md) gives the exact rule of each item
+for each language, and what each analyzer cannot see.
+
+#### The configuration file
+
+The file has schema version 2. A file of another version is refused, with
+a message that tells you to run `cdd init` again.
+
+```yaml
+version: 2
+project_type: greenfield
+units:
+  typescript: file
+items:
+  typescript:
+    ".*":
+      conditional_branch: 1
+      switch_case: 1
+      optional_chaining: 0
+      contextual_coupling: 1
+      function_argument: {points: 1, applies_to: production}
+    ".*/dto/.*":
+      contextual_coupling: 0
+icp-limits:
+  typescript:
+    ".*": 7
+    ".*/adapters/.*": 8
+test-icp-limits:
+  typescript:
+    ".*": 10
+tests: ["**/*.test.ts", "**/*.spec.ts", "**/__tests__/**"]
+enforcement: {block_on_ci: true, legacy_mode: strict_all}
+timeout: 5m
+reporter: {format: console, outputFile: null}
+internal_coupling: {auto_detect: true, packages: []}
+include: []
+exclude: ["**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/generated/**"]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `version` | Must be `2`. |
+| `project_type` | `greenfield` or `legacy`. It selects the band that a limit is checked against. |
+| `units` | Per language, `type` or `file`. Required for each configured language. See [Units](#units). |
+| `items` | Per language and path pattern, item id → points (`conditional_branch: 1`), or item id → points and side (`function_argument: {points: 1, applies_to: production}`). `applies_to` is `production`, `test` or `both`; the default is `both`. Points are whole numbers of 0 or more. An item that is absent is not counted. One item is enough. |
+| `icp-limits` | Per language and path pattern, the limit of a unit: a whole number of 1 or more. |
+| `test-icp-limits` | Optional. The same shape, for test units. Without it, `icp-limits` applies to tests. |
+| `tests` | Globs of the test files. A unit is a test unit when the file that declares it matches. |
+| `enforcement` | `block_on_ci` and `legacy_mode`: when a violation fails the run. |
+| `timeout` | Budget of one run, in Go duration syntax. `0s` means no limit. |
+| `reporter` | `format` (`console`, `json`, `xml`, `markdown`) and `outputFile` (`null` for stdout). |
+| `internal_coupling` | `auto_detect` and `packages`: the package prefixes of the project, so that an import under them resolves to a project file. |
+| `include`, `exclude` | Globs (`glob:` prefix optional) or regular expressions (`regex:` prefix). `exclude` wins over `include` and over `tests`. An excluded file is not part of the project: its types are not project types. |
+
+The pattern keys of `items`, `icp-limits` and `test-icp-limits` are regular
+expressions on the path relative to the configuration file. The first
+pattern must be `".*"`. When several patterns match, the last one wins, and
+its values merge over the earlier ones. A unit uses the patterns of the
+file that declares it.
+
+These are errors: an unknown key, a missing required key, a duplicate key,
+points below 0, a limit below 1, an item that the language does not
+support (for example `error_check` in TypeScript), a language without
+items, and `test-icp-limits` or an `applies_to` other than `both` without
+`tests`.
+
+One run uses one configuration. A root run warns once about each
+`cdd.config.yaml` in a subdirectory that `exclude` does not cover, and
+ignores it. Use per-path patterns or `--config` instead.
+
+#### Units
+
+The `units` setting of a language says what one unit is:
+
+- `type`: each top-level type (class, interface, enum, record, annotation,
+  object, type alias, struct, named type) is one unit, with all its
+  members, also members in other files, such as Go methods. Nested,
+  anonymous and local types count in the type that contains them. All
+  code outside types in one file, such as free functions, top-level
+  statements and module-level constants, is one more unit:
+  `<file> (outside types)`.
+- `file`: each file is one unit, named by its path.
+
+The templates use `file` for TypeScript and `type` for Java, Kotlin and Go.
+[docs/cdd.md](docs/cdd.md#2-units-and-counting-rules) explains the rules.
 
 ### cdd check
 
-`check` walks the last two steps of CDD: it computes the ICPs of every code
-unit and compares each one with the limit its file resolves to. It analyzes
-the tree rooted at the configuration file's directory, so a configuration in a
-subdirectory measures that subdirectory alone.
+`check` does the last two steps of CDD: it computes the ICP of every unit
+and compares each one with its limit. It analyzes the tree under the
+directory of the configuration file, so a configuration in a subdirectory
+measures only that subdirectory.
 
 ```
 $ cdd check
-cdd check: FAIL violations=1 units=2 blocked=true root=. elapsed=1ms
+cdd check: FAIL violations=1 at_limit=0 units=5 blocked=true root=. elapsed=2ms
 
-violation: src/order-service.ts:4:8 class OrderService icp=16.5 limit=10 over=6.5
-  metrics: condition=10 code_branch=5 internal_coupling=1 external_coupling=1x0.5
+violation: src/order-service.ts:1:1 file src/order-service.ts icp=14 limit=7 over=7 side=production
+  items: conditional_branch=4x1=4 loop=1x1=1 logical_operator=3x1=3 optional_chaining=2x0=0 exception_handling=2x1=2 contextual_coupling=2x1=2 function_argument=2x1=2
+
+doubt: typescript logical_assignment count=1 example=src/flags.ts:2 question="Is &&= or ||= a logical operator? No item says, so it is not counted."
 ```
 
-The report lists the units over their limit and nothing else, worst first,
-because those are the ones to refactor. Each one names where it is, what it
-scored and by how much it is over, and the `metrics` line breaks the score
-down: a bare `condition=10` counts ten conditions at weight 1, while
-`external_coupling=1x0.5` counts one coupling at weight 0.5. The first line
-counts the whole run either way, so `units=2` includes what is not listed.
-Its headline is `PASS` when there are no violations, `WARN` when violations
-do not block the run, and `FAIL` when they do.
+Each unit has a status:
 
-`--all` adds every unit within its limit, and `--explain` adds one line per
-counted construct under each listed unit, saying where it is and what it
-contributed:
+| Status | When | Fails the run |
+| --- | --- | --- |
+| `violation` | The ICP is above the limit. | Yes, when the enforcement blocks. |
+| `at_limit` | The ICP is equal to the limit. | Never. |
+| `ok` | The ICP is below the limit. | Never. |
+
+By default the report lists the violations and the units at their limit,
+worst first, because these are the units to look at. Each record gives the
+place of the unit, its ICP, its limit, the amount over the limit and its
+side (`production` or `test`). The `items` line is the breakdown as
+`id=count x points=subtotal`: `optional_chaining=2x0=0` counts two
+occurrences at 0 points. A unit with files in more than one place has a
+`files` line. The headline counts the whole run, so `units=5` includes the
+units that are not listed. The headline is `PASS` when there are no
+violations, `WARN` when violations do not block the run, and `FAIL` when
+they block it.
+
+After the units come the **uncovered** lines:
+
+- `not_covered`: a construct that appears in the code and that no
+  configured item covers, with its count and one example. Example: a
+  TypeScript decorator.
+- `doubt`: a construct that the analyzer could not classify, with a
+  question for the team. A doubt is never counted.
+
+The uncovered list counts every unit of the run, also the units under the
+limit. It is what the team has not decided yet: add an item, or accept the
+construct as free.
+
+`--all` adds the units under their limit. `--explain` adds one `icp` line
+for each counted occurrence of a listed unit, with its file and its span:
 
 ```
-$ cdd check --all --explain
-cdd check: FAIL violations=1 units=2 blocked=true root=. elapsed=1ms
+$ cdd check --all --explain src/greeter.ts src/money.ts
+cdd check: PASS violations=0 at_limit=0 units=2 blocked=false root=. elapsed=1ms
 
-violation: src/order-service.ts:4:8 class OrderService icp=16.5 limit=10 over=6.5
-  metrics: condition=10 code_branch=5 internal_coupling=1 external_coupling=1x0.5
-  icp: 1:1-1:34 external_coupling +0.5
-  icp: 5:5-7:6 code_branch +1
-  icp: 5:9-5:14 condition +1
+ok: src/greeter.ts:1:1 file src/greeter.ts icp=1 limit=7 side=production
+  items: conditional_branch=1x1=1
+  icp: src/greeter.ts:3:5-3:7 conditional_branch +1
 
-unit: src/greeter.ts:1:8 class Greeter icp=1 limit=10
-  metrics: code_branch=1
-  icp: 3:5-5:6 code_branch +1
+ok: src/money.ts:1:1 file src/money.ts icp=1 limit=7 side=production
+  items: conditional_expression=1x1=1
+  icp: src/money.ts:2:38-2:72 conditional_expression +1
 ```
 
-Paths narrow the run to the named files and directories, which is how an
-editor re-checks the files that were just saved:
+For `contextual_coupling`, the `icp` line is the first reference to each
+type.
+
+Paths narrow the run to the named files and directories. An editor uses
+this to check again the files that were saved:
 
 ```sh
 cdd check src/order/service.ts,src/order/repository.ts --explain --format json
 ```
 
-They are resolved from the working directory and must lie under the
-configuration's directory. A named file must belong to a configured language
-and pass `include` / `exclude`, so asking for a file the run would skip is an
-error rather than an empty report. The `json` and `xml` formats are the
-contract editor plugins read; [docs/editor-integration.md](docs/editor-integration.md)
-describes it.
+A narrowed run reads the declarations of the other files of the project.
+It reports every unit that has code in the named files, and it counts each
+of these units whole, also its members in other files. So the result for a
+unit is the same as in a full run.
+
+The paths are resolved from the working directory and must be under the
+directory of the configuration. A named file must belong to a configured
+language and pass `include` and `exclude`. A file that the run would skip
+is an error, not an empty report. The `json` and `xml` formats are the
+contract that editor plugins read;
+[docs/editor-integration.md](docs/editor-integration.md) describes it.
 
 | Argument or flag | What it does |
 | --- | --- |
-| `[path...]` | Files or directories to analyze instead of the whole tree, space or comma separated. Must be under the configuration's directory. |
-| `--all` | Lists every unit, not only the ones over their limit. |
-| `--explain` | Lists every counted construct of each listed unit with its position and ICPs. |
-| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, ignoring the configured `reporter.format`. |
-| `--staged` | Analyzes the files staged in git instead of `[path...]`. Files no configured language claims, files `exclude` matches and files outside the configuration's directory are dropped; when nothing is left the command prints nothing and exits `0`. |
-| `--agent` | Reads the hook event of the named coding agent (`claude`) from stdin and analyzes the file it says was edited. A file outside the configuration's directory or one no language claims is silent; a unit over its limit puts the report on stderr and exits `2`, whatever the enforcement says. |
+| `[path...]` | Files or directories to report on instead of the whole tree, separated by spaces or commas. Must be under the directory of the configuration. |
+| `--all` | Lists every unit, not only the violations and the units at their limit. |
+| `--explain` | Lists every counted occurrence of each listed unit, with its file, its span and its points. |
+| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, and ignores the configured `reporter.format`. |
+| `--staged` | Analyzes the files staged in git instead of `[path...]`. Files that no configured language claims, files that `exclude` matches and files outside the directory of the configuration are dropped. When nothing is left, the command prints nothing and exits `0`. |
+| `--agent` | Reads the hook event of the named coding agent (`claude`) from stdin and analyzes the file that the event names. A file outside the directory of the configuration, or a file that no language claims, is silent. A violation puts the report on stderr and exits `2`, whatever the enforcement says. A unit at its limit does not. |
 | `--config` | Path to the configuration file. Default `cdd.config.yaml`. |
 
 `--staged` is what the hook of [`cdd hook git`](#cdd-hook-git) runs. It
@@ -273,13 +404,13 @@ analyzes the working-tree content of the staged paths, so a partially
 staged file is judged on edits that are not in the commit.
 
 Only `strict_all` blocks today. `strict_on_new_only` and `boy_scout` report
-their violations and say they are not enforced.
+their violations and say that they are not enforced.
 
 #### Exit codes
 
 | Code | When |
 | --- | --- |
-| `0` | No unit is over its limit, or the enforcement only reports them. |
+| `0` | No unit is over its limit, or the enforcement only reports violations. A unit at its limit never changes the exit code. |
 | `1` | A unit is over its limit while `block_on_ci` is true and `legacy_mode` is `strict_all`. |
 | `2` | The timeout elapsed. The report printed first covers the files analyzed in time. |
 | `2` | With `--agent`, a unit of the edited file is over its limit; the report is on stderr for the agent. |
@@ -333,8 +464,8 @@ take the block.
 
 `hook claude` writes a `PostToolUse` entry into the project's
 `.claude/settings.json` that runs `cdd check --agent claude` after every
-file Claude Code edits or writes. When a unit of that file is over its
-limit, the report is shown to the agent as something to fix, before it
+file Claude Code edits or writes. When a unit with code in that file is
+over its limit, the report is shown to the agent as something to fix, before it
 moves on. The hook is a reviewer, not a gate: it reports whatever the
 enforcement says, so a `measure_only` project gets the feedback too, while
 commits and CI keep their own rules.
@@ -358,7 +489,9 @@ a `cdd.config.yaml`; run `cdd init` first.
   `--config`, relative to the project.
 
 What the agent sees is the console report on stderr with exit `2`, only
-when the edited file has a unit over its limit. An edit to a file no
+when a unit with code in the edited file is over its limit. The unit is
+counted whole, with its members in other files, so the agent gets the same
+verdict as CI. A unit at its limit does not trigger the hook. An edit to a file no
 configured language claims, or to a file outside the configuration's
 directory, is silent. `cdd hook claude --remove` takes the entry out again
 and deletes the file when nothing else was in it.
@@ -375,19 +508,22 @@ entry.
 
 ## Language support
 
-TypeScript, Kotlin, Java and Go. All four count the same constructs, so a
-mixed project reads as one report.
+TypeScript, Kotlin, Java and Go. All four use the same item vocabulary, so
+a mixed project reads as one report. Each analyzer sees the whole project:
+it attaches members to their type across files, finds the project types of
+the same package without an import, and tells imported types from imported
+functions.
 
-| Language | Files read | Not counted |
-| --- | --- | --- |
-| TypeScript | `.ts`, `.tsx` | Deno and Bun standard libraries stay external |
-| Kotlin | `.kt` | `Type::method` references as lambdas; a few layouts the grammar rejects |
-| Java | `.java` | Bitwise `&` and `\|` as conditions; top-level statements of a compact source file |
-| Go | `.go` | `exception_handling`; top-level `var` and `const`; generated files |
+| Language | Files read | Default unit | Notes |
+| --- | --- | --- | --- |
+| TypeScript | `.ts`, `.tsx`, `.mts`, `.cts` | `file` | Imports resolve through relative paths, `tsconfig.json` `paths` and `baseUrl`, index files and re-exports. |
+| Java | `.java` | `type` | A fully qualified name written inline counts when it names a project type. |
+| Kotlin | `.kt` | `type` | The Java defaults, plus `optional_chaining` at 0, with the Java test globs and test limit. A few layouts that the compiler accepts do not parse. |
+| Go | `.go` | `type` | Methods join their type across the files of the package. Generated files are skipped. |
 
-Same-package references need no import and are invisible to a per-file
-analyzer, so they add no coupling in any language. The full counting rules
-and every known limitation are in [docs/languages.md](docs/languages.md).
+No analyzer does type checking. A construct that needs types to classify is
+a doubt, not a count. The full counting rules and every known limitation
+are in [docs/languages.md](docs/languages.md).
 
 ## Support
 

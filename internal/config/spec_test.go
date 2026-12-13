@@ -6,29 +6,22 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestSpecApplicable(t *testing.T) {
-	assert.Equal(t, []MetricID{
-		"code_branch", "condition", "internal_coupling", "external_coupling", "stdlib_coupling",
-		"local_variable", "lambda",
-	}, gammaSpec().Applicable())
-	assert.Equal(t, Metrics(), alphaSpec().Applicable(), "no exclusions means every metric, in Metrics order")
-
-	assert.False(t, gammaSpec().IsApplicable(MetricExceptionHandling))
-	assert.False(t, gammaSpec().IsApplicable(MetricInheritance))
-	assert.True(t, alphaSpec().IsApplicable(MetricInheritance))
-	assert.False(t, alphaSpec().IsApplicable("nesting"), "unknown metrics never apply")
+func TestSpecSupports(t *testing.T) {
+	assert.True(t, gammaSpec().Supports(ItemErrorCheck))
+	assert.False(t, gammaSpec().Supports(ItemExceptionHandling))
+	assert.False(t, deltaSpec().Supports(ItemErrorCheck))
+	assert.False(t, alphaSpec().Supports("nesting"), "an unknown item is never supported")
 }
 
 func TestSpecDescription(t *testing.T) {
-	assert.Equal(t, "if/else, switch/select, for", gammaSpec().Description(MetricCodeBranch), "own wording")
-	assert.Equal(t, MetricDescription(MetricCondition), gammaSpec().Description(MetricCondition), "generic fallback")
-	assert.Equal(t, MetricDescription(MetricCondition), LanguageSpec{}.Description(MetricCondition),
-		"a spec without descriptions falls back for everything")
-	for _, spec := range testSpecs() {
-		for _, m := range spec.Applicable() {
-			assert.NotEmpty(t, spec.Description(m), "%s/%s", spec.ID, m)
-		}
-	}
+	assert.Equal(t, "gamma error_check", gammaSpec().Description(ItemErrorCheck))
+	assert.Empty(t, LanguageSpec{}.Description(ItemLoop))
+}
+
+func TestSpecCoveredIsTheUnionOfTheConfiguredItems(t *testing.T) {
+	covered := gammaSpec().Covered([]ItemID{ItemConditionalBranch, ItemErrorCheck, ItemLoop})
+	assert.Equal(t, map[ConstructID]bool{ConstructIf: true, ConstructElse: true, ConstructErrorCheck: true}, covered)
+	assert.Empty(t, gammaSpec().Covered(nil))
 }
 
 func TestFindSpec(t *testing.T) {

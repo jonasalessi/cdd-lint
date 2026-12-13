@@ -10,11 +10,12 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 )
 
-// analyzer counts the TypeScript ICP constructs of one file at a time. It
+// analyzer reads TypeScript files in the two steps of analyze.Analyzer. It
 // owns one tree-sitter parser and one reusable cursor, neither of which is
 // safe for concurrent use, so the pipeline builds one analyzer per worker
 // and closes it when the worker exits.
 type analyzer struct {
+	config   tsconfig
 	prefixes []string
 	grammars *grammars
 	parser   *ts.Parser
@@ -24,10 +25,17 @@ type analyzer struct {
 	current *grammar
 }
 
-// NewAnalyzer returns a TypeScript analyzer. The returned value holds
+// NewAnalyzer returns a TypeScript analyzer for the project at opts.Root,
+// which reads the tsconfig.json there once; an unreadable one maps no
+// aliases. The returned value holds
 // native resources and implements io.Closer; the pipeline must close it.
 func NewAnalyzer(opts analyze.Options) analyze.Analyzer {
+	cfg, err := readTSConfig(opts.Root)
+	if err != nil {
+		cfg = tsconfig{}
+	}
 	return &analyzer{
+		config:   cfg,
 		prefixes: opts.InternalPrefixes,
 		grammars: sharedGrammars(),
 		parser:   ts.NewParser(),
@@ -49,32 +57,47 @@ func (a *analyzer) Close() error {
 	return nil
 }
 
-// Analyze parses src with the grammar the extension of path selects and
-// returns the raw counts of every unit it contains. A file that does not
-// parse yields no units and one warning naming the position of the first
-// syntax error (FR-5).
-func (a *analyzer) Analyze(ctx context.Context, path string, src []byte) (analyze.FileResult, error) {
-	g, err := a.grammars.forPath(path)
+// Collect parses one file and returns its declarations; a full Collect also
+// keeps what Resolve needs. A file that does not parse has one warning
+// naming the position of the first syntax error, and no declarations.
+func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyze.Facts, error) {
+	g, err := a.grammars.forPath(in.Path)
 	if err != nil {
-		return analyze.FileResult{}, err
+		return analyze.Facts{}, err
 	}
-	tree, err := a.parse(ctx, g, src)
+	tree, err := a.parse(ctx, g, in.Src)
 	if err != nil {
-		return analyze.FileResult{}, fmt.Errorf("%s: %w", path, err)
+		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
 	}
 	defer tree.Close()
+	return a.collectTree(g, tree.RootNode(), in), nil
+}
 
-	root := tree.RootNode()
+// collectTree reads the facts of a parsed file.
+func (a *analyzer) collectTree(g *grammar, root *ts.Node, in analyze.CollectInput) analyze.Facts {
+	facts := analyze.Facts{Path: in.Path}
 	if root.HasError() {
-		return analyze.FileResult{Warnings: []string{treesitter.SyntaxWarning(root)}}, nil
+		facts.Warnings = []string{treesitter.SyntaxWarning(root)}
+		return facts
 	}
-	mods := modules(g, root, src, a.prefixes)
-	decls := units(g, root, src)
-	out := make([]analyze.Unit, 0, len(decls))
-	for i := range decls {
-		out = append(out, a.measure(g, &decls[i], mods, src))
+	top := readTopLevel(g, root, in.Src, in.Path)
+	facts.Declarations = top.decls.entries
+	if in.Full {
+		facts.Private = collectFile(g, top, a.treeCursor(root))
 	}
-	return analyze.FileResult{Units: out}, nil
+	return facts
+}
+
+// Resolve turns a fully collected file into units with the project table.
+// A file that did not parse has no units.
+func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
+	ff, ok := facts.Private.(*fileFacts)
+	if !ok {
+		return analyze.FileResult{}
+	}
+	modules := &moduleResolver{table: rc.Table, config: a.config, prefixes: a.prefixes}
+	exports := &exportResolver{table: rc.Table, modules: modules}
+	return newFileResolver(ff, rc.Mode, exports).resolve()
 }
 
 // parse sets the parser to g when the previous file used another grammar
@@ -92,25 +115,9 @@ func (a *analyzer) parse(ctx context.Context, g *grammar, src []byte) (*ts.Tree,
 	return treesitter.Parse(ctx, a.parser, src)
 }
 
-// measure counts one unit, attributes the file's imports to it, and locates
-// every construct it charged.
-func (a *analyzer) measure(g *grammar, d *unitDecl, mods []module, src []byte) analyze.Unit {
-	c := newCounter(g, src, d)
-	treesitter.Walk(a.treeCursor(&d.node), &d.node, c.visit)
-	c.countCoupling(mods)
-	return analyze.Unit{
-		Name:        d.name,
-		Kind:        d.kind,
-		Line:        d.line,
-		Col:         d.col,
-		Counts:      c.counts,
-		Occurrences: c.sortedOccurrences(),
-	}
-}
-
 // treeCursor returns the analyzer's cursor, creating it on first use. A
-// cursor is not bound to the tree it was created from: walk resets it onto
-// whichever node it is given.
+// cursor is not bound to the tree it was created from: the walk resets it
+// onto whichever node it is given.
 func (a *analyzer) treeCursor(n *ts.Node) *ts.TreeCursor {
 	if a.cursor == nil {
 		a.cursor = n.Walk()

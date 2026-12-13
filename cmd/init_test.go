@@ -26,8 +26,9 @@ var update = flag.Bool("update", false, "rewrite command-output golden files")
 // The e2e tests drive the real registry through --languages, so they name
 // real ids.
 const (
-	langGo   config.Language = "go"
-	langJava config.Language = "java"
+	langGo         config.Language = "go"
+	langJava       config.Language = "java"
+	langTypeScript config.Language = "typescript"
 )
 
 // specs is the real registry, as cmd wires it.
@@ -108,8 +109,12 @@ func TestInitYesDetectsGoProject(t *testing.T) {
 	assert.NotContains(t, stderr, "no analyzer")
 
 	cfg := loadConfig(t, dir)
-	require.Len(t, cfg.Metrics, 1)
-	assert.Contains(t, cfg.Metrics, langGo)
+	require.Len(t, cfg.Items, 1)
+	assert.Contains(t, cfg.Items, langGo)
+	assert.Equal(t, config.UnitType, cfg.Units[langGo])
+	assert.Equal(t, 7, cfg.ICPLimits[langGo][0].Limit)
+	assert.Equal(t, 10, cfg.TestICPLimits[langGo][0].Limit)
+	assert.Equal(t, []string{"**/*_test.go"}, cfg.Tests)
 	assert.Equal(t, []string{"example.com/fixture"}, cfg.InternalCoupling.Packages)
 	assert.Equal(t, config.ProjectGreenfield, cfg.ProjectType)
 }
@@ -129,22 +134,23 @@ func TestInitNeverWarnsAboutTheGoAnalyzer(t *testing.T) {
 
 			require.Equal(t, 0, code, "stderr: %s", stderr)
 			assert.NotContains(t, stderr, "no analyzer")
-			assert.Contains(t, loadConfig(t, dir).Metrics, langGo)
+			assert.Contains(t, loadConfig(t, dir).Items, langGo)
 		})
 	}
 }
 
 func TestInitFullFlagsMatchesGolden(t *testing.T) {
 	// Read the golden file before runCdd, which leaves the package directory.
-	want, err := os.ReadFile(filepath.Join("testdata", "golden", "greenfield-java-kotlin.yaml"))
+	goldenPath, err := filepath.Abs(filepath.Join("testdata", "golden", "greenfield-java-kotlin.yaml"))
 	require.NoError(t, err)
+	want, _ := os.ReadFile(goldenPath)
 
 	dir := t.TempDir()
 	_, stderr, code := runCdd(t, dir, "init", "--yes",
 		"--languages", "java,kotlin",
 		"--project-type", "greenfield",
 		"--limit", "10",
-		"--metrics", "code_branch,condition,exception_handling,internal_coupling,external_coupling,inheritance",
+		"--items", "conditional_branch,switch_case,loop,exception_handling,contextual_coupling,inheritance",
 		"--packages", "com.acme",
 		"--force",
 	)
@@ -152,6 +158,10 @@ func TestInitFullFlagsMatchesGolden(t *testing.T) {
 
 	got, err := os.ReadFile(filepath.Join(dir, "cdd.config.yaml"))
 	require.NoError(t, err)
+	if *update {
+		require.NoError(t, os.WriteFile(goldenPath, got, 0o644))
+		want = got
+	}
 	assert.Equal(t, string(want), string(got))
 }
 
@@ -176,18 +186,32 @@ func TestInitTypeScriptMatchesGolden(t *testing.T) {
 		"real TypeScript defaults drifted; run go test ./cmd -run TestInitTypeScriptMatchesGolden -update")
 }
 
-func TestInitMetricsFlagFilteredPerLanguage(t *testing.T) {
+func TestInitItemsFlagFilteredPerLanguage(t *testing.T) {
 	dir := t.TempDir()
 	_, stderr, code := runCdd(t, dir, "init", "--yes",
 		"--languages", "go,java",
-		"--metrics", "code_branch,condition,exception_handling,internal_coupling",
+		"--items", "conditional_branch,error_check,exception_handling,contextual_coupling",
 	)
 	require.Equal(t, 0, code, "stderr: %s", stderr)
 
 	cfg := loadConfig(t, dir)
-	assert.Len(t, cfg.Metrics[langGo][0].Weights, 3, "exception_handling does not apply to go")
-	assert.Len(t, cfg.Metrics[langJava][0].Weights, 4)
-	assert.Contains(t, cfg.Metrics[langJava][0].Weights, config.MetricExceptionHandling)
+	assert.Len(t, cfg.Items[langGo][0].Items, 3, "exception_handling is not supported by go")
+	assert.Len(t, cfg.Items[langJava][0].Items, 3, "error_check is not supported by java")
+	assert.Contains(t, cfg.Items[langJava][0].Items, config.ItemExceptionHandling)
+}
+
+func TestInitMixedProjectJoinsTestsAndExcludes(t *testing.T) {
+	dir := t.TempDir()
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "go,typescript")
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+
+	cfg := loadConfig(t, dir)
+	assert.Contains(t, cfg.Tests, "**/*_test.go")
+	assert.Contains(t, cfg.Tests, "**/*.test.ts")
+	assert.Contains(t, cfg.Exclude, "**/vendor/**")
+	assert.Contains(t, cfg.Exclude, "**/node_modules/**")
+	assert.Equal(t, config.UnitFile, cfg.Units[langTypeScript])
+	assert.Equal(t, config.UnitType, cfg.Units[langGo])
 }
 
 func TestInitMeasureOnlyDisablesCI(t *testing.T) {
@@ -225,36 +249,38 @@ func TestInitExistingFileGuard(t *testing.T) {
 	require.Equal(t, 0, code, "stderr: %s", stderr)
 	data, err = os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), "version: 1")
+	assert.Contains(t, string(data), "version: 2")
 }
 
-func TestInitZeroWeightFails(t *testing.T) {
-	dir := t.TempDir()
-	writeGoFixture(t, dir)
-	_, stderr, code := runCdd(t, dir, "init", "--yes", "--weight", "code_branch=0")
-	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "code_branch")
-}
-
-func TestInitWeightFlagErrors(t *testing.T) {
+func TestInitPointsFlagErrors(t *testing.T) {
 	tests := map[string]struct{ flag, wantErr string }{
-		"missing separator": {"code_branch", "expected id=value"},
-		"not a number":      {"code_branch=heavy", "is not a number"},
-		"unknown metric":    {"karma=2", "unknown metric"},
-		"go cannot count it": {
-			"exception_handling=2", "none of the selected languages can count",
+		"missing separator": {"loop", "expected id=value"},
+		"not a number":      {"loop=heavy", "is not a whole number"},
+		"a fraction":        {"loop=0.5", "is not a whole number"},
+		"negative":          {"loop=-1", "must be 0 or more"},
+		"unknown item":      {"karma=2", "unknown item"},
+		"go does not count it": {
+			"exception_handling=2", "which no selected language counts",
 		},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			writeGoFixture(t, dir)
-			_, stderr, code := runCdd(t, dir, "init", "--yes", "--weight", tt.flag)
+			_, stderr, code := runCdd(t, dir, "init", "--yes", "--points", tt.flag)
 			assert.Equal(t, 1, code)
 			assert.Contains(t, stderr, tt.wantErr)
 			assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
 		})
 	}
+}
+
+func TestInitPointsFlagSetsZero(t *testing.T) {
+	dir := t.TempDir()
+	writeGoFixture(t, dir)
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--points", "loop=0")
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Equal(t, 0, loadConfig(t, dir).Items[langGo][0].Items[config.ItemLoop].Points)
 }
 
 func TestInitUnknownLegacyModeOnGreenfield(t *testing.T) {
@@ -316,7 +342,7 @@ func TestInitScanTimeoutTruncation(t *testing.T) {
 		require.Equal(t, 0, code, "stderr: %s", stderr)
 		assert.Contains(t, stderr, "scan stopped")
 		cfg := loadConfig(t, dir)
-		assert.Contains(t, cfg.Metrics, langGo)
+		assert.Contains(t, cfg.Items, langGo)
 	})
 	t.Run("without --languages nothing is detected in time", func(t *testing.T) {
 		testenv.SkipOnWindows(t, coarseTimer)
@@ -334,7 +360,7 @@ func TestInitScanTimeoutTruncation(t *testing.T) {
 		require.Equal(t, 0, code, "stderr: %s", stderr)
 		assert.NotContains(t, stderr, "scan stopped")
 		assert.NotContains(t, stderr, "no analyzer")
-		assert.Contains(t, loadConfig(t, dir).Metrics, langGo)
+		assert.Contains(t, loadConfig(t, dir).Items, langGo)
 	})
 }
 
@@ -390,20 +416,20 @@ func TestGatherDefaults(t *testing.T) {
 		t.Chdir(dir)
 		a, _, err := gatherDefaults(t.Context(), &initOptions{
 			languages: []string{" java ", ""},
-			metrics:   []string{"code_branch", " condition "},
+			items:     []string{"loop", " switch_case "},
 			packages:  []string{"com.acme"},
-			weights:   []string{"code_branch = 2"},
+			points:    []string{"loop = 2"},
 		}, specs())
 		require.NoError(t, err)
 		assert.Equal(t, []config.Language{langJava}, a.Languages)
-		assert.Equal(t, []config.MetricID{config.MetricCodeBranch, config.MetricCondition}, a.Metrics)
+		assert.Equal(t, []config.ItemID{config.ItemLoop, config.ItemSwitchCase}, a.Items)
 		assert.Equal(t, []string{"com.acme"}, a.Packages)
 		assert.Nil(t, a.PackagesByLanguage, "an explicit --packages skips package detection")
-		assert.Equal(t, map[config.MetricID]float64{config.MetricCodeBranch: 2}, a.Weights)
+		assert.Equal(t, map[config.ItemID]int{config.ItemLoop: 2}, a.Points)
 	})
-	t.Run("a bad weight flag stops before detection", func(t *testing.T) {
+	t.Run("a bad points flag stops before detection", func(t *testing.T) {
 		t.Chdir(t.TempDir())
-		_, _, err := gatherDefaults(t.Context(), &initOptions{weights: []string{"oops"}}, specs())
+		_, _, err := gatherDefaults(t.Context(), &initOptions{points: []string{"oops"}}, specs())
 		assert.ErrorContains(t, err, "expected id=value")
 	})
 }
@@ -439,7 +465,7 @@ func TestWriteConfig(t *testing.T) {
 		a := answers()
 		a.Limit = -1
 		c, _, _ := silentCmd()
-		assert.ErrorContains(t, writeConfig(c, a, specs(), path, false), "at least 1")
+		assert.ErrorContains(t, writeConfig(c, a, specs(), configTarget{path: path}), "at least 1")
 		assert.NoFileExists(t, path)
 	})
 	t.Run("warnings go to stderr and the receipt to stdout", func(t *testing.T) {
@@ -448,7 +474,7 @@ func TestWriteConfig(t *testing.T) {
 		a := answers()
 		a.Limit = 50
 		c, stdout, stderr := silentCmd()
-		require.NoError(t, writeConfig(c, a, specs(), path, false))
+		require.NoError(t, writeConfig(c, a, specs(), configTarget{path: path}))
 		assert.Contains(t, stderr.String(), "warning: limit 50 is outside")
 		assert.Contains(t, stdout.String(), "Created "+path)
 	})
@@ -457,42 +483,43 @@ func TestWriteConfig(t *testing.T) {
 		path := filepath.Join(dir, "cdd.config.yaml")
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
 		c, _, _ := silentCmd()
-		assert.ErrorContains(t, writeConfig(c, answers(), specs(), path, false), "--force")
+		assert.ErrorContains(t, writeConfig(c, answers(), specs(), configTarget{path: path}), "--force")
 	})
 	t.Run("a write failure is passed through", func(t *testing.T) {
 		c, _, _ := silentCmd()
 		path := filepath.Join(t.TempDir(), "missing", "cdd.config.yaml")
-		assert.Error(t, writeConfig(c, answers(), specs(), path, false))
+		assert.Error(t, writeConfig(c, answers(), specs(), configTarget{path: path}))
 	})
 }
 
 func TestSummary(t *testing.T) {
 	cfg, _, err := initcmd.Build(initcmd.Answers{
 		Languages: []config.Language{langGo, langJava},
+		Items:     []config.ItemID{config.ItemLoop, config.ItemErrorCheck, config.ItemInheritance},
 	}, specs())
 	require.NoError(t, err)
 	assert.Equal(t,
-		"Created cdd.config.yaml — languages: go, java · project: greenfield · limit: 10 · metrics: 6",
+		"Created cdd.config.yaml — languages: go, java · project: greenfield · limit: 7 · items: 3",
 		summary("cdd.config.yaml", cfg, specs()),
-		"the metric count is the union across languages")
+		"the item count is the union across languages")
 }
 
-func TestParseWeightFlags(t *testing.T) {
+func TestParsePointsFlags(t *testing.T) {
 	t.Run("no pairs means no overrides", func(t *testing.T) {
-		got, err := parseWeightFlags(nil)
+		got, err := parsePointsFlags(nil)
 		require.NoError(t, err)
 		assert.Nil(t, got)
 	})
 	t.Run("spaces around both halves are trimmed", func(t *testing.T) {
-		got, err := parseWeightFlags([]string{" code_branch = 1.5 "})
+		got, err := parsePointsFlags([]string{" loop = 2 "})
 		require.NoError(t, err)
-		assert.Equal(t, map[config.MetricID]float64{config.MetricCodeBranch: 1.5}, got)
+		assert.Equal(t, map[config.ItemID]int{config.ItemLoop: 2}, got)
 	})
 }
 
-func TestToLanguagesAndMetrics(t *testing.T) {
+func TestToLanguagesAndItems(t *testing.T) {
 	assert.Nil(t, toLanguages(nil))
-	assert.Nil(t, toMetrics([]string{"", "  "}))
+	assert.Nil(t, toItems([]string{"", "  "}))
 	assert.Equal(t, []config.Language{langGo}, toLanguages([]string{" go ", " "}))
-	assert.Equal(t, []config.MetricID{config.MetricLambda}, toMetrics([]string{"", " lambda "}))
+	assert.Equal(t, []config.ItemID{config.ItemLoop}, toItems([]string{"", " loop "}))
 }

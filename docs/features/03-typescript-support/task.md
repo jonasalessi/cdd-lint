@@ -1,5 +1,15 @@
 # Feature 03 — TypeScript Support: CDD Analyzer on Tree-sitter
 
+> **Superseded in part by [feature 12](../12-counting-model-v2/task.md).**
+> This page records the design of its own release. Feature 12 removed the
+> metric ids (`code_branch`, `condition`, `lambda`, `internal_coupling`,
+> `external_coupling`), the float weights, the `metrics` key, the
+> `--metrics` and `--weight` flags, the minimum of three metrics and the
+> per-function units, and replaced the one-step `Analyze` contract with
+> `Collect` and `Resolve`. Some tests named here no longer exist. For the
+> current behaviour, read [docs/languages.md](../../languages.md) and the
+> [README](../../../README.md).
+
 ## Goal
 
 Implement the first CDD analyzer — TypeScript — on top of Tree-sitter, together

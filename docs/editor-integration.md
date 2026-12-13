@@ -1,48 +1,199 @@
 # Editor integration
 
-This is the contract the IntelliJ and VS Code plugins read. A plugin runs
+This page is the contract that the IntelliJ and VS Code plugins parse. A
+change to a field on this page is a change to the contract.
+
+**Version 2 of the contract is breaking.** It comes with configuration
+schema v2. These parts of version 1 are removed: the `metric` and `score`
+fields of an occurrence, the `unit` field of an occurrence, float totals
+and the metric ids (`code_branch`, `condition`, `lambda`,
+`internal_coupling`, `external_coupling`). A plugin that reads version 1
+must be updated before it uses a `cdd` of this release.
+
+## How a plugin runs `cdd`
 
 ```sh
 cdd check --all --explain --format json
 ```
 
-and turns each occurrence into an inline hint. Pass the files that were just
-saved as paths to re-check them alone:
+To check again only the files that were saved, give their paths:
 
 ```sh
 cdd check src/order/service.ts,src/order/repository.ts --all --explain --format json
 ```
 
-The two flags are independent: `--all` chooses which units are listed,
-`--explain` details the ones that are. A plugin wants both, so that a unit
-within its limit still shows where its points come from.
+`--all` selects which units are listed. `--explain` adds the occurrences of
+each listed unit. A plugin uses both, so that a unit under its limit still
+shows where its points come from.
 
-## The occurrence record
+A run with paths is a **narrowed run**. It reads the declarations of every
+other file of the project, and it reports every unit that has code in the
+named files. Each of these units is counted whole, with its members in
+other files. So a narrowed run gives the same result for a unit as a full
+run.
 
-In `json` and `xml` the detail is per unit rather than per line, and the
-top-level `explain` field says whether it was asked for at all:
+## The JSON report
+
+The source of the schema is `internal/report/schema.go`. The golden file
+`internal/report/testdata/golden/report-explain.json` shows a full example.
 
 ```json
 {
-  "unit": "OrderService",
-  "metric": "code_branch",
-  "line": 5, "col": 5, "end_line": 7, "end_col": 6,
-  "count": 1, "score": 1
+  "root": "/projects/shop",
+  "blocked": true,
+  "filter": "all",
+  "explain": true,
+  "partial": false,
+  "elapsed_ms": 1234,
+  "files": [
+    {
+      "path": "src/checkout.ts",
+      "language": "typescript",
+      "units": [
+        {
+          "name": "CheckoutService",
+          "kind": "class",
+          "files": ["src/checkout.ts", "src/checkout.extra.ts"],
+          "line": 12, "col": 1,
+          "side": "production",
+          "limit": 7,
+          "total": 9,
+          "status": "violation",
+          "items": [
+            {"id": "conditional_branch", "count": 4, "points": 1, "subtotal": 4},
+            {"id": "optional_chaining", "count": 3, "points": 0, "subtotal": 0}
+          ],
+          "occurrences": [
+            {"item": "conditional_branch", "path": "src/checkout.ts",
+             "line": 14, "col": 5, "end_line": 14, "end_col": 9,
+             "count": 1, "points": 1}
+          ]
+        }
+      ],
+      "warnings": ["unsupported syntax at 42:7, unit skipped"]
+    }
+  ],
+  "uncovered": [
+    {"language": "typescript", "construct": "decorator", "count": 2,
+     "example": {"path": "src/checkout.ts", "line": 11}, "reason": "not_covered"},
+    {"language": "typescript", "construct": "logical_assignment", "count": 1,
+     "example": {"path": "src/money.ts", "line": 4}, "reason": "doubt",
+     "question": "Is &&= or ||= a logical operator? No item says, so it is not counted."}
+  ],
+  "summary": {"units": 4, "violations": 1, "at_limit": 1}
 }
 ```
 
-The range is 1-based and its end points just past the construct, the way an
-editor selects text. `unit` repeats the name of the owning unit so a plugin
-can flatten every occurrence of a file into one list. Without `--explain` the
-`occurrences` key is absent; with it, a unit that counted nothing carries an
-empty list. A unit whose constructs the analyzer could not locate gains no
-occurrence, so the report never invents a position.
+### Run fields
 
-## Fields to read
+| Field | Meaning |
+| --- | --- |
+| `root` | The directory that every path is relative to. |
+| `blocked` | `true` when a violation fails the run under the configured enforcement. A unit at its limit never sets it. |
+| `filter` | `violations` without `--all`: the listed units have the status `violation` or `at_limit`. `all` with `--all`: every unit is listed. |
+| `explain` | `true` with `--explain`. |
+| `partial` | `true` when the timeout stopped the run. The report covers the files that were analyzed in time. |
+| `elapsed_ms` | The time of the run, in milliseconds. |
+| `files` | The declaration files of the listed units, in path order, and the files with warnings. |
+| `uncovered` | Always present, `[]` when empty. It counts the whole run, not only the listed units. |
+| `warnings` | Run warnings, for example an enforcement that is not active or a nested `cdd.config.yaml` that the run ignores. Absent when empty. |
+| `summary` | `units`, `violations` and `at_limit` of the whole run, whatever the filter. |
 
-- `filter` is `violations` or `all`, so a reader knows why a unit is missing.
-- `blocked` says whether the run failed under the configured enforcement.
-- `partial` is true when the timeout cut the run short; the report covers the
-  files analyzed in time.
-- `warnings`, at the report and at each file, lists what the analyzer could
-  not read without failing the run.
+### File fields
+
+| Field | Meaning |
+| --- | --- |
+| `path` | The file, relative to `root`. |
+| `language` | The language id: `go`, `java`, `kotlin` or `typescript`. |
+| `units` | The listed units **declared** in this file. A unit with members in other files is listed only once, under its declaration file. |
+| `warnings` | What the analyzer could not read in this file, for example a syntax error. A file with a syntax error has no units. Absent when empty. |
+
+### Unit fields
+
+| Field | Meaning |
+| --- | --- |
+| `name` | In `type` mode, the type name, qualified as `Scope.Name` when two units share a name. For code outside types, `<path> (outside types)`. In `file` mode, the path. |
+| `kind` | The declaration kind (for example `class`, `interface`, `enum`, `struct`), or `outside_types`, or `file`. |
+| `files` | The files of the unit. The declaration file is first. |
+| `line`, `col` | The declaration of a type unit. The first line of code outside types for an `outside_types` unit. `1`, `1` for a `file` unit. |
+| `side` | `production` or `test`. |
+| `limit` | The limit that applies: `icp-limits` for production, `test-icp-limits` for tests when it is set, else `icp-limits`. |
+| `total` | The ICP of the unit, an integer. |
+| `status` | `violation` when `total` > `limit`. `at_limit` when `total` = `limit`. `ok` when `total` < `limit`. |
+| `items` | The breakdown, in the canonical item order. It has every configured item that applies to the side of the unit, also with count 0. `subtotal` = `count` × `points`. |
+| `occurrences` | Only with `--explain`; absent without it. An empty list when the unit counted nothing. |
+
+### Occurrence fields
+
+| Field | Meaning |
+| --- | --- |
+| `item` | The item id. |
+| `path` | The file of the occurrence. A unit can have occurrences in several files. |
+| `line`, `col`, `end_line`, `end_col` | The span, 1-based. The end points just after the construct, as an editor selects text. |
+| `count` | How many occurrences the span holds, usually 1. |
+| `points` | `count` × the points of the item: what the span adds to `total`. |
+
+For `contextual_coupling`, the span is the first reference to each type in
+the unit. The analyzer never invents a position: a construct without a
+position has no occurrence.
+
+### Uncovered fields
+
+| Field | Meaning |
+| --- | --- |
+| `language` | The language id. |
+| `construct` | The construct id, for example `decorator`, `optional_chain`, `implements`, `logical_assignment`. |
+| `count` | The occurrences in the whole run. |
+| `example` | `path` and `line` of the first occurrence. |
+| `reason` | `not_covered`: no configured item covers the construct. `doubt`: the analyzer could not classify it, so it did not count it. |
+| `question` | The question for the team. Only for a doubt, and absent when empty. |
+
+## The XML report
+
+`--format xml` carries the same fields as the JSON report, as attributes.
+The lists are elements: `<files><file>`, `<units><unit>`, `<items><item>`,
+`<occurrences><occurrence>`, and `<uncovered><construct>` with an
+`<example>` child. The golden file is
+`internal/report/testdata/golden/report-explain.xml`.
+
+## The console report
+
+The console format is plain key-value text with no color. A coding agent
+or a script can split each line on spaces and on `=`.
+
+The first line is the headline:
+
+```
+cdd check: PASS|WARN|FAIL violations=N at_limit=N units=N blocked=B root=R elapsed=E[ partial=true]
+```
+
+`PASS` means no violations. `WARN` means violations that do not block.
+`FAIL` means violations that block. Each unit is one record:
+
+```
+<status>: <path>:<line>:<col> <kind> <name> icp=<total> limit=<limit>[ over=<n>] side=<side>
+  files: <path> <path> ...
+  items: <id>=<count>x<points>=<subtotal> ...
+  icp: <path>:<line>:<col>-<end_line>:<end_col> <item> +<points>
+```
+
+- `files:` is present only when the unit has more than one file.
+- `items:` lists only the items that occurred, or `none`.
+- `icp:` lines are present only with `--explain`, one per occurrence.
+
+The records come in this order: violations, then units at their limit,
+both worst first (by `total` − `limit`, then by `total`, path and line),
+then the `ok` units. After the records come the uncovered lines:
+
+```
+not_covered: <language> <construct> count=<n> example=<path>:<line>
+doubt: <language> <construct> count=<n> example=<path>:<line> question="<question>"
+```
+
+The Markdown format shows the same order: violations, at-limit units, other
+units, then the uncovered list.
+
+## Exit codes
+
+The exit codes did not change in version 2. A unit at its limit never fails
+a run. See the [README](../README.md#exit-codes).

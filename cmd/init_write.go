@@ -1,0 +1,52 @@
+package cmd
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/initcmd"
+	"github.com/jonasalessi/cdd-lint/internal/languages"
+)
+
+// configTarget is the file cdd init writes and whether it may replace one
+// that is already there.
+type configTarget struct {
+	path  string
+	force bool
+}
+
+// writeConfig runs the use case tail: build, report warnings, write, and
+// print the one-line receipt.
+func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpec, target configTarget) error {
+	cfg, warnings, err := initcmd.Build(a, specs)
+	if err != nil {
+		return err
+	}
+	warnings = append(warnings, unavailableAnalyzerWarnings(cfg)...)
+	for _, warning := range warnings {
+		fmt.Fprintf(c.ErrOrStderr(), "warning: %s\n", warning)
+	}
+	if err := initcmd.Write(cfg, specs, target.path, target.force); err != nil {
+		if errors.Is(err, initcmd.ErrExists) {
+			return fmt.Errorf("%s exists; pass --force to overwrite", target.path)
+		}
+		return err
+	}
+	fmt.Fprintln(c.OutOrStdout(), summary(target.path, cfg, specs))
+	return nil
+}
+
+// unavailableAnalyzerWarnings reports configured registry entries cdd can
+// detect and render but cannot analyze yet.
+func unavailableAnalyzerWarnings(cfg *config.Config) []string {
+	var warnings []string
+	for _, lang := range languages.All() {
+		if _, configured := cfg.Items[lang.Spec.ID]; configured && lang.NewAnalyzer == nil {
+			warnings = append(warnings, fmt.Sprintf("no analyzer for %s yet", lang.Spec.ID))
+		}
+	}
+	return warnings
+}

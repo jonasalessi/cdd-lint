@@ -32,52 +32,60 @@ func goldenConfigs() map[string]*Config {
 	}
 }
 
-// defaultWeightsFor returns the default selection applicable to spec with
-// its default weights, which is what cdd init writes under ".*".
-func defaultWeightsFor(spec LanguageSpec) map[MetricID]float64 {
-	w := make(map[MetricID]float64)
-	for _, id := range DefaultSelection() {
-		if spec.IsApplicable(id) {
-			w[id] = DefaultWeight(id)
-		}
+// both is an item setting for both sides.
+func both(points int) ItemSetting {
+	return ItemSetting{Points: points, AppliesTo: SideBoth}
+}
+
+// allAt sets every item of items to points.
+func allAt(items []ItemID, points int) map[ItemID]ItemSetting {
+	out := make(map[ItemID]ItemSetting, len(items))
+	for _, id := range items {
+		out[id] = both(points)
 	}
-	return w
+	return out
+}
+
+// limits is the same pattern list of limits for one language.
+func limits(all int, adapters, dto string, dtoLimit int) PatternLimits {
+	return PatternLimits{
+		{Pattern: PatternAll, Limit: all},
+		{Pattern: adapters, Limit: all - 1},
+		{Pattern: dto, Limit: dtoLimit},
+	}
 }
 
 func greenfieldAlphaBeta() *Config {
+	alpha := allAt(alphaItems[:10], 1)
+	alpha[ItemFunctionArgument] = ItemSetting{Points: 1, AppliesTo: SideProduction}
 	return &Config{
 		Version:     SchemaVersion,
 		ProjectType: ProjectGreenfield,
-		Metrics: map[Language]PatternWeights{
+		Units:       map[Language]UnitMode{langAlpha: UnitType, langBeta: UnitFile},
+		Items: map[Language]PatternItems{
 			langAlpha: {
-				{Pattern: PatternAll, Weights: defaultWeightsFor(alphaSpec())},
-				{Pattern: ".*/adapters/.*", Weights: map[MetricID]float64{MetricInternalCoupling: 0.5}},
+				{Pattern: PatternAll, Items: alpha},
+				{Pattern: ".*/adapters/.*", Items: map[ItemID]ItemSetting{ItemContextualCoupling: both(0)}},
 				{
 					Pattern: `.*Dto\.java`,
-					Weights: map[MetricID]float64{MetricInternalCoupling: 0.5, MetricExternalCoupling: 0.25},
+					Items:   map[ItemID]ItemSetting{ItemContextualCoupling: both(0), ItemLoop: both(2)},
 				},
 			},
 			langBeta: {
-				{Pattern: PatternAll, Weights: defaultWeightsFor(betaSpec())},
-				{Pattern: ".*/adapters/.*", Weights: map[MetricID]float64{MetricInternalCoupling: 0.5}},
-				{
-					Pattern: `.*Dto\.kt`,
-					Weights: map[MetricID]float64{MetricInternalCoupling: 0.5, MetricExternalCoupling: 0.25},
-				},
+				{Pattern: PatternAll, Items: allAt(betaItems[:5], 1)},
+				{Pattern: ".*/adapters/.*", Items: map[ItemID]ItemSetting{ItemLoop: both(0)}},
+				{Pattern: `.*Dto\.kt`, Items: map[ItemID]ItemSetting{ItemLoop: both(0)}},
 			},
 		},
 		ICPLimits: map[Language]PatternLimits{
-			langAlpha: {
-				{Pattern: PatternAll, Limit: 10},
-				{Pattern: ".*/adapters/.*", Limit: 8},
-				{Pattern: `.*Dto\.java`, Limit: 14},
-			},
-			langBeta: {
-				{Pattern: PatternAll, Limit: 10},
-				{Pattern: ".*/adapters/.*", Limit: 8},
-				{Pattern: `.*Dto\.kt`, Limit: 14},
-			},
+			langAlpha: limits(7, ".*/adapters/.*", `.*Dto\.java`, 14),
+			langBeta:  limits(7, ".*/adapters/.*", `.*Dto\.kt`, 14),
 		},
+		TestICPLimits: map[Language]PatternLimits{
+			langAlpha: {{Pattern: PatternAll, Limit: 10}},
+			langBeta:  {{Pattern: PatternAll, Limit: 10}},
+		},
+		Tests:       []string{"**/src/test/**"},
 		Enforcement: Enforcement{BlockOnCI: true, LegacyMode: ModeStrictAll},
 		Timeout:     DefaultTimeout(),
 		Reporter:    Reporter{Format: FormatConsole},
@@ -86,7 +94,7 @@ func greenfieldAlphaBeta() *Config {
 			Packages:   []string{"com.acme.billing"},
 		},
 		Include: []string{},
-		Exclude: alphaSpec().DefaultExcludes,
+		Exclude: []string{"**/build/**", "**/target/**"},
 	}
 }
 
@@ -94,30 +102,24 @@ func legacyGammaDelta() *Config {
 	return &Config{
 		Version:     SchemaVersion,
 		ProjectType: ProjectLegacy,
-		Metrics: map[Language]PatternWeights{
+		Units:       map[Language]UnitMode{langGamma: UnitType, langDelta: UnitFile},
+		Items: map[Language]PatternItems{
 			langGamma: {
-				{Pattern: PatternAll, Weights: defaultWeightsFor(gammaSpec())},
-				{Pattern: ".*/adapters/.*", Weights: map[MetricID]float64{MetricExternalCoupling: 1}},
-				{Pattern: ".*/usecase/.*", Weights: map[MetricID]float64{MetricInternalCoupling: 0.5}},
+				{Pattern: PatternAll, Items: allAt(gammaItems[:4], 1)},
+				{Pattern: ".*/adapters/.*", Items: map[ItemID]ItemSetting{ItemLoop: both(2)}},
+				{Pattern: ".*/usecase/.*", Items: map[ItemID]ItemSetting{ItemLoop: both(0)}},
 			},
 			langDelta: {
-				{Pattern: PatternAll, Weights: defaultWeightsFor(deltaSpec())},
-				{Pattern: ".*/adapters/.*", Weights: map[MetricID]float64{MetricExternalCoupling: 1}},
-				{Pattern: ".*/usecase/.*", Weights: map[MetricID]float64{MetricInternalCoupling: 0.5}},
+				{Pattern: PatternAll, Items: allAt(deltaItems, 1)},
+				{Pattern: ".*/adapters/.*", Items: map[ItemID]ItemSetting{ItemLoop: both(2)}},
+				{Pattern: ".*/usecase/.*", Items: map[ItemID]ItemSetting{ItemOptionalChaining: both(0)}},
 			},
 		},
 		ICPLimits: map[Language]PatternLimits{
-			langGamma: {
-				{Pattern: PatternAll, Limit: 25},
-				{Pattern: ".*/adapters/.*", Limit: 20},
-				{Pattern: ".*/usecase/.*", Limit: 30},
-			},
-			langDelta: {
-				{Pattern: PatternAll, Limit: 25},
-				{Pattern: ".*/adapters/.*", Limit: 20},
-				{Pattern: ".*/usecase/.*", Limit: 30},
-			},
+			langGamma: limits(25, ".*/adapters/.*", ".*/usecase/.*", 30),
+			langDelta: limits(25, ".*/adapters/.*", ".*/usecase/.*", 30),
 		},
+		Tests:       []string{},
 		Enforcement: Enforcement{BlockOnCI: true, LegacyMode: ModeStrictOnNewOnly},
 		Timeout:     90 * time.Minute,
 		Reporter:    Reporter{Format: FormatConsole},
@@ -126,7 +128,7 @@ func legacyGammaDelta() *Config {
 			Packages:   []string{"github.com/acme/billing", "@app/"},
 		},
 		Include: []string{},
-		Exclude: append(gammaSpec().DefaultExcludes, deltaSpec().DefaultExcludes...),
+		Exclude: []string{"**/vendor/**", "**/node_modules/**", "**/dist/**"},
 	}
 }
 
@@ -137,12 +139,17 @@ func valid() *Config {
 	return &Config{
 		Version:     SchemaVersion,
 		ProjectType: ProjectGreenfield,
-		Metrics: map[Language]PatternWeights{
-			langGamma: {{Pattern: PatternAll, Weights: defaultWeightsFor(gammaSpec())}},
+		Units:       map[Language]UnitMode{langGamma: UnitType},
+		Items: map[Language]PatternItems{
+			langGamma: {{Pattern: PatternAll, Items: allAt(gammaItems, 1)}},
 		},
 		ICPLimits: map[Language]PatternLimits{
 			langGamma: {{Pattern: PatternAll, Limit: DefaultLimit(ProjectGreenfield)}},
 		},
+		TestICPLimits: map[Language]PatternLimits{
+			langGamma: {{Pattern: PatternAll, Limit: 10}},
+		},
+		Tests:       []string{"**/*_test.go"},
 		Enforcement: Enforcement{BlockOnCI: true, LegacyMode: ModeStrictAll},
 		Timeout:     DefaultTimeout(),
 		Reporter:    Reporter{Format: FormatConsole},
@@ -151,6 +158,6 @@ func valid() *Config {
 			Packages:   []string{"github.com/acme/api"},
 		},
 		Include: []string{},
-		Exclude: gammaSpec().DefaultExcludes,
+		Exclude: []string{"**/vendor/**"},
 	}
 }

@@ -20,7 +20,9 @@ const kindOther kind = 0
 
 const (
 	kindProgram kind = iota + 1
+	kindPackageDeclaration
 	kindImportDeclaration
+	kindModuleDeclaration
 	kindScopedIdentifier
 	kindAsterisk
 	kindClassDeclaration
@@ -29,37 +31,54 @@ const (
 	kindRecordDeclaration
 	kindAnnotationTypeDeclaration
 	kindMethodDeclaration
+	kindConstructorDeclaration
+	kindCompactConstructorDeclaration
+	kindStaticInitializer
 	kindModifiers
 	kindIfStatement
-	kindSwitchBlockStatementGroup
-	kindSwitchRule
 	kindSwitchLabel
+	kindGuard
 	kindTernaryExpression
 	kindForStatement
 	kindEnhancedForStatement
 	kindWhileStatement
 	kindDoStatement
 	kindBinaryExpression
-	kindUnaryExpression
-	kindParenthesizedExpression
 	kindTryStatement
 	kindTryWithResourcesStatement
 	kindResource
 	kindCatchClause
+	kindCatchFormalParameter
 	kindFinallyClause
+	kindThrowStatement
+	kindThrows
 	kindSuperclass
 	kindSuperInterfaces
 	kindExtendsInterfaces
 	kindTypeList
 	kindObjectCreationExpression
 	kindClassBody
+	kindInterfaceBody
+	kindEnumBody
 	kindFieldDeclaration
 	kindConstantDeclaration
 	kindLocalVariableDeclaration
 	kindVariableDeclarator
 	kindFormalParameter
+	kindSpreadParameter
+	kindInferredParameters
 	kindLambdaExpression
 	kindMethodReference
+	kindMethodInvocation
+	kindFieldAccess
+	kindArgumentList
+	kindTypeParameter
+	kindTypePattern
+	kindInstanceofExpression
+	kindMarkerAnnotation
+	kindAnnotation
+	kindGenericType
+	kindScopedTypeIdentifier
 	kindIdentifier
 	kindTypeIdentifier
 	kindLineComment
@@ -70,51 +89,70 @@ const (
 // kindNames maps each kind to its exact node name in the
 // tree-sitter/tree-sitter-java v0.23.5 grammar.
 var kindNames = [kindCount]string{
-	kindProgram:                   "program",
-	kindImportDeclaration:         "import_declaration",
-	kindScopedIdentifier:          "scoped_identifier",
-	kindAsterisk:                  "asterisk",
-	kindClassDeclaration:          "class_declaration",
-	kindInterfaceDeclaration:      "interface_declaration",
-	kindEnumDeclaration:           "enum_declaration",
-	kindRecordDeclaration:         "record_declaration",
-	kindAnnotationTypeDeclaration: "annotation_type_declaration",
-	kindMethodDeclaration:         "method_declaration",
-	kindModifiers:                 "modifiers",
-	kindIfStatement:               "if_statement",
-	kindSwitchBlockStatementGroup: "switch_block_statement_group",
-	kindSwitchRule:                "switch_rule",
-	kindSwitchLabel:               "switch_label",
-	kindTernaryExpression:         "ternary_expression",
-	kindForStatement:              "for_statement",
-	kindEnhancedForStatement:      "enhanced_for_statement",
-	kindWhileStatement:            "while_statement",
-	kindDoStatement:               "do_statement",
-	kindBinaryExpression:          "binary_expression",
-	kindUnaryExpression:           "unary_expression",
-	kindParenthesizedExpression:   "parenthesized_expression",
-	kindTryStatement:              "try_statement",
-	kindTryWithResourcesStatement: "try_with_resources_statement",
-	kindResource:                  "resource",
-	kindCatchClause:               "catch_clause",
-	kindFinallyClause:             "finally_clause",
-	kindSuperclass:                "superclass",
-	kindSuperInterfaces:           "super_interfaces",
-	kindExtendsInterfaces:         "extends_interfaces",
-	kindTypeList:                  "type_list",
-	kindObjectCreationExpression:  "object_creation_expression",
-	kindClassBody:                 "class_body",
-	kindFieldDeclaration:          "field_declaration",
-	kindConstantDeclaration:       "constant_declaration",
-	kindLocalVariableDeclaration:  "local_variable_declaration",
-	kindVariableDeclarator:        "variable_declarator",
-	kindFormalParameter:           "formal_parameter",
-	kindLambdaExpression:          "lambda_expression",
-	kindMethodReference:           "method_reference",
-	kindIdentifier:                "identifier",
-	kindTypeIdentifier:            "type_identifier",
-	kindLineComment:               "line_comment",
-	kindBlockComment:              "block_comment",
+	kindProgram:                       "program",
+	kindPackageDeclaration:            "package_declaration",
+	kindImportDeclaration:             "import_declaration",
+	kindModuleDeclaration:             "module_declaration",
+	kindScopedIdentifier:              "scoped_identifier",
+	kindAsterisk:                      "asterisk",
+	kindClassDeclaration:              "class_declaration",
+	kindInterfaceDeclaration:          "interface_declaration",
+	kindEnumDeclaration:               "enum_declaration",
+	kindRecordDeclaration:             "record_declaration",
+	kindAnnotationTypeDeclaration:     "annotation_type_declaration",
+	kindMethodDeclaration:             "method_declaration",
+	kindConstructorDeclaration:        "constructor_declaration",
+	kindCompactConstructorDeclaration: "compact_constructor_declaration",
+	kindStaticInitializer:             "static_initializer",
+	kindModifiers:                     "modifiers",
+	kindIfStatement:                   "if_statement",
+	kindSwitchLabel:                   "switch_label",
+	kindGuard:                         "guard",
+	kindTernaryExpression:             "ternary_expression",
+	kindForStatement:                  "for_statement",
+	kindEnhancedForStatement:          "enhanced_for_statement",
+	kindWhileStatement:                "while_statement",
+	kindDoStatement:                   "do_statement",
+	kindBinaryExpression:              "binary_expression",
+	kindTryStatement:                  "try_statement",
+	kindTryWithResourcesStatement:     "try_with_resources_statement",
+	kindResource:                      "resource",
+	kindCatchClause:                   "catch_clause",
+	kindCatchFormalParameter:          "catch_formal_parameter",
+	kindFinallyClause:                 "finally_clause",
+	kindThrowStatement:                "throw_statement",
+	kindThrows:                        "throws",
+	kindSuperclass:                    "superclass",
+	kindSuperInterfaces:               "super_interfaces",
+	kindExtendsInterfaces:             "extends_interfaces",
+	kindTypeList:                      "type_list",
+	kindObjectCreationExpression:      "object_creation_expression",
+	kindClassBody:                     "class_body",
+	kindInterfaceBody:                 "interface_body",
+	kindEnumBody:                      "enum_body",
+	kindFieldDeclaration:              "field_declaration",
+	kindConstantDeclaration:           "constant_declaration",
+	kindLocalVariableDeclaration:      "local_variable_declaration",
+	kindVariableDeclarator:            "variable_declarator",
+	kindFormalParameter:               "formal_parameter",
+	kindSpreadParameter:               "spread_parameter",
+	kindInferredParameters:            "inferred_parameters",
+	kindLambdaExpression:              "lambda_expression",
+	kindMethodReference:               "method_reference",
+	kindMethodInvocation:              "method_invocation",
+	kindFieldAccess:                   "field_access",
+	kindArgumentList:                  "argument_list",
+	kindTypeParameter:                 "type_parameter",
+	kindTypePattern:                   "type_pattern",
+	kindInstanceofExpression:          "instanceof_expression",
+	kindMarkerAnnotation:              "marker_annotation",
+	kindAnnotation:                    "annotation",
+	kindGenericType:                   "generic_type",
+	kindScopedTypeIdentifier:          "scoped_type_identifier",
+	kindIdentifier:                    "identifier",
+	kindTypeIdentifier:                "type_identifier",
+	kindLineComment:                   "line_comment",
+	kindBlockComment:                  "block_comment",
 }
 
 // Grammar field names the analyzer navigates by. This grammar names every
@@ -122,54 +160,33 @@ var kindNames = [kindCount]string{
 const (
 	fieldName        = "name"
 	fieldAlternative = "alternative"
-	fieldConsequence = "consequence"
 	fieldCondition   = "condition"
 	fieldOperator    = "operator"
-	fieldLeft        = "left"
-	fieldRight       = "right"
-	fieldOperand     = "operand"
 	fieldBody        = "body"
 	fieldType        = "type"
 	fieldParameters  = "parameters"
-	fieldDeclarator  = "declarator"
-	fieldValue       = "value"
-	fieldScope       = "scope"
-)
-
-// Anonymous tokens the analyzer looks for among a node's direct children.
-// Neither has a named node of its own, so only
-// IdForNodeKind(name, false) resolves them.
-const (
-	tokenElse    = "else"
-	tokenDefault = "default"
+	fieldObject      = "object"
+	fieldField       = "field"
+	fieldArguments   = "arguments"
 )
 
 // fields holds the numeric field ids of the grammar.
 type fields struct {
-	name, alternative, consequence uint16
-	condition, operator            uint16
-	left, right, operand           uint16
-	body, kindType, parameters     uint16
-	declarator, value, scope       uint16
+	name, alternative, condition uint16
+	operator, body, kindType     uint16
+	parameters, object, field    uint16
+	arguments                    uint16
 }
 
-// tokens holds the symbol ids of the anonymous tokens, which have no entry
-// in byID because that table only holds named kinds.
-type tokens struct {
-	elseKeyword, defaultKeyword uint16
-}
-
-// grammar is the Java parse table plus the symbol, field and token ids
-// resolved from it.
+// grammar is the Java parse table plus the symbol and field ids resolved
+// from it.
 type grammar struct {
 	lang   *ts.Language
 	byID   []kind
 	fields fields
-	tokens tokens
 }
 
-// newGrammar resolves every kind, field and token the analyzer uses against
-// lang.
+// newGrammar resolves every kind and field the analyzer uses against lang.
 func newGrammar(lang *ts.Language) *grammar {
 	g := &grammar{lang: lang, byID: make([]kind, lang.NodeKindCount()+1)}
 	for k := kindOther + 1; k < kindCount; k++ {
@@ -178,10 +195,6 @@ func newGrammar(lang *ts.Language) *grammar {
 		}
 	}
 	g.fields = newFields(lang)
-	g.tokens = tokens{
-		elseKeyword:    lang.IdForNodeKind(tokenElse, false),
-		defaultKeyword: lang.IdForNodeKind(tokenDefault, false),
-	}
 	return g
 }
 
@@ -190,24 +203,23 @@ func newFields(lang *ts.Language) fields {
 	return fields{
 		name:        lang.FieldIdForName(fieldName),
 		alternative: lang.FieldIdForName(fieldAlternative),
-		consequence: lang.FieldIdForName(fieldConsequence),
 		condition:   lang.FieldIdForName(fieldCondition),
 		operator:    lang.FieldIdForName(fieldOperator),
-		left:        lang.FieldIdForName(fieldLeft),
-		right:       lang.FieldIdForName(fieldRight),
-		operand:     lang.FieldIdForName(fieldOperand),
 		body:        lang.FieldIdForName(fieldBody),
 		kindType:    lang.FieldIdForName(fieldType),
 		parameters:  lang.FieldIdForName(fieldParameters),
-		declarator:  lang.FieldIdForName(fieldDeclarator),
-		value:       lang.FieldIdForName(fieldValue),
-		scope:       lang.FieldIdForName(fieldScope),
+		object:      lang.FieldIdForName(fieldObject),
+		field:       lang.FieldIdForName(fieldField),
+		arguments:   lang.FieldIdForName(fieldArguments),
 	}
 }
 
 // kindOf returns the analyzer's kind for n, kindOther when the node is not
 // one the analyzer reacts to.
 func (g *grammar) kindOf(n *ts.Node) kind {
+	if n == nil {
+		return kindOther
+	}
 	id := int(n.KindId())
 	if id < 0 || id >= len(g.byID) {
 		return kindOther
@@ -227,31 +239,10 @@ func (g *grammar) childOfKind(n *ts.Node, k kind) *ts.Node {
 	return nil
 }
 
-// nodeOr returns n when the grammar gave one and fallback otherwise, so a
-// charge always has a range to point at, even on a shape the grammar spells
-// without the field the rule reads.
-func nodeOr(n, fallback *ts.Node) *ts.Node {
-	if n == nil {
-		return fallback
-	}
-	return n
-}
-
-// hasToken reports whether one of n's direct children is the anonymous
-// token with the given symbol id.
-func hasToken(n *ts.Node, token uint16) bool {
-	return findToken(n, token) != nil
-}
-
-// findToken returns the first direct child of n that is the anonymous token
-// with the given symbol id, nil when there is none.
-func findToken(n *ts.Node, token uint16) *ts.Node {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		if child := n.Child(i); child != nil && !child.IsNamed() && child.KindId() == token {
-			return child
-		}
-	}
-	return nil
+// isComment reports whether n is a comment of either form.
+func (g *grammar) isComment(n *ts.Node) bool {
+	k := g.kindOf(n)
+	return k == kindLineComment || k == kindBlockComment
 }
 
 // sharedGrammar builds the parse table once for process-wide sharing. The

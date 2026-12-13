@@ -1,38 +1,22 @@
-// Package analyze is the language-agnostic analysis pipeline: the contract
-// every language analyzer implements, the types a run produces, and the
-// walk that turns a configuration plus a source tree into weighed, limited
-// results. Analyzers count; the pipeline weighs, limits and reports.
+// Package analyze is the language-agnostic analysis pipeline: the two-step
+// contract every language analyzer implements, the types a run produces,
+// and the run that turns a configuration plus a source tree into weighed,
+// limited units. Analyzers count; the pipeline weighs, limits and reports.
 package analyze
 
 import (
 	"context"
-	"time"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// Analyzer counts the ICP constructs of one source file. Implementations
-// never read the configuration: weights, disabled metrics, limits and
-// enforcement are applied downstream.
-//
-// An Analyzer is used by one goroutine at a time; the pipeline builds one per
-// worker through Language.NewAnalyzer. An implementation that holds native
-// resources also implements io.Closer, and the pipeline closes it when the
-// worker exits.
-type Analyzer interface {
-	// Analyze parses src, the content of the file at path, and returns the
-	// raw counts of every unit it contains. path is slash-separated and
-	// relative to the run root; it is only used for messages.
-	Analyze(ctx context.Context, path string, src []byte) (FileResult, error)
-}
-
 // Options is the only configuration-derived knowledge an analyzer receives.
 type Options struct {
-	// InternalPrefixes are the import specifier prefixes that count as
-	// internal coupling, on top of what the language itself treats as local
-	// (relative paths in TypeScript). The pipeline resolves them from
-	// internal_coupling.packages plus LanguageSpec.DetectPackages when
-	// auto_detect is on.
+	// Root is the absolute project root, e.g. where tsconfig.json lives.
+	Root string
+	// InternalPrefixes are the import specifier prefixes that are internal
+	// to the project, from internal_coupling.packages plus
+	// LanguageSpec.DetectPackages when auto_detect is on.
 	InternalPrefixes []string
 }
 
@@ -44,145 +28,171 @@ type Language struct {
 	NewAnalyzer func(Options) Analyzer
 }
 
-// FileResult is the outcome of analyzing one file.
-type FileResult struct {
-	// Units are the measured code units in source order.
-	Units []Unit
-	// Warnings are non-fatal findings, e.g. a syntax error that made the
-	// analyzer skip the file, or a construct it could not classify.
+// Analyzer reads the files of one language in two steps. Implementations
+// never read the configuration: points, sides, limits and enforcement are
+// applied by the pipeline.
+//
+// An Analyzer is used by one goroutine at a time; the pipeline builds one per
+// worker through Language.NewAnalyzer. An implementation that holds native
+// resources also implements io.Closer, and the pipeline closes it when the
+// worker exits.
+type Analyzer interface {
+	// Collect reads one file. With Full false only Facts.Declarations and
+	// Facts.MemberOwners are needed (declaration-only pass of a narrowed run).
+	Collect(ctx context.Context, in CollectInput) (Facts, error)
+	// Resolve turns the facts of one fully collected file into units, using
+	// the project table of this language.
+	Resolve(facts Facts, rc ResolveContext) FileResult
+}
+
+// CollectInput is one file to collect.
+type CollectInput struct {
+	// Path is slash-separated and relative to the config root.
+	Path string
+	Src  []byte
+	Full bool
+}
+
+// Facts is what Collect learned about one file.
+type Facts struct {
+	Path string
+	// Declarations feed the project table.
+	Declarations []Declaration
+	// MemberOwners are the types, maybe declared elsewhere, that this file
+	// adds members to (Go receivers).
+	MemberOwners []UnitKey
+	// Warnings are non-fatal findings; a file with a syntax error has no
+	// units.
 	Warnings []string
+	// Private holds language-private facts; Resolve reads them back.
+	Private any
 }
 
-// Unit is one measured code unit: a type, a function or a file, depending
-// on the language.
+// DeclKind is the kind of a project declaration.
+type DeclKind string
+
+// Declaration kinds.
+const (
+	DeclType     DeclKind = "type"
+	DeclFunction DeclKind = "function"
+	// DeclConstant is a module-level const, var or val.
+	DeclConstant DeclKind = "constant"
+	// DeclReexport is a TypeScript re-export of Name (or "*"); Ref holds
+	// the raw specifier.
+	DeclReexport DeclKind = "reexport"
+)
+
+// Declaration is one entry of the project table.
+type Declaration struct {
+	// Scope is language-defined: the Go, Java or Kotlin package path, or the
+	// TypeScript file path.
+	Scope string
+	Name  string
+	Kind  DeclKind
+	// File is set by the pipeline when it builds the table.
+	File string
+	// Ref is a language-defined extra, such as a re-export specifier.
+	Ref string
+}
+
+// UnitKey identifies a type unit across files.
+type UnitKey struct {
+	Scope string
+	Name  string
+}
+
+// ResolveContext is what Resolve receives besides the facts.
+type ResolveContext struct {
+	Table *Table
+	Mode  config.UnitMode
+	// SideOf returns SideProduction or SideTest for any project file.
+	SideOf func(path string) config.Side
+}
+
+// FileResult is the outcome of resolving one file.
+type FileResult struct {
+	Units []Unit
+	// Sightings and Doubts are the ones that belong to no unit, such as at
+	// an import. They are listed when the file is in scope. An analyzer
+	// whose units never span files may put all of its own here, since every
+	// unit of a file in scope is reported.
+	Sightings []Sighting
+	Doubts    []Doubt
+	Warnings  []string
+}
+
+// Unit kinds that are not a declaration kind.
+const (
+	UnitKindOutsideTypes = "outside_types"
+	UnitKindFile         = "file"
+)
+
+// OutsideTypesSuffix ends the name of the unit that holds the code outside
+// types of a file.
+const OutsideTypesSuffix = " (outside types)"
+
+// OutsideTypesName is the name of the outside-types unit of the file at
+// path.
+func OutsideTypesName(path string) string {
+	return path + OutsideTypesSuffix
+}
+
+// Unit is one measured unit, or a member fragment of one, before points
+// and limits are applied.
 type Unit struct {
-	// Name identifies the unit for the reader, e.g. a type or function name.
+	// Name is the type name, "<path> (outside types)", or "<path>" in file
+	// mode.
 	Name string
-	// Kind says what the unit is, e.g. "class", "function" or "file".
+	// Kind is the declaration kind as the reader sees it (class, interface,
+	// struct, ...), or UnitKindOutsideTypes, or UnitKindFile.
 	Kind string
-	// Line and Col locate the unit's declaration, 1-based.
+	// Line and Col locate the declaration, the first line of code outside
+	// types, or 1:1 for a file unit.
 	Line, Col int
-	// Counts are raw occurrences per metric, before any weight is applied.
-	// They equal the sum of Occurrences' Count per metric.
-	Counts map[config.MetricID]int
-	// Occurrences locate every counted construct, in source order, so an
-	// editor can show where each point comes from.
+	// Key identifies a type unit for member attachment; zero otherwise.
+	Key UnitKey
+	// AttachTo is set on a member fragment: the pipeline merges it into the
+	// unit with this key.
+	AttachTo    *UnitKey
 	Occurrences []Occurrence
+	// Sightings and Doubts are the ones of the unit's code. They are listed
+	// only when the unit is reported, so a narrowed run lists what a full
+	// run lists for the same units.
+	Sightings []Sighting
+	Doubts    []Doubt
 }
 
-// Occurrence is one counted construct of a unit. Positions are 1-based;
-// EndLine and EndCol point just past the construct, like an editor range.
-// A coupling occurrence sits on the import statement that brings the
-// dependency in, even though that statement is outside the unit.
+// Occurrence is one counted construct. Positions are 1-based; EndLine and
+// EndCol point just past the construct, like an editor range.
 type Occurrence struct {
-	Metric          config.MetricID
+	Item config.ItemID
+	// Path is the file of the occurrence; a unit can span files.
+	Path            string
 	Line, Col       int
 	EndLine, EndCol int
-	// Count is how many points the construct adds before weighting: 1 for
-	// most, 2 for a clause pair such as `y ||= b`.
-	Count int
+	Count           int
+	// Key, when not empty, makes the item a distinct-key item (coupling):
+	// the pipeline counts distinct keys per unit and keeps the first
+	// occurrence of each key.
+	Key string
+	// SupersededBy, when set, drops this occurrence if that item is
+	// configured for the unit's file and side.
+	SupersededBy config.ItemID
 }
 
-// Request is everything a run needs.
-type Request struct {
-	// Root is the directory the walk starts from and every path is relative
-	// to: the directory of the configuration file.
-	Root string
-	// Config is the loaded, validated configuration.
-	Config *config.Config
-	// Languages is the registry; only the languages present in
-	// Config.Metrics are analyzed.
-	Languages []Language
-	// Paths narrows the run to these files and directories, slash-separated
-	// and relative to Root. Empty means the whole tree under Root. A file
-	// named here must exist, belong to a configured language and pass the
-	// include/exclude patterns; a directory is walked like Root would be.
-	Paths []string
-	// SkipUnclaimed drops a file in Paths that no configured language
-	// claims or that the patterns exclude, instead of failing the run. A
-	// caller that did not choose the files, such as a pre-commit hook fed
-	// by git, sets it; an editor naming a saved file wants the error.
-	SkipUnclaimed bool
-}
-
-// RunResult is the outcome of one run over a project.
-type RunResult struct {
-	// Root is the directory every FileReport.Path is relative to.
-	Root string
-	// Blocked is true when the finalized result has violations and the
-	// configured enforcement blocks on them.
-	Blocked bool
-	// Files are the analyzed files in path order.
-	Files []FileReport
-	// Warnings concern the run rather than one file, e.g. an enforcement
-	// mode that is reported but not enforced yet.
-	Warnings []string
-	// Partial is true when the timeout elapsed before every file was
-	// analyzed; Files then holds what was finished in time.
-	Partial bool
-	// Elapsed is the wall-clock time of the run.
-	Elapsed time.Duration
-}
-
-// FileReport is the weighed outcome of one file.
-type FileReport struct {
-	// Path is slash-separated and relative to RunResult.Root.
-	Path     string
-	Language config.Language
-	// Units are the measured units in source order.
-	Units []UnitReport
-	// Warnings are the analyzer's findings for this file; a file with a
-	// warning and no units was skipped.
-	Warnings []string
-}
-
-// UnitReport is one unit after weights and limits have been applied.
-type UnitReport struct {
-	Name string
-	Kind string
-	// Line and Col locate the unit's declaration, 1-based.
+// Sighting is one construct of the construct family table seen in the code,
+// counted or not.
+type Sighting struct {
+	Construct config.ConstructID
+	Path      string
 	Line, Col int
-	// Counts are the raw occurrences of the metrics enabled for the file;
-	// disabled metrics are absent.
-	Counts map[config.MetricID]int
-	// Scores are Counts multiplied by the configured weight, same keys.
-	Scores map[config.MetricID]float64
-	// Total is the sum of Scores: the unit's ICPs.
-	Total float64
-	// Limit is the ICP limit resolved for the file.
-	Limit int
-	// Exceeds is Total > Limit.
-	Exceeds bool
-	// Occurrences are the unit's counted constructs for the enabled
-	// metrics, in source order, each with its weighted score.
-	Occurrences []OccurrenceReport
 }
 
-// OccurrenceReport is one Occurrence after its weight has been applied.
-type OccurrenceReport struct {
-	Occurrence
-	// Score is Count multiplied by the metric's weight.
-	Score float64
-}
-
-// Violations counts the units above their limit.
-func (r RunResult) Violations() int {
-	n := 0
-	for _, f := range r.Files {
-		for _, u := range f.Units {
-			if u.Exceeds {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-// UnitCount counts every measured unit.
-func (r RunResult) UnitCount() int {
-	n := 0
-	for _, f := range r.Files {
-		n += len(f.Units)
-	}
-	return n
+// Doubt is a construct the analyzer could not classify for certain. It is
+// reported and never counted.
+type Doubt struct {
+	Construct config.ConstructID
+	Question  string
+	Path      string
+	Line, Col int
 }

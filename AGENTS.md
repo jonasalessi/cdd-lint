@@ -60,3 +60,7 @@ A change is done when `make check` passes and it is committed. Commit at
 each checkpoint you can describe in one sentence, with the message format
 `<type>: <description>` (types: feat, fix, refactor, perf, docs, test, build,
 ci). When a task is organised by `FR-n`, commit one FR at a time. When working on a GitHub issue always add in the commit message the issue code like `<type>: #<issue code> <description>`
+
+
+# Applies to grilling rounds, plans and specs
+Before sharing a grilling round or a final plan, ask of each sentence: "What would the reader lose if I cut this?" Remove it if nothing. Shorten it if fewer words keep the meaning.

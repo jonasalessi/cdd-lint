@@ -1,0 +1,90 @@
+package golang
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+)
+
+// nilName is the predeclared nil an error check compares with.
+const nilName = "nil"
+
+// checkShape is how an `if` matches the error_check rule.
+type checkShape int
+
+const (
+	shapeNone checkShape = iota
+	shapeErrorCheck
+	shapeUnproven
+)
+
+// errorCheck is the outcome of classifying an `if`: its shape and the name
+// compared with nil.
+type errorCheck struct {
+	shape   checkShape
+	subject *ast.Ident
+}
+
+// classifyErrorCheck matches the error_check rule: an `if` without `else`,
+// with no init or a short assignment, whose condition is only a name
+// compared with nil by `!=`, and whose body is one `return`. Without types
+// the name is an error when its declaration says `error`, when it follows
+// the err naming convention, or when it is bound to the last result of a
+// call; any other name is unproven.
+func classifyErrorCheck(n *ast.IfStmt) errorCheck {
+	subject := nilComparedName(n.Cond)
+	if subject == nil || n.Else != nil || !isShortInit(n.Init) || !isSingleReturn(n.Body) {
+		return errorCheck{}
+	}
+	if isErrorName(subject) {
+		return errorCheck{shape: shapeErrorCheck, subject: subject}
+	}
+	return errorCheck{shape: shapeUnproven, subject: subject}
+}
+
+// nilComparedName returns the name of `name != nil` or `nil != name`.
+func nilComparedName(cond ast.Expr) *ast.Ident {
+	cmp, ok := cond.(*ast.BinaryExpr)
+	if !ok || cmp.Op != token.NEQ {
+		return nil
+	}
+	x, xok := cmp.X.(*ast.Ident)
+	y, yok := cmp.Y.(*ast.Ident)
+	switch {
+	case xok && yok && isNil(y) && !isNil(x):
+		return x
+	case xok && yok && isNil(x) && !isNil(y):
+		return y
+	}
+	return nil
+}
+
+// isNil reports whether id is the predeclared nil.
+func isNil(id *ast.Ident) bool {
+	return id.Name == nilName && id.Obj == nil
+}
+
+// isShortInit reports whether an `if` init is absent or a short assignment.
+func isShortInit(init ast.Stmt) bool {
+	if init == nil {
+		return true
+	}
+	assign, ok := init.(*ast.AssignStmt)
+	return ok && assign.Tok == token.DEFINE
+}
+
+// isSingleReturn reports whether a body is exactly one `return`.
+func isSingleReturn(body *ast.BlockStmt) bool {
+	if len(body.List) != 1 {
+		return false
+	}
+	_, ok := body.List[0].(*ast.ReturnStmt)
+	return ok
+}
+
+// unprovenErrorQuestion asks the team about an `if` with the error-check
+// shape whose compared name cannot be proven an error.
+func unprovenErrorQuestion(subject *ast.Ident) string {
+	return fmt.Sprintf("is %s an error? The if has the error_check shape, "+
+		"but without types the name cannot be proven an error, so it counts as a branch", subject.Name)
+}

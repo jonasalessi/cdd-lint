@@ -6,26 +6,80 @@ import (
 )
 
 // SchemaVersion is the only value "version" may hold.
-const SchemaVersion = 1
-
-// MinMetrics is the smallest number of metrics a language must count
-// (docs/cdd.md section 2).
-const MinMetrics = 3
+const SchemaVersion = 2
 
 // PatternAll matches every file and must open every pattern list.
 const PatternAll = ".*"
 
-// Canonical metric ids.
+// Canonical item ids. Each one is a core item, or an optional cdd-lint item.
 const (
-	MetricCodeBranch        MetricID = "code_branch"
-	MetricCondition         MetricID = "condition"
-	MetricExceptionHandling MetricID = "exception_handling"
-	MetricInternalCoupling  MetricID = "internal_coupling"
-	MetricExternalCoupling  MetricID = "external_coupling"
-	MetricStdlibCoupling    MetricID = "stdlib_coupling"
-	MetricInheritance       MetricID = "inheritance"
-	MetricLocalVariable     MetricID = "local_variable"
-	MetricLambda            MetricID = "lambda"
+	ItemConditionalBranch     ItemID = "conditional_branch"
+	ItemSwitchCase            ItemID = "switch_case"
+	ItemConditionalExpression ItemID = "conditional_expression"
+	ItemLoop                  ItemID = "loop"
+	ItemNestedLoop            ItemID = "nested_loop"
+	ItemLogicalOperator       ItemID = "logical_operator"
+	ItemOptionalChaining      ItemID = "optional_chaining"
+	ItemExceptionHandling     ItemID = "exception_handling"
+	ItemErrorCheck            ItemID = "error_check"
+	ItemContextualCoupling    ItemID = "contextual_coupling"
+	ItemFunctionArgument      ItemID = "function_argument"
+	ItemInheritance           ItemID = "inheritance"
+	ItemFrameworkCoupling     ItemID = "framework_coupling"
+	ItemStdlibCoupling        ItemID = "stdlib_coupling"
+	ItemLocalVariable         ItemID = "local_variable"
+)
+
+// Construct ids of the construct family table. Analyzers report a Sighting of
+// every construct they see, counted or not, so the core can list the
+// constructs that no configured item covers.
+const (
+	ConstructIf                   ConstructID = "if"
+	ConstructElseIf               ConstructID = "else_if"
+	ConstructElse                 ConstructID = "else"
+	ConstructCaseGuard            ConstructID = "case_guard"
+	ConstructCase                 ConstructID = "case"
+	ConstructDefault              ConstructID = "default"
+	ConstructTernary              ConstructID = "ternary"
+	ConstructLoop                 ConstructID = "loop"
+	ConstructNestedLoop           ConstructID = "nested_loop"
+	ConstructHigherOrderIteration ConstructID = "higher_order_iteration"
+	ConstructTry                  ConstructID = "try"
+	ConstructCatch                ConstructID = "catch"
+	ConstructFinally              ConstructID = "finally"
+	ConstructThrow                ConstructID = "throw"
+	ConstructPromiseCatch         ConstructID = "promise_catch"
+	ConstructErrorCheck           ConstructID = "error_check"
+	ConstructDeferRecover         ConstructID = "defer_recover"
+	ConstructLogicalOperator      ConstructID = "logical_operator"
+	ConstructLogicalAssignment    ConstructID = "logical_assignment"
+	ConstructNullish              ConstructID = "nullish"
+	ConstructOptionalChain        ConstructID = "optional_chain"
+	ConstructElvis                ConstructID = "elvis"
+	ConstructFunctionArgument     ConstructID = "function_argument"
+	ConstructFunctionProp         ConstructID = "function_prop"
+	ConstructDecorator            ConstructID = "decorator"
+	ConstructProjectType          ConstructID = "project_type"
+	ConstructProjectFunction      ConstructID = "project_function"
+	ConstructExtendsClass         ConstructID = "extends_class"
+	ConstructImplements           ConstructID = "implements"
+	ConstructInterfaceExtends     ConstructID = "interface_extends"
+	ConstructEmbedding            ConstructID = "embedding"
+	ConstructAnonymousClass       ConstructID = "anonymous_class"
+	ConstructUnresolvedImport     ConstructID = "unresolved_import"
+)
+
+// Sides of a unit, and the applies_to values of an item.
+const (
+	SideProduction Side = "production"
+	SideTest       Side = "test"
+	SideBoth       Side = "both"
+)
+
+// Unit modes of a language.
+const (
+	UnitType UnitMode = "type"
+	UnitFile UnitMode = "file"
 )
 
 // Project types.
@@ -57,39 +111,37 @@ const RegexPrefix = "regex:"
 // GlobPrefix is the optional, default prefix of an include/exclude entry.
 const GlobPrefix = "glob:"
 
-var metrics = []MetricID{
-	MetricCodeBranch,
-	MetricCondition,
-	MetricExceptionHandling,
-	MetricInternalCoupling,
-	MetricExternalCoupling,
-	MetricStdlibCoupling,
-	MetricInheritance,
-	MetricLocalVariable,
-	MetricLambda,
+// NestedConfigName is the file name of a configuration.
+const NestedConfigName = "cdd.config.yaml"
+
+var items = []ItemID{
+	ItemConditionalBranch,
+	ItemSwitchCase,
+	ItemConditionalExpression,
+	ItemLoop,
+	ItemNestedLoop,
+	ItemLogicalOperator,
+	ItemOptionalChaining,
+	ItemExceptionHandling,
+	ItemErrorCheck,
+	ItemContextualCoupling,
+	ItemFunctionArgument,
+	ItemInheritance,
+	ItemFrameworkCoupling,
+	ItemStdlibCoupling,
+	ItemLocalVariable,
 }
 
-var defaultWeights = map[MetricID]float64{
-	MetricExternalCoupling: 0.5,
-	MetricStdlibCoupling:   0.5,
-	MetricLocalVariable:    0.5,
-}
+var sides = []Side{SideProduction, SideTest, SideBoth}
 
-var defaultSelection = []MetricID{
-	MetricCodeBranch,
-	MetricCondition,
-	MetricExceptionHandling,
-	MetricInternalCoupling,
-	MetricExternalCoupling,
-	MetricInheritance,
-}
+var unitModes = []UnitMode{UnitType, UnitFile}
 
 var projectTypes = []string{ProjectGreenfield, ProjectLegacy}
 
 type limitBand struct{ def, lo, hi int }
 
 var limitBands = map[string]limitBand{
-	ProjectGreenfield: {def: 10, lo: 7, hi: 14},
+	ProjectGreenfield: {def: 7, lo: 7, hi: 14},
 	ProjectLegacy:     {def: 25, lo: 20, hi: 40},
 }
 
@@ -97,55 +149,39 @@ var legacyModes = []string{ModeStrictAll, ModeStrictOnNewOnly, ModeBoyScout, Mod
 
 var reporterFormats = []string{FormatConsole, FormatJSON, FormatXML, FormatMarkdown}
 
-// descriptions holds the generic inline comment written next to each metric
-// weight; a LanguageSpec may override it with its own wording.
-var descriptions = map[MetricID]string{
-	MetricCodeBranch:        "if/else, switch case, ternary, loops",
-	MetricCondition:         "&& and || clauses",
-	MetricExceptionHandling: "try / catch / finally blocks",
-	MetricInternalCoupling:  "references to project packages",
-	MetricExternalCoupling:  "framework / third-party types",
-	MetricStdlibCoupling:    "standard library types",
-	MetricInheritance:       "extends / implements, per level",
-	MetricLocalVariable:     "locals and fields",
-	MetricLambda:            "lambdas and method refs",
+// Items returns every item id in canonical order.
+func Items() []ItemID {
+	return slices.Clone(items)
 }
 
-// Metrics returns every metric id in canonical order.
-func Metrics() []MetricID {
-	return append([]MetricID(nil), metrics...)
+// IsItem reports whether id is a known item id.
+func IsItem(id ItemID) bool {
+	return slices.Contains(items, id)
 }
 
-// IsMetric reports whether m is a known metric id.
-func IsMetric(m MetricID) bool {
-	return slices.Contains(metrics, m)
+// Sides returns the allowed applies_to values.
+func Sides() []Side {
+	return slices.Clone(sides)
 }
 
-// DefaultWeight returns the weight docs/cdd.md suggests for m: 0.5 for
-// external_coupling, stdlib_coupling and local_variable, 1.0 for everything
-// else.
-func DefaultWeight(m MetricID) float64 {
-	if w, ok := defaultWeights[m]; ok {
-		return w
-	}
-	return 1.0
+// IsSide reports whether s is a known applies_to value.
+func IsSide(s Side) bool {
+	return slices.Contains(sides, s)
 }
 
-// DefaultSelection returns the metrics enabled by default. stdlib_coupling,
-// local_variable and lambda are opt-in.
-func DefaultSelection() []MetricID {
-	return append([]MetricID(nil), defaultSelection...)
+// UnitModes returns the allowed units values.
+func UnitModes() []UnitMode {
+	return slices.Clone(unitModes)
 }
 
-// MetricDescription returns the generic inline comment for m. A language
-// with its own wording overrides it through LanguageSpec.Description.
-func MetricDescription(m MetricID) string {
-	return descriptions[m]
+// IsUnitMode reports whether m is a known unit mode.
+func IsUnitMode(m UnitMode) bool {
+	return slices.Contains(unitModes, m)
 }
 
 // ProjectTypes returns the allowed project_type values.
 func ProjectTypes() []string {
-	return append([]string(nil), projectTypes...)
+	return slices.Clone(projectTypes)
 }
 
 // IsProjectType reports whether pt is a known project type.
@@ -153,7 +189,7 @@ func IsProjectType(pt string) bool {
 	return slices.Contains(projectTypes, pt)
 }
 
-// DefaultLimit returns the ICP limit cdd init proposes for pt: 10 for
+// DefaultLimit returns the ICP limit cdd init proposes for pt: 7 for
 // greenfield, 25 for legacy. Unknown types get the greenfield value.
 func DefaultLimit(pt string) int {
 	return bandFor(pt).def
@@ -176,7 +212,7 @@ func bandFor(pt string) limitBand {
 
 // LegacyModes returns the allowed legacy_mode values.
 func LegacyModes() []string {
-	return append([]string(nil), legacyModes...)
+	return slices.Clone(legacyModes)
 }
 
 // IsLegacyMode reports whether mode is a known legacy mode.
@@ -186,7 +222,7 @@ func IsLegacyMode(mode string) bool {
 
 // ReporterFormats returns the allowed reporter.format values.
 func ReporterFormats() []string {
-	return append([]string(nil), reporterFormats...)
+	return slices.Clone(reporterFormats)
 }
 
 // IsReporterFormat reports whether f is a known reporter format.

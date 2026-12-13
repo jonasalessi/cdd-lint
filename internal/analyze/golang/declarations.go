@@ -4,93 +4,107 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 )
 
-// declarations charges the metrics a declaration carries — embedding, locals
-// and func literals. A type switch marks its own guard here: ast.Inspect
-// visits the statement before the `v := x.(type)` it holds, so the short
-// declaration rule never sees it and the guard stays 0, like a Java pattern
-// variable.
-type declarations struct {
-	l    *ledger
-	vars *variables
+// initFunc is the package initializer, which nothing can name.
+const initFunc = "init"
+
+// declarationsOf lists the top-level names of a file for the project table:
+// each type, each function, each method under "<Type>.<Method>", and each
+// package-level const and var. A method name holds a dot, so it never
+// collides with an identifier a reference can spell.
+func declarationsOf(src *source) []analyze.Declaration {
+	var out []analyze.Declaration
+	for _, decl := range src.file.Decls {
+		out = append(out, declarationsIn(decl, src.scope)...)
+	}
+	return out
 }
 
-// newDeclarations returns the declaration rules charging l.
-func newDeclarations(l *ledger) *declarations {
-	return &declarations{l: l, vars: newVariables(l)}
+// declarationsIn lists the names one top-level declaration introduces.
+func declarationsIn(decl ast.Decl, scope string) []analyze.Declaration {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		return funcDeclaration(d, scope)
+	case *ast.GenDecl:
+		return genDeclarations(d, scope)
+	}
+	return nil
 }
 
-// count charges n when it is a declaration construct.
-func (d *declarations) count(n ast.Node) {
-	switch n := n.(type) {
-	case *ast.StructType:
-		d.countFields(n)
-	case *ast.InterfaceType:
-		d.countInterfaceEmbedding(n)
+// funcDeclaration lists a function or a method. An init function and a
+// receiver that names no type introduce nothing.
+func funcDeclaration(fn *ast.FuncDecl, scope string) []analyze.Declaration {
+	name := funcName(fn)
+	if name == "" {
+		return nil
+	}
+	return []analyze.Declaration{{Scope: scope, Name: name, Kind: analyze.DeclFunction}}
+}
+
+// funcName is the table name of a function: its name, or "<Type>.<Method>".
+func funcName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil {
+		return freeFuncName(fn)
+	}
+	if owner := receiverName(fn); owner != "" {
+		return methodKey(owner, fn.Name.Name)
+	}
+	return ""
+}
+
+// freeFuncName is the name of a function without a receiver, or "" for init.
+func freeFuncName(fn *ast.FuncDecl) string {
+	if fn.Name.Name == initFunc {
+		return ""
+	}
+	return fn.Name.Name
+}
+
+// methodKey is the table name of method on the type typeName.
+func methodKey(typeName, method string) string {
+	return typeName + "." + method
+}
+
+// genDeclarations lists the types, consts and vars of a `type`, `const` or
+// `var` declaration. The blank identifier names nothing.
+func genDeclarations(gen *ast.GenDecl, scope string) []analyze.Declaration {
+	var out []analyze.Declaration
+	for _, spec := range gen.Specs {
+		for _, name := range specNames(spec) {
+			out = append(out, analyze.Declaration{Scope: scope, Name: name.Name, Kind: specKind(gen.Tok)})
+		}
+	}
+	return out
+}
+
+// specNames returns the names a type spec or a value spec declares.
+func specNames(spec ast.Spec) []*ast.Ident {
+	switch s := spec.(type) {
+	case *ast.TypeSpec:
+		return []*ast.Ident{s.Name}
 	case *ast.ValueSpec:
-		d.vars.countNames(n.Names)
-	case *ast.TypeSwitchStmt:
-		d.vars.guards[n.Assign] = true
-	case *ast.AssignStmt:
-		d.vars.countDefine(n)
-	case *ast.RangeStmt:
-		d.vars.countRange(n)
-	case *ast.FuncLit:
-		d.countFuncLit(n)
+		return nonBlank(s.Names)
 	}
+	return nil
 }
 
-// countFuncLit charges one lambda per func literal, wherever it is written: a
-// literal a reader meets inside a body is another function to hold in mind.
-// The literal of `go func(){}()` and of `defer func(){}()` is charged like any
-// other, while the `go` and the `defer` themselves are not branches and cost
-// nothing of their own.
-//
-// A method value (`l.Wire`) or a method expression (`Lambdas.Wire`) is 0: with
-// no type information a selector that yields a function is indistinguishable
-// from a field access, and guessing from capitalisation or from the position
-// of the selector would be a heuristic, not a rule.
-func (d *declarations) countFuncLit(n *ast.FuncLit) {
-	d.l.charge(config.MetricLambda, n)
-}
-
-// countFields charges the members of a struct type, the unit's own and every
-// anonymous one written inside its body. A field with no name embeds another
-// type, which is one inheritance point; a named field is one local_variable
-// per name, the per-declarator rule TypeScript and Java already follow.
-func (d *declarations) countFields(n *ast.StructType) {
-	for _, field := range n.Fields.List {
-		if field.Names == nil {
-			d.l.charge(config.MetricInheritance, field.Type)
-			continue
-		}
-		d.vars.countNames(field.Names)
+// specKind is the table kind of the specs of a `type`, `const` or `var`.
+func specKind(tok token.Token) analyze.DeclKind {
+	if tok == token.TYPE {
+		return analyze.DeclType
 	}
+	return analyze.DeclConstant
 }
 
-// countInterfaceEmbedding charges one inheritance point per embedded
-// interface. An element with names is a method signature and costs nothing,
-// and a type term — `~string`, or a `A | B` union of them — is a constraint
-// on what may instantiate a parameter, not a supertype a reader must follow.
-func (d *declarations) countInterfaceEmbedding(n *ast.InterfaceType) {
-	for _, element := range n.Methods.List {
-		if element.Names == nil && !isTypeTerm(element.Type) {
-			d.l.charge(config.MetricInheritance, element.Type)
+// nonBlank drops the blank identifier from names.
+func nonBlank(names []*ast.Ident) []*ast.Ident {
+	out := make([]*ast.Ident, 0, len(names))
+	for _, name := range names {
+		if !isBlank(name) {
+			out = append(out, name)
 		}
 	}
-}
-
-// isTypeTerm reports whether an unnamed interface element is a type term
-// rather than an embedded interface: `~T` approximates a type and `A | B`
-// unions terms, while `Reader` and `fmt.Stringer` name interfaces.
-func isTypeTerm(n ast.Expr) bool {
-	switch e := n.(type) {
-	case *ast.BinaryExpr:
-		return e.Op == token.OR
-	case *ast.UnaryExpr:
-		return e.Op == token.TILDE
-	}
-	return false
+	return out
 }

@@ -3,120 +3,99 @@ package java
 import (
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// unitHead is the identity of a unit, without its counts.
-type unitHead struct {
-	Name string
-	Kind string
-	Line int
-	Col  int
-}
-
-// heads projects a result onto the unit identities, in source order.
-func heads(res analyze.FileResult) []unitHead {
-	out := make([]unitHead, 0, len(res.Units))
+func TestEachTopLevelTypeIsAUnitWithItsKind(t *testing.T) {
+	res := measure(t, "package com.acme;\nclass A {}\ninterface I {}\n"+
+		"enum E { X }\nrecord R(int x) {}\n@interface N {}\n")
+	kinds := map[string]string{}
 	for _, u := range res.Units {
-		out = append(out, unitHead{Name: u.Name, Kind: u.Kind, Line: u.Line, Col: u.Col})
+		kinds[u.Name] = u.Kind
 	}
-	return out
+	assert.Equal(
+		t,
+		map[string]string{"A": "class", "I": "interface", "E": "enum", "R": "record", "N": "annotation"},
+		kinds,
+	)
+	assert.Equal(t, analyze.UnitKey{Scope: "com.acme", Name: "A"}, unitNamed(t, res, "A").Key)
 }
 
-// TestUnits pins FR-3 against units.java: names, kinds and positions in
-// source order (TC-U1, TC-U2, TC-U3).
-func TestUnits(t *testing.T) {
-	res := analyzeFixture(t, "units.java")
-	require.Empty(t, res.Warnings)
-	require.Equal(t, []unitHead{
-		{"A", unitClass, 3, 8}, // TC-U3: at `class`, not `public`
-		{"B", unitInterface, 4, 1},
-		{"C", unitEnum, 5, 1},
-		{"D", unitRecord, 6, 1},     // TC-U3: at `record`
-		{"E", unitAnnotation, 7, 1}, // TC-U3: at `@interface`
-		{"F", unitClass, 8, 10},     // TC-U3: at `class`, not `abstract`
-		{"G", unitClass, 10, 7},     // TC-U3: at `class`, not `final`
-	}, heads(res))
+func TestTypeUnitIsReportedAtItsKeyword(t *testing.T) {
+	u := unitNamed(t, measure(t, "\n@Deprecated\npublic class A {}\n"), "A")
+	assert.Equal(t, []int{3, 8}, []int{u.Line, u.Col})
 }
 
-// TestUnitsExcluded spells out, one by one, the declarations units.java
-// contains that are not units, so a regression names the case it broke
-// (TC-U1).
-func TestUnitsExcluded(t *testing.T) {
-	res := analyzeFixture(t, "units.java")
-	for _, name := range []string{
-		"Inner",  // a nested static class, billed to G
-		"Nested", // a nested inner class
-		"Shape",  // a nested interface
-		"Kind",   // a nested enum
-		"R",      // a nested record
-		"m",      // a member method: only a compact file's method is a unit
-		"Local",  // a class declared inside a method body
-	} {
-		require.NotContains(t, unitNames(res), name)
-	}
+func TestNestedAndAnonymousTypesBillToTheOuterType(t *testing.T) {
+	res := measure(t, "class Outer {\n static class Inner { void f(boolean a) { if (a) { } } }\n"+
+		" Runnable r() { return new Runnable() { public void run() { if (true) { } } }; }\n}\n")
+	require.Len(t, res.Units, 1)
+	assert.Equal(t, 2, count(res.Units[0], config.ItemConditionalBranch))
 }
 
-// TestCompactSourceFile (TC-U4): the top-level method of a Java 25 compact
-// source file is the file's only unit; the top-level statement above it is
-// not one and its complexity stays invisible.
-func TestCompactSourceFile(t *testing.T) {
-	res := analyzeFixture(t, "compact.java")
-	require.Empty(t, res.Warnings)
-	require.Equal(t, []unitHead{{"main", unitMethod, 3, 1}}, heads(res))
-	main := unitNamed(t, res, "main")
-	requireCount(t, main, config.MetricLocalVariable, 0)
-	requireCount(t, main, config.MetricCodeBranch, 1)
+func TestCompactSourceCodeIsOneOutsideTypesUnit(t *testing.T) {
+	res := measure(
+		t,
+		"void main() { if (a) { } }\nString name = \"x\";\nint g() { return b ? 1 : 2; }\nclass Helper {}\n",
+	)
+	u := unitNamed(t, res, inlinePath+" (outside types)")
+	assert.Equal(t, analyze.UnitKindOutsideTypes, u.Kind)
+	assert.Equal(t, []int{1, 1}, []int{u.Line, u.Col})
+	assert.Equal(t, 1, count(u, config.ItemConditionalBranch))
+	assert.Equal(t, 1, count(u, config.ItemConditionalExpression))
+	assert.Len(t, res.Units, 2)
 }
 
-// TestVisibilityNeverFilters (TC-U6): every top-level visibility yields a
-// unit, and a private nested class is still not one.
-func TestVisibilityNeverFilters(t *testing.T) {
-	res := analyzeSource(t, "public class A {}\nfinal class B {}\nclass C {\n    private class Hidden {}\n}\n")
-	require.Equal(t, []unitHead{
-		{"A", unitClass, 1, 8},
-		{"B", unitClass, 2, 7},
-		{"C", unitClass, 3, 1},
-	}, heads(res))
-	require.NotContains(t, unitNames(res), "Hidden")
+func TestFileWithOnlyTypesHasNoOutsideUnit(t *testing.T) {
+	res := measure(t, "package a;\nimport java.util.List;\nclass A {}\n")
+	assert.Len(t, res.Units, 1)
 }
 
-// TestDeclarationsThatAreNotUnits (TC-U8): a file holding only a package
-// declaration and its imports has nothing to measure.
-func TestDeclarationsThatAreNotUnits(t *testing.T) {
-	res := analyzeSource(t, "package com.acme.app;\n\nimport java.util.List;\n")
-	require.Empty(t, res.Units)
+func TestFileModeMakesOneUnitPerFile(t *testing.T) {
+	res := measureIn(
+		t,
+		config.UnitFile,
+		"class A { void f(boolean a) { if (a) { } } }\nclass B { void g(boolean b) { if (b) { } } }\n",
+	)
+	require.Len(t, res.Units, 1)
+	u := res.Units[0]
+	assert.Equal(t, inlinePath, u.Name)
+	assert.Equal(t, analyze.UnitKindFile, u.Kind)
+	assert.Equal(t, 2, count(u, config.ItemConditionalBranch))
 }
 
-// TestNameIgnoresTypeParametersAndAnnotations (TC-U9, TC-U10): the name is
-// the `name` field alone, and an annotation never moves the position.
-func TestNameIgnoresTypeParametersAndAnnotations(t *testing.T) {
-	res := analyzeSource(t, "class Box<T extends Number> {}\n@Deprecated @SuppressWarnings(\"x\") class H {}\n")
-	require.Equal(t, []unitHead{
-		{"Box", unitClass, 1, 1},
-		{"H", unitClass, 2, 36},
-	}, heads(res))
+func TestOccurrencesNameTheirFile(t *testing.T) {
+	u := inClass(t, "void f(boolean a) { if (a) { } }")
+	require.NotEmpty(t, u.Occurrences)
+	assert.Equal(t, inlinePath, u.Occurrences[0].Path)
 }
 
-// TestUnitsCarryEveryMetric: every unit is reported with a key for every
-// metric, enabled or not. units.java declares nothing but shapes, so its
-// only charges are the record components — the one of `D`, and the one of
-// the record nested in `G`, which bills to the unit holding it (TC-U5).
-func TestUnitsCarryEveryMetric(t *testing.T) {
-	res := analyzeFixture(t, "units.java")
-	require.Len(t, res.Units, 7)
+func TestDeclarationPassReadsTypesOnly(t *testing.T) {
+	a := newTestAnalyzer(t)
+	facts, err := a.Collect(t.Context(), analyze.CollectInput{
+		Path: inlinePath, Src: []byte("package com.acme;\nclass A { }\nenum E { X }\n"),
+	})
+	require.NoError(t, err)
+	assert.Nil(t, facts.Private)
+	assert.Equal(t, []analyze.Declaration{
+		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType},
+		{Scope: "com.acme", Name: "E", Kind: analyze.DeclType},
+	}, facts.Declarations)
+}
 
-	components := map[string]int{"D": 1, "G": 1}
-	for _, u := range res.Units {
-		for _, m := range config.Metrics() {
-			want := 0
-			if m == config.MetricLocalVariable {
-				want = components[u.Name]
-			}
-			requireCount(t, u, m, want)
-		}
-	}
+func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
+	a := newTestAnalyzer(t)
+	facts := collect(t, a, "class A { void f( }\n")
+	require.Len(t, facts.Warnings, 1)
+	assert.Contains(t, facts.Warnings[0], "syntax error")
+	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
+}
+
+func TestOtherExtensionIsAnError(t *testing.T) {
+	_, err := newTestAnalyzer(t).Collect(t.Context(), analyze.CollectInput{Path: "A.kt", Src: []byte("class A")})
+	assert.Error(t, err)
 }

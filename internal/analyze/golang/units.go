@@ -1,65 +1,174 @@
 package golang
 
 import (
+	"cmp"
 	"go/ast"
 	"go/token"
+	"slices"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// The Kind values a Go unit can carry. A type is reported by what a reader
-// sees at its declaration, so a struct and an interface are told apart from
-// every other named type; `methods` marks the methods of a type this file
-// does not declare.
+// The Kind values of a Go type unit, as a reader sees the declaration; a
+// fragment carries the methods of a type declared in another file.
 const (
 	unitStruct    = "struct"
 	unitInterface = "interface"
 	unitType      = "type"
-	unitFunc      = "func"
 	unitMethods   = "methods"
 )
 
-// unitDecl is one extracted unit: the nodes whose subtrees the metrics are
-// counted over — the TypeSpec, every method billed to it, or the function
-// itself — plus the metadata the pipeline reports.
-type unitDecl struct {
-	name  string
-	kind  string
-	line  int
-	col   int
+// outsideTypesSuffix ends the name of the unit that holds a file's code
+// outside types.
+const outsideTypesSuffix = " (outside types)"
+
+// unitPlan is one unit before it is measured: the unit itself and the nodes
+// whose subtrees its occurrences are counted over. own is the coupling key of
+// the unit's own type, which the unit does not count.
+type unitPlan struct {
+	unit  analyze.Unit
+	own   string
 	nodes []ast.Node
 }
 
-// units returns the file's units in declaration order (FR-3).
-//
-// A unit is a top-level type declaration with its methods billed to it, a
-// top-level function without a receiver, or the methods of a receiver type
-// this file does not declare, which form one `methods` unit positioned at
-// the first of them. A method bills to its type wherever it sits, before or
-// after the type's own declaration. Nothing nested is a unit, and top-level
-// `var`, `const` and `import` declarations are not units either, so their
-// contents are invisible.
-//
-// Line and Col are the position of the name for a type and of the `func`
-// keyword for a function, so the specs of a `type ( … )` group are told
-// apart by their own names instead of sharing the group's keyword.
-func units(fset *token.FileSet, file *ast.File) []unitDecl {
-	s := &unitSet{fset: fset, declared: declaredTypes(file), byType: map[string]int{}}
-	for _, decl := range file.Decls {
-		s.add(decl)
-	}
-	return s.billed()
+// planner groups the top-level declarations of one file into type units,
+// member fragments and the `(outside types)` unit.
+type planner struct {
+	src       *source
+	path      string
+	rc        analyze.ResolveContext
+	declared  map[string]*unitPlan
+	fragments map[string]*unitPlan
+	outside   *unitPlan
+	plans     []*unitPlan
 }
 
-// declaredTypes lists the type names this file declares, so a method seen
-// before its own type still bills to the type's unit instead of opening a
-// `methods` one.
-func declaredTypes(file *ast.File) map[string]bool {
-	out := map[string]bool{}
-	for _, decl := range file.Decls {
+// planUnits returns the units of a file in source order, per the unit mode.
+func planUnits(src *source, path string, rc analyze.ResolveContext) []*unitPlan {
+	if rc.Mode == config.UnitFile {
+		return planFile(src, path)
+	}
+	p := &planner{src: src, path: path, rc: rc, declared: map[string]*unitPlan{}, fragments: map[string]*unitPlan{}}
+	p.addTypes()
+	for _, decl := range src.file.Decls {
+		p.add(decl)
+	}
+	slices.SortStableFunc(p.plans, byPosition)
+	return p.plans
+}
+
+// addTypes opens one unit per top-level type before any method is placed, so
+// a method written above its type still joins it.
+func (p *planner) addTypes() {
+	for _, decl := range p.src.file.Decls {
 		for _, spec := range typeSpecs(decl) {
-			out[spec.Name.Name] = true
+			plan := p.typePlan(spec)
+			p.declared[spec.Name.Name] = plan
+			p.plans = append(p.plans, plan)
 		}
 	}
-	return out
+}
+
+// add places one top-level declaration that is not a type.
+func (p *planner) add(decl ast.Decl) {
+	switch d := decl.(type) {
+	case *ast.FuncDecl:
+		p.addFunc(d)
+	case *ast.GenDecl:
+		if d.Tok == token.VAR || d.Tok == token.CONST {
+			p.addOutside(d)
+		}
+	}
+}
+
+// addFunc places a free function outside types and a method with its type.
+func (p *planner) addFunc(fn *ast.FuncDecl) {
+	if fn.Recv == nil {
+		p.addOutside(fn)
+		return
+	}
+	p.addMethod(fn, receiverName(fn))
+}
+
+// addMethod joins a method to the unit of its type in this file, to a
+// fragment of its type declared in another file of the same side, or else
+// to the `(outside types)` unit, where its type is coupling like any other.
+func (p *planner) addMethod(fn *ast.FuncDecl, owner string) {
+	if plan, ok := p.declared[owner]; ok {
+		plan.nodes = append(plan.nodes, fn)
+		return
+	}
+	if owner != "" && p.attachable(owner) {
+		plan := p.fragment(owner, fn)
+		plan.nodes = append(plan.nodes, fn)
+		return
+	}
+	p.addOutside(fn)
+}
+
+// attachable reports whether owner is a type of the package declared in a
+// file of the same side as this one.
+func (p *planner) attachable(owner string) bool {
+	side := p.rc.SideOf(p.path)
+	for _, d := range p.rc.Table.Lookup(p.src.scope, owner) {
+		if d.Kind == analyze.DeclType && p.rc.SideOf(d.File) == side {
+			return true
+		}
+	}
+	return false
+}
+
+// fragment returns the fragment of owner, opening it at fn on first sight.
+func (p *planner) fragment(owner string, fn *ast.FuncDecl) *unitPlan {
+	if plan, ok := p.fragments[owner]; ok {
+		return plan
+	}
+	key := analyze.UnitKey{Scope: p.src.scope, Name: owner}
+	plan := &unitPlan{unit: p.unitAt(owner, unitMethods, fn.Pos()), own: couplingKey(key)}
+	plan.unit.Key, plan.unit.AttachTo = key, &key
+	p.fragments[owner] = plan
+	p.plans = append(p.plans, plan)
+	return plan
+}
+
+// addOutside adds n to the `(outside types)` unit, opening it at n.
+func (p *planner) addOutside(n ast.Node) {
+	if p.outside == nil {
+		p.outside = &unitPlan{unit: p.unitAt(p.path+outsideTypesSuffix, analyze.UnitKindOutsideTypes, n.Pos())}
+		p.plans = append(p.plans, p.outside)
+	}
+	p.outside.nodes = append(p.outside.nodes, n)
+}
+
+// typePlan opens the unit of a top-level type at its name.
+func (p *planner) typePlan(spec *ast.TypeSpec) *unitPlan {
+	key := analyze.UnitKey{Scope: p.src.scope, Name: spec.Name.Name}
+	plan := &unitPlan{unit: p.unitAt(spec.Name.Name, unitKind(spec.Type), spec.Pos()), own: couplingKey(key)}
+	plan.unit.Key = key
+	plan.nodes = []ast.Node{spec}
+	return plan
+}
+
+// unitAt returns a unit named name of kind kind at pos.
+func (p *planner) unitAt(name, kind string, pos token.Pos) analyze.Unit {
+	at := p.src.fset.Position(pos)
+	return analyze.Unit{Name: name, Kind: kind, Line: at.Line, Col: at.Column}
+}
+
+// planFile returns the one unit of a file in file mode: every top-level
+// declaration but the imports. A file with nothing else has no unit.
+func planFile(src *source, path string) []*unitPlan {
+	plan := &unitPlan{unit: analyze.Unit{Name: path, Kind: analyze.UnitKindFile, Line: 1, Col: 1}}
+	for _, decl := range src.file.Decls {
+		if gen, ok := decl.(*ast.GenDecl); !ok || gen.Tok != token.IMPORT {
+			plan.nodes = append(plan.nodes, decl)
+		}
+	}
+	if len(plan.nodes) == 0 {
+		return nil
+	}
+	return []*unitPlan{plan}
 }
 
 // typeSpecs returns the specs of a top-level `type` declaration, grouped or
@@ -78,98 +187,7 @@ func typeSpecs(decl ast.Decl) []*ast.TypeSpec {
 	return out
 }
 
-// unitSet collects the units of one file in declaration order and remembers
-// which methods each type owes its counts to.
-type unitSet struct {
-	fset     *token.FileSet
-	declared map[string]bool
-	byType   map[string]int
-	methods  map[string][]ast.Node
-	out      []unitDecl
-}
-
-// add turns one top-level declaration into units, or bills it to one.
-func (s *unitSet) add(decl ast.Decl) {
-	for _, spec := range typeSpecs(decl) {
-		s.byType[spec.Name.Name] = len(s.out)
-		s.out = append(s.out, typeUnit(s.fset, spec))
-	}
-	if fn, ok := decl.(*ast.FuncDecl); ok {
-		s.addFunc(fn)
-	}
-}
-
-// addFunc opens a unit for a function without a receiver and bills a method
-// to the unit of the type it belongs to.
-func (s *unitSet) addFunc(fn *ast.FuncDecl) {
-	if fn.Recv == nil {
-		s.out = append(s.out, funcUnit(s.fset, fn))
-		return
-	}
-	s.addMethod(fn)
-}
-
-// addMethod bills a method to its receiver's unit, opening a `methods` unit
-// on first sight of a receiver this file declares no type for. A receiver
-// that names no type bills nowhere.
-func (s *unitSet) addMethod(fn *ast.FuncDecl) {
-	name := receiverName(fn)
-	if name == "" {
-		return
-	}
-	if _, known := s.byType[name]; !known && !s.declared[name] {
-		s.byType[name] = len(s.out)
-		s.out = append(s.out, methodsUnit(s.fset, fn, name))
-	}
-	if s.methods == nil {
-		s.methods = map[string][]ast.Node{}
-	}
-	s.methods[name] = append(s.methods[name], fn)
-}
-
-// billed attaches every collected method to the unit of its receiver type
-// and returns the units in declaration order.
-func (s *unitSet) billed() []unitDecl {
-	for name, nodes := range s.methods {
-		at := s.byType[name]
-		s.out[at].nodes = append(s.out[at].nodes, nodes...)
-	}
-	return s.out
-}
-
-// typeUnit reports a type declaration at its name.
-func typeUnit(fset *token.FileSet, spec *ast.TypeSpec) unitDecl {
-	pos := fset.Position(spec.Pos())
-	return unitDecl{
-		name:  spec.Name.Name,
-		kind:  unitKind(spec.Type),
-		line:  pos.Line,
-		col:   pos.Column,
-		nodes: []ast.Node{spec},
-	}
-}
-
-// funcUnit reports a top-level function at its `func` keyword.
-func funcUnit(fset *token.FileSet, fn *ast.FuncDecl) unitDecl {
-	pos := fset.Position(fn.Pos())
-	return unitDecl{
-		name:  fn.Name.Name,
-		kind:  unitFunc,
-		line:  pos.Line,
-		col:   pos.Column,
-		nodes: []ast.Node{fn},
-	}
-}
-
-// methodsUnit reports the methods of a type declared in another file at the
-// `func` keyword of the first of them. Its nodes arrive with the billing.
-func methodsUnit(fset *token.FileSet, fn *ast.FuncDecl, name string) unitDecl {
-	pos := fset.Position(fn.Pos())
-	return unitDecl{name: name, kind: unitMethods, line: pos.Line, col: pos.Column}
-}
-
-// unitKind reports what a reader sees at a type declaration. An alias and a
-// named basic, func, map or channel type are all `type`.
+// unitKind reports what a reader sees at a type declaration.
 func unitKind(expr ast.Expr) string {
 	switch expr.(type) {
 	case *ast.StructType:
@@ -181,29 +199,7 @@ func unitKind(expr ast.Expr) string {
 	}
 }
 
-// receiverName returns the base type a method belongs to, unwrapping the
-// pointer, the parentheses and the type arguments of a generic receiver.
-// A receiver that holds no identifier — which no compilable file has —
-// names no type and is reported as none.
-func receiverName(fn *ast.FuncDecl) string {
-	if len(fn.Recv.List) == 0 {
-		return ""
-	}
-	expr := fn.Recv.List[0].Type
-	for {
-		switch t := expr.(type) {
-		case *ast.StarExpr:
-			expr = t.X
-		case *ast.ParenExpr:
-			expr = t.X
-		case *ast.IndexExpr:
-			expr = t.X
-		case *ast.IndexListExpr:
-			expr = t.X
-		case *ast.Ident:
-			return t.Name
-		default:
-			return ""
-		}
-	}
+// byPosition orders units by their position in the file.
+func byPosition(a, b *unitPlan) int {
+	return cmp.Or(cmp.Compare(a.unit.Line, b.unit.Line), cmp.Compare(a.unit.Col, b.unit.Col))
 }

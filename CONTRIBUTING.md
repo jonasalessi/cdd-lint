@@ -95,20 +95,36 @@ kept by hand; step 4 lists them.
            ID:              "rust",
            DisplayName:     "Rust",
            Extensions:      []string{".rs"},
-           NotApplicable:   []config.MetricID{config.MetricInheritance},
-           DefaultExcludes: []string{"target/**"},
-           Descriptions:    map[config.MetricID]string{config.MetricLambda: "closures"},
-           PackageExample:  "acme_billing",
-           LimitExamples:   []string{`# ".*/adapters/.*": 8`},
-           DetectPackages:  detectPackages, // guesses internal prefixes from Cargo.toml
+           Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemLoop},
+           Covers:         map[config.ItemID][]config.ConstructID{
+               config.ItemLoop: {config.ConstructLoop},
+           },
+           Descriptions:   map[config.ItemID]string{config.ItemLoop: "each loop, for and while"},
+           Defaults:       config.Defaults{
+               Unit:      config.UnitType,
+               Limit:     7,
+               TestLimit: 10,
+               Tests:     []string{"tests/**"},
+               Exclude:   []string{"target/**"},
+               Items:     map[config.ItemID]config.ItemSetting{
+                   config.ItemLoop: {Points: 1, AppliesTo: config.SideBoth},
+               },
+           },
+           PackageExample: "acme_billing",
+           LimitExamples:  []string{`# ".*/adapters/.*": 8`},
+           DetectPackages: detectPackages, // guesses internal prefixes from Cargo.toml
        }
    }
    ```
 
-   `NotApplicable` hides the metrics the analyzer cannot count, and at least
-   three must remain. `Descriptions` only lists the metrics whose constructs
-   have a language-specific name; the rest use the generic wording. Ids may
-   be spelled out as string literals in this file and nowhere else.
+   `Items` are the items the analyzer counts; any other item in the
+   configuration is a validation error. `Covers` tells, per item, the
+   constructs the item counts or excludes: a sighting that no configured item
+   covers goes to the uncovered list. `Descriptions` gives the one-line rule
+   of each item for the `cdd init` template. `Defaults` is what `cdd init`
+   writes for the language: the unit, the limits, the test and ignore globs
+   and the items. Ids may be spelled out as string literals in this file and
+   nowhere else.
 
 2. Add one line to `All()` in `internal/languages/languages.go`:
 

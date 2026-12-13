@@ -2,63 +2,87 @@ package golang
 
 import (
 	"go/ast"
+	"go/token"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// controlFlow charges the branch and condition metrics.
-//
-// An `if` is one branch and its `else` another, unless that `else` opens
-// another `if`, which charges itself (FR-6). A `case` of a switch or of a
-// type switch and a `case` of a select are one branch each however many
-// values they list, and the `default` arm is none. Each loop is one branch:
-// the reader still has to decide whether to go round again, in all four
-// shapes of `for` and over a `range`. A `return`, a `break`, a `continue`, a
-// `goto`, a `fallthrough`, a label, a `go`, a `defer`, a type assertion,
-// `panic` and `recover` are not branches, and Go has no handler construct,
-// so exception_handling is never charged.
-type controlFlow struct {
-	l          *ledger
-	conditions *conditions
+// branches counts conditional_branch and switch_case. An `if` is one branch,
+// each `else if` one more and the final `else` one more. An `if` with the
+// error-check shape is an error_check, and its branch is superseded: the
+// pipeline drops it when error_check is configured. Each `case` keyword and
+// each `default` of a switch, a type switch and a select is one switch_case,
+// however many values the case lists.
+type branches struct {
+	rec *recorder
 }
 
-// newControlFlow returns the control-flow rules charging l.
-func newControlFlow(l *ledger) *controlFlow {
-	return &controlFlow{l: l, conditions: newConditions(l)}
-}
-
-// count charges n when it is a control-flow construct.
-func (f *controlFlow) count(n ast.Node) {
+// visit counts n when it is a branch.
+func (b *branches) visit(n ast.Node, up ancestry) {
 	switch n := n.(type) {
 	case *ast.IfStmt:
-		f.l.charge(config.MetricCodeBranch, n)
-		f.countElse(n)
+		b.countIf(n, isElseIf(n, up.parent()))
 	case *ast.CaseClause:
-		f.countArm(n, n.List != nil)
+		b.countArm(n.Case, n.Colon, n.List == nil)
 	case *ast.CommClause:
-		f.countArm(n, n.Comm != nil)
-	case *ast.ForStmt, *ast.RangeStmt:
-		f.l.charge(config.MetricCodeBranch, n)
-	case *ast.BinaryExpr:
-		f.conditions.count(n)
+		b.countArm(n.Case, n.Colon, n.Comm == nil)
 	}
 }
 
-// countArm charges one arm of a switch, a type switch or a select when the
-// arm tests something. A `default` tests nothing and is 0: it is where every
-// value not matched above falls, not a decision of its own.
-func (f *controlFlow) countArm(n ast.Node, tests bool) {
-	if tests {
-		f.l.charge(config.MetricCodeBranch, n)
+// countIf counts the head of an `if` and its final `else` block. An `else
+// if` is an IfStmt of its own, so it counts itself.
+func (b *branches) countIf(n *ast.IfStmt, elseIf bool) {
+	if elseIf {
+		b.branch(n, config.ConstructElseIf)
+	} else {
+		b.countHead(n)
 	}
-}
-
-// countElse charges the alternative of an `if` only when it is a block: an
-// `else if` is an IfStmt that charges itself, so `if / else if / else` is 3
-// and not 4 (FR-6). The occurrence spans the block, since go/ast keeps no
-// position for the `else` keyword.
-func (f *controlFlow) countElse(n *ast.IfStmt) {
 	if block, ok := n.Else.(*ast.BlockStmt); ok {
-		f.l.charge(config.MetricCodeBranch, block)
+		b.branch(block, config.ConstructElse)
 	}
+}
+
+// countHead counts an `if` that is not an `else if`, by its shape.
+func (b *branches) countHead(n *ast.IfStmt) {
+	switch check := classifyErrorCheck(n); check.shape {
+	case shapeErrorCheck:
+		b.countErrorCheck(n)
+	case shapeUnproven:
+		b.rec.doubt(config.ConstructErrorCheck, unprovenErrorQuestion(check.subject), n.Pos())
+		b.branch(n, config.ConstructIf)
+	default:
+		b.branch(n, config.ConstructIf)
+	}
+}
+
+// countErrorCheck counts an error check and its superseded branch.
+func (b *branches) countErrorCheck(n *ast.IfStmt) {
+	b.rec.count(config.ItemErrorCheck, n)
+	b.rec.sight(config.ConstructErrorCheck, n.Pos())
+	superseded := b.rec.occurrence(config.ItemConditionalBranch, n.Pos(), n.End())
+	superseded.SupersededBy = config.ItemErrorCheck
+	b.rec.add(superseded)
+}
+
+// branch counts one conditional_branch over n.
+func (b *branches) branch(n ast.Node, construct config.ConstructID) {
+	b.rec.count(config.ItemConditionalBranch, n)
+	b.rec.sight(construct, n.Pos())
+}
+
+// countArm counts one switch_case from the `case` or `default` keyword to
+// its colon.
+func (b *branches) countArm(keyword, colon token.Pos, isDefault bool) {
+	b.rec.add(b.rec.occurrence(config.ItemSwitchCase, keyword, colon+1))
+	if isDefault {
+		b.rec.sight(config.ConstructDefault, keyword)
+	} else {
+		b.rec.sight(config.ConstructCase, keyword)
+	}
+}
+
+// isElseIf reports whether n is the `else if` of the statement above it.
+func isElseIf(n *ast.IfStmt, parent ast.Node) bool {
+	outer, ok := parent.(*ast.IfStmt)
+	return ok && outer.Else == n
 }

@@ -1,8 +1,6 @@
 package cmd
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/jonasalessi/cdd-lint/internal/languages"
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
@@ -18,11 +15,17 @@ import (
 // module root the way a Go project lays itself out.
 const goAppDir = "internal/app/"
 
-// goModule is the module path writeGoFixture writes into go.mod, and the
-// prefix the fixtures import their own packages under.
-const goModule = "example.com/fixture"
+// goTestConfig is the Go template: limit 7, test limit 10, the test
+// glob and the ignore list.
+var goTestConfig = acceptanceConfig{
+	lang:      acceptanceGo,
+	limit:     7,
+	testLimit: 10,
+	tests:     []string{"**/*_test.go"},
+	exclude:   []string{"**/vendor/**", "**/*.pb.go", "**/*_gen.go"},
+}
 
-// cleanGoSource is one struct of 1 ICP: well inside the greenfield limit.
+// cleanGoSource is one struct of 1 ICP: well inside the limit.
 const cleanGoSource = `package app
 
 type Greeter struct{}
@@ -35,8 +38,8 @@ func (Greeter) Greet(name string) string {
 }
 `
 
-// overLimitGoSource is one struct of 18 ICPs, six branches and twelve
-// conditions, against the greenfield limit of 10.
+// overLimitGoSource is one struct of 12 ICPs, six branches and six logical
+// operators, against the limit of 7.
 const overLimitGoSource = `package app
 
 type OrderService struct{}
@@ -64,14 +67,14 @@ func (OrderService) Price(a, b, c int) int {
 }
 `
 
-// couplingGoSource imports one package of the module and one of the standard
-// library, so the unit carries one charge of each and both sit on an import.
+// couplingGoSource names one type of another package of the module and one
+// type of the standard library: only the first is contextual coupling.
 const couplingGoSource = `package app
 
 import (
 	"time"
 
-	"` + goModule + `/shared"
+	"example.com/m/shared"
 )
 
 type Invoice struct {
@@ -80,124 +83,45 @@ type Invoice struct {
 }
 `
 
-// writeGoProject lays out a Go project in dir with a configuration written
-// by cdd init, so the file always matches the schema the command reads
-// today. writeGoFixture's main.go goes once the module is written: its
-// `func main` would be a second unit in every report, and each case writes
-// the sources it wants under goAppDir.
-func writeGoProject(t *testing.T, dir string, extraLanguages ...string) {
+// goProject writes a Go project with the template configuration and files.
+func goProject(t *testing.T, files map[string]string) string {
 	t.Helper()
-	writeGoFixture(t, dir)
-	require.NoError(t, os.Remove(filepath.Join(dir, "main.go")))
-	langs := append([]string{string(langGo)}, extraLanguages...)
-	_, stderr, code := runCdd(t, dir, "init", "--yes", "--force",
-		"--languages", strings.Join(langs, ","),
-		"--metrics", checkMetrics,
-		"--packages", goModule,
-	)
-	require.Equal(t, 0, code, "stderr: %s", stderr)
+	return acceptanceProject(t, goTestConfig, files)
 }
 
-// languageID is the id the registry reports for a display name, so a test
-// reads the vocabulary instead of spelling it out.
-func languageID(t *testing.T, displayName string) string {
-	t.Helper()
-	for _, l := range languages.All() {
-		if l.Spec.DisplayName == displayName {
-			return string(l.Spec.ID)
-		}
-	}
-	t.Fatalf("no %s language registered", displayName)
-	return ""
-}
-
-// goID is the language id the registry reports for Go.
-func goID(t *testing.T) string {
-	t.Helper()
-	return languageID(t, "Go")
-}
-
-// TestCheckGoCleanProject (TC-I1): exit 0 and the unit listed with --all.
+// TestCheckGoCleanProject: exit 0 and the unit listed with --all.
 func TestCheckGoCleanProject(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"greeter.go", cleanGoSource)
+	dir := goProject(t, map[string]string{goAppDir + "greeter.go": cleanGoSource})
 
-	stdout, stderr, code := runCdd(t, dir, "check", "--all")
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "cdd check: PASS violations=0 units=1")
-	assert.Contains(t, stdout, unitLabel+" "+goAppDir+"greeter.go:3:6 struct Greeter icp=1 limit=10\n")
-	assert.Empty(t, stderr, "the analyzer exists; no warning about it")
+	run := checkJSON(t, dir)
+
+	require.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	u := run.unit(t, "Greeter")
+	assert.Equal(t, "struct", u.Kind)
+	assert.Equal(t, 1, u.Total)
+	assert.Equal(t, 3, u.Line)
+	assert.Empty(t, run.stderr)
 }
 
-// TestCheckGoOverLimitUnitBlocks (TC-I2): exit 1 naming the unit and its
-// breakdown.
+// TestCheckGoOverLimitUnitBlocks: exit 1 naming the unit and its breakdown.
 func TestCheckGoOverLimitUnitBlocks(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"order_service.go", overLimitGoSource)
+	dir := goProject(t, map[string]string{goAppDir + "order_service.go": overLimitGoSource})
 
-	stdout, stderr, code := runCdd(t, dir, "check")
-	assert.Equal(t, 1, code)
-	assert.Contains(t, stdout, "cdd check: FAIL violations=1 units=1")
-	assert.Contains(t, stdout,
-		violationLabel+" "+goAppDir+"order_service.go:3:6 struct OrderService icp=18 limit=10 over=8\n")
-	assert.Contains(t, stdout, "  metrics: condition=12 code_branch=6\n")
-	assert.Empty(t, stderr)
+	run := checkJSON(t, dir)
+
+	assert.Equal(t, 1, run.code)
+	u := run.unit(t, "OrderService")
+	assert.Equal(t, 12, u.Total)
+	assert.Equal(t, 7, u.Limit)
+	assert.Equal(t, 6, u.count("conditional_branch"))
+	assert.Equal(t, 6, u.count("logical_operator"))
 }
 
-// TestCheckGoJSONReport (TC-I3): the JSON report names the language through
-// the registry and the unit's kind, and --explain puts every coupling charge
-// on the import that brings the dependency in.
-func TestCheckGoJSONReport(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"order_service.go", overLimitGoSource)
-	writeFixtureFile(t, dir, goAppDir+"invoice.go", couplingGoSource)
-	writeFixtureFile(t, dir, "shared/money.go", "package shared\n\ntype Money struct{}\n")
-
-	stdout, _, code := runCdd(t, dir, "check", "--all", "--explain", "--format", "json")
-	assert.Equal(t, 1, code)
-
-	var doc struct {
-		Files []struct {
-			Path     string `json:"path"`
-			Language string `json:"language"`
-			Units    []struct {
-				Name        string `json:"name"`
-				Kind        string `json:"kind"`
-				Occurrences []struct {
-					Metric string `json:"metric"`
-					Line   int    `json:"line"`
-				} `json:"occurrences"`
-			} `json:"units"`
-		} `json:"files"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(stdout), &doc), "the report must be valid JSON: %s", stdout)
-	require.Len(t, doc.Files, 3)
-	for _, f := range doc.Files {
-		assert.Equal(t, goID(t), f.Language)
-		require.Len(t, f.Units, 1)
-		assert.Equal(t, "struct", f.Units[0].Kind)
-	}
-	invoice := doc.Files[0].Units[0]
-	require.Equal(t, "Invoice", invoice.Name)
-	charged := map[string]int{}
-	for _, o := range invoice.Occurrences {
-		charged[o.Metric] = o.Line
-	}
-	assert.Equal(t, map[string]int{"stdlib_coupling": 4, "internal_coupling": 6}, charged,
-		"each coupling occurrence sits on its import line")
-}
-
-// TestCheckGoOtherFormats (TC-I4): xml and markdown render and name the
-// unit.
+// TestCheckGoOtherFormats: xml and markdown render and name the unit.
 func TestCheckGoOtherFormats(t *testing.T) {
 	for _, format := range []string{"xml", "markdown"} {
 		t.Run(format, func(t *testing.T) {
-			dir := t.TempDir()
-			writeGoProject(t, dir)
-			writeFixtureFile(t, dir, goAppDir+"order_service.go", overLimitGoSource)
+			dir := goProject(t, map[string]string{goAppDir + "order_service.go": overLimitGoSource})
 
 			stdout, stderr, code := runCdd(t, dir, "check", "--format", format)
 			assert.Equal(t, 1, code, "stderr: %s", stderr)
@@ -206,136 +130,102 @@ func TestCheckGoOtherFormats(t *testing.T) {
 	}
 }
 
-// TestCheckGoAndTypeScriptTogether (TC-I5): each file is reported under its
-// own language and the exit code reflects the worst unit.
-func TestCheckGoAndTypeScriptTogether(t *testing.T) {
-	dir := t.TempDir()
-	typescript := languageID(t, "TypeScript")
-	writeFixtureFile(t, dir, "tsconfig.json", `{"compilerOptions":{"paths":{"@app/*":["src/*"]}}}`+"\n")
-	writeGoProject(t, dir, typescript)
-	writeFixtureFile(t, dir, goAppDir+"greeter.go", cleanGoSource)
-	writeFixtureFile(t, dir, "src/order-service.ts", overLimitSource)
+// TestCheckGoCouplingIsOneModuleType: the module type counts once, at its
+// first reference; the standard-library type does not count.
+func TestCheckGoCouplingIsOneModuleType(t *testing.T) {
+	dir := goProject(t, map[string]string{
+		goAppDir + "invoice.go": couplingGoSource,
+		"shared/money.go":       "package shared\n\ntype Money struct{}\n",
+	})
 
-	stdout, _, code := runCdd(t, dir, "check", "--all", "--format", "json")
-	assert.Equal(t, 1, code)
-	var doc struct {
-		Files []struct {
-			Path     string `json:"path"`
-			Language string `json:"language"`
-		} `json:"files"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(stdout), &doc))
-	require.Len(t, doc.Files, 2)
-	byPath := map[string]string{}
-	for _, f := range doc.Files {
-		byPath[f.Path] = f.Language
-	}
-	assert.Equal(t, goID(t), byPath[goAppDir+"greeter.go"])
-	assert.Equal(t, typescript, byPath["src/order-service.ts"])
+	run := checkJSON(t, dir)
+
+	require.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	u := run.unit(t, "Invoice")
+	assert.Equal(t, 1, u.count("contextual_coupling"))
+	occurrences := u.occurrencesOf("contextual_coupling")
+	require.Len(t, occurrences, 1)
+	assert.Equal(t, 10, occurrences[0].Line)
 }
 
-// TestCheckGoIgnoresTestsAndVendor (TC-I6): neither a _test.go file nor a
-// vendored one is in the report, because the excludes cdd init writes still
-// apply.
-func TestCheckGoIgnoresTestsAndVendor(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"greeter.go", cleanGoSource)
-	writeFixtureFile(t, dir, goAppDir+"greeter_test.go",
-		strings.ReplaceAll(overLimitGoSource, "OrderService", "GreeterTest"))
-	writeFixtureFile(t, dir, "vendor/example.com/dep/dep.go",
-		strings.ReplaceAll(overLimitGoSource, "OrderService", "Vendored"))
+// TestCheckGoMeasuresTestsAndExcludesVendor: a _test.go file is a test unit
+// with the test limit, and a vendored file is not in the report.
+func TestCheckGoMeasuresTestsAndExcludesVendor(t *testing.T) {
+	dir := goProject(t, map[string]string{
+		goAppDir + "greeter.go": cleanGoSource,
+		goAppDir + "greeter_test.go": strings.ReplaceAll(
+			strings.ReplaceAll(overLimitGoSource, "OrderService", "GreeterFixture"), " && b > 5", ""),
+		"vendor/example.com/dep/dep.go": strings.ReplaceAll(overLimitGoSource, "OrderService", "Vendored"),
+	})
 
-	stdout, stderr, code := runCdd(t, dir, "check", "--all")
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "units=1")
-	assert.Contains(t, stdout, "Greeter ")
-	assert.NotContains(t, stdout, "GreeterTest")
-	assert.NotContains(t, stdout, "Vendored")
+	run := checkJSON(t, dir)
+
+	require.Equal(t, 1, run.code, "the test unit is over its limit: stderr: %s", run.stderr)
+	fixture := run.unit(t, "GreeterFixture")
+	assert.Equal(t, "test", fixture.Side)
+	assert.Equal(t, 10, fixture.Limit)
+	assert.Equal(t, 11, fixture.Total)
+	assert.False(t, run.hasUnit("Vendored"))
 }
 
-// TestCheckGoPathNarrowsTheRun (TC-I7): only the named file is reported.
+// TestCheckGoPathNarrowsTheRun: only the units of the named file are
+// reported.
 func TestCheckGoPathNarrowsTheRun(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"ledger.go", strings.ReplaceAll(cleanGoSource, "Greeter", "Ledger"))
-	writeFixtureFile(t, dir, goAppDir+"order_service.go", overLimitGoSource)
+	dir := goProject(t, map[string]string{
+		goAppDir + "ledger.go":        strings.ReplaceAll(cleanGoSource, "Greeter", "Ledger"),
+		goAppDir + "order_service.go": overLimitGoSource,
+	})
 
-	stdout, stderr, code := runCdd(t, dir, "check", filepath.FromSlash(goAppDir+"ledger.go"), "--all")
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "Ledger")
-	assert.NotContains(t, stdout, "OrderService")
+	run := checkJSON(t, dir, filepath.FromSlash(goAppDir+"ledger.go"))
+
+	require.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	assert.True(t, run.hasUnit("Ledger"))
+	assert.False(t, run.hasUnit("OrderService"))
 }
 
-// TestCheckGoSyntaxErrorIsAWarning (TC-I8): the broken file is reported as a
-// warning, the others are analyzed, and the exit code does not change.
+// TestCheckGoSyntaxErrorIsAWarning: the broken file is reported as a warning,
+// the others are analyzed, and the exit code does not change.
 func TestCheckGoSyntaxErrorIsAWarning(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"greeter.go", cleanGoSource)
-	writeFixtureFile(t, dir, goAppDir+"broken.go", "package app\n\nfunc f( {\n")
+	dir := goProject(t, map[string]string{
+		goAppDir + "greeter.go": cleanGoSource,
+		goAppDir + "broken.go":  "package app\n\nfunc f( {\n",
+	})
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--all")
+
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "warning: "+goAppDir+"broken.go: syntax error at ")
+	assert.Contains(t, stdout, goAppDir+"broken.go: syntax error at ")
 	assert.Contains(t, stdout, "Greeter")
-	assert.Contains(t, stdout, "violations=0")
 }
 
-// TestCheckGoAutoDetectsPackages (TC-I9): with auto_detect on and no
-// packages listed, the module prefix comes from the go.mod line and the
-// import is classified internal. The module is written after init, which is
-// what leaves `packages` empty.
-func TestCheckGoAutoDetectsPackages(t *testing.T) {
-	dir := t.TempDir()
-	_, stderr, code := runCdd(t, dir, "init", "--yes", "--force",
-		"--languages", string(langGo),
-		"--metrics", checkMetrics,
-	)
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	require.Empty(t, loadConfig(t, dir).InternalCoupling.Packages)
-	writeGoFixture(t, dir)
-	require.NoError(t, os.Remove(filepath.Join(dir, "main.go")))
-	writeFixtureFile(t, dir, "shared/money.go", "package shared\n\ntype Money struct{}\n")
-	writeFixtureFile(t, dir, goAppDir+"invoice.go", couplingGoSource)
-
-	stdout, stderr, code := runCdd(t, dir, "check", "--all")
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "struct Invoice icp=1.5 limit=10")
-	assert.Contains(t, stdout, "internal_coupling=1")
-	assert.Contains(t, stdout, "stdlib_coupling=1x0.5")
-}
-
-// TestCheckGoSkipsGeneratedFiles (TC-I10): a file carrying the Code-generated
-// header is absent from the report, with no warning and no effect on the
-// exit code, however far over the limit it is.
+// TestCheckGoSkipsGeneratedFiles: a file carrying the Code-generated header
+// is absent from the report, with no warning and no effect on the exit code.
 func TestCheckGoSkipsGeneratedFiles(t *testing.T) {
-	dir := t.TempDir()
-	writeGoProject(t, dir)
-	writeFixtureFile(t, dir, goAppDir+"greeter.go", cleanGoSource)
-	writeFixtureFile(t, dir, goAppDir+"message.pb.go",
-		"// Code generated by protoc-gen-go. DO NOT EDIT.\n\n"+overLimitGoSource)
+	dir := goProject(t, map[string]string{
+		goAppDir + "greeter.go": cleanGoSource,
+		goAppDir + "message.go": "// Code generated by protoc-gen-go. DO NOT EDIT.\n\n" + overLimitGoSource,
+	})
 
-	stdout, stderr, code := runCdd(t, dir, "check", "--all")
-	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "units=1")
-	assert.NotContains(t, stdout, "OrderService")
-	assert.NotContains(t, stdout, "warning")
+	run := checkJSON(t, dir)
+
+	require.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	assert.False(t, run.hasUnit("OrderService"))
+	assert.Empty(t, run.report.Warnings)
 }
 
-// TestCheckGoTimeoutReportsPartially (TC-I11): the Go analyzer honors the
-// deadline through its ctx.Err() check.
+// TestCheckGoTimeoutReportsPartially: the Go analyzer honors the deadline
+// through its ctx.Err() check.
 func TestCheckGoTimeoutReportsPartially(t *testing.T) {
 	testenv.SkipOnWindows(t, coarseTimer)
-	dir := t.TempDir()
-	writeGoProject(t, dir)
+	files := map[string]string{}
 	for _, name := range []string{"a", "b", "c", "d"} {
-		writeFixtureFile(t, dir, goAppDir+name+".go",
-			strings.ReplaceAll(cleanGoSource, "Greeter", strings.ToUpper(name)))
+		files[goAppDir+name+".go"] = strings.ReplaceAll(cleanGoSource, "Greeter", strings.ToUpper(name))
 	}
-	editConfig(t, dir, "\ntimeout: 5m\n", "\ntimeout: 1ns\n")
+	dir := goProject(t, files)
+	editConfig(t, dir, "\ntimeout: 30s\n", "\ntimeout: 1ns\n")
 
 	stdout, stderr, code := runCdd(t, dir, "check")
+
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stdout, "partial=true")
 	assert.Contains(t, stderr, "timeout")

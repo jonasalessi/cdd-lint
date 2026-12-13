@@ -4,79 +4,73 @@ import (
 	"encoding/xml"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
-	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
 // Report is the document every format renders and the schema of the json
 // and xml outputs. It is the run seen from outside: where it ran, what it
-// measured, what it could not measure, and how long it took.
+// measured, what no item covers, and how long it took.
 type Report struct {
 	XMLName xml.Name `json:"-" xml:"report"`
-	// Root is the directory every File.Path is relative to.
+	// Root is the directory every path is relative to.
 	Root string `json:"root" xml:"root,attr"`
-	// Blocked is true when the finalized result must fail the command.
+	// Blocked is true when the result must fail the command.
 	Blocked bool `json:"blocked" xml:"blocked,attr"`
 	// Filter says which units the document lists: "violations" for the
-	// units above their limit alone, "all" for every measured unit. The
-	// summary always counts the whole run, so the two disagree by design.
+	// units above or at their limit, "all" for every reported unit. The
+	// summary always counts the whole run.
 	Filter string `json:"filter" xml:"filter,attr"`
-	// Explain is true when every listed unit carries its counted
-	// constructs, so a reader can tell a unit that counted nothing from a
-	// document that was simply not asked for the detail.
+	// Explain is true when every listed unit carries its occurrences.
 	Explain bool `json:"explain" xml:"explain,attr"`
 	// Partial is true when the timeout elapsed before every file was
-	// analyzed: Files then holds only what was finished in time.
+	// analyzed.
 	Partial bool `json:"partial" xml:"partial,attr"`
 	// ElapsedMS is the wall-clock time of the run in milliseconds.
 	ElapsedMS int64 `json:"elapsed_ms" xml:"elapsed_ms,attr"`
-	// Files are the analyzed files in the order the run produced them.
+	// Files are the declaration files of the listed units, in path order,
+	// and the files with warnings.
 	Files []File `json:"files" xml:"files>file"`
+	// Uncovered lists the constructs no configured item covers and the
+	// doubts. It counts every unit, listed or not.
+	Uncovered []Uncovered `json:"uncovered" xml:"uncovered>construct"`
 	// Warnings concern the run rather than one file.
 	Warnings []string `json:"warnings,omitempty" xml:"warnings>warning,omitempty"`
 	// Summary counts what the reader wants first.
 	Summary Summary `json:"summary" xml:"summary"`
 }
 
-// File is one analyzed file. A file with warnings and no units was skipped.
+// File groups the units declared in one file. A file with warnings and no
+// units was skipped.
 type File struct {
-	// Path is slash-separated and relative to Report.Root.
-	Path string `json:"path" xml:"path,attr"`
-	// Language is the canonical language id the analyzer was chosen by.
-	Language string `json:"language" xml:"language,attr"`
-	// Units are the measured units in source order.
-	Units []Unit `json:"units" xml:"units>unit"`
-	// Warnings are the analyzer's findings for this file.
+	Path     string   `json:"path"               xml:"path,attr"`
+	Language string   `json:"language"           xml:"language,attr"`
+	Units    []Unit   `json:"units"              xml:"units>unit"`
 	Warnings []string `json:"warnings,omitempty" xml:"warnings>warning,omitempty"`
 }
 
-// Unit is one measured code unit after weights and limits were applied.
+// Unit is one measured unit after points and limits were applied.
 type Unit struct {
-	// Name identifies the unit for the reader.
 	Name string `json:"name" xml:"name,attr"`
-	// Kind says what the unit is, e.g. a class, a function or a file.
+	// Kind is the declaration kind, "outside_types" or "file".
 	Kind string `json:"kind" xml:"kind,attr"`
-	// Line and Col locate the unit's declaration, 1-based.
-	Line int `json:"line" xml:"line,attr"`
-	Col  int `json:"col"  xml:"col,attr"`
-	// Total is the sum of the metric scores: the unit's ICPs.
-	Total float64 `json:"total" xml:"total,attr"`
-	// Limit is the ICP limit resolved for the file.
-	Limit int `json:"limit" xml:"limit,attr"`
-	// Exceeds is Total > Limit.
-	Exceeds bool `json:"exceeds" xml:"exceeds,attr"`
-	// Metrics are the metrics enabled for the file, in the canonical order
-	// of config.Metrics(). A metric disabled for the file is absent, a
-	// metric that never occurred has count and score zero.
-	Metrics []Metric `json:"metrics" xml:"metric"`
-	// Occurrences are the unit's counted constructs in source order, and
-	// nil when the document was built without Options.Explain — a nil list
-	// is left out of the output, an empty one is rendered, so an explained
-	// unit that counted nothing still says so.
+	// Files are the files of the unit, the declaration file first.
+	Files []string `json:"files" xml:"files>file"`
+	Line  int      `json:"line"  xml:"line,attr"`
+	Col   int      `json:"col"   xml:"col,attr"`
+	// Side is "production" or "test".
+	Side  string `json:"side"  xml:"side,attr"`
+	Limit int    `json:"limit" xml:"limit,attr"`
+	Total int    `json:"total" xml:"total,attr"`
+	// Status is "violation", "at_limit" or "ok".
+	Status string `json:"status" xml:"status,attr"`
+	// Items is the breakdown in canonical item order: every item that
+	// counts for the unit, an item that never occurred with count 0.
+	Items []Item `json:"items" xml:"items>item"`
+	// Occurrences are nil unless the document explains itself; an
+	// explained unit that counted nothing carries an empty list.
 	Occurrences *[]Occurrence `json:"occurrences,omitempty" xml:"occurrences>occurrence,omitempty"`
 }
 
-// constructs are the unit's counted constructs, and none at all when the
-// document was built without Options.Explain.
+// constructs are the unit's occurrences, none when not explained.
 func (u Unit) constructs() []Occurrence {
 	if u.Occurrences == nil {
 		return nil
@@ -84,142 +78,127 @@ func (u Unit) constructs() []Occurrence {
 	return *u.Occurrences
 }
 
-// Occurrence is one counted construct of a unit: where it is and what it
-// added to the unit's total. Positions are 1-based and EndLine and EndCol
-// point just past the construct, like an editor range, so a plugin can turn
-// one into an inline hint without reparsing the file.
-type Occurrence struct {
-	// Unit repeats the name of the unit the construct belongs to, so a
-	// reader can flatten every occurrence of a file into a single list.
-	Unit string `json:"unit" xml:"unit,attr"`
-	// Metric is the canonical id of the metric the construct was counted
-	// under.
-	Metric string `json:"metric" xml:"metric,attr"`
-	// Line and Col locate the construct's first character.
-	Line int `json:"line" xml:"line,attr"`
-	Col  int `json:"col"  xml:"col,attr"`
-	// EndLine and EndCol point just past its last character.
-	EndLine int `json:"end_line" xml:"end_line,attr"`
-	EndCol  int `json:"end_col"  xml:"end_col,attr"`
-	// Count is how many points the construct adds before weighting: 1 for
-	// most, 2 for a clause pair.
-	Count int `json:"count" xml:"count,attr"`
-	// Score is Count multiplied by the metric's weight: what the construct
-	// contributed to Unit.Total.
-	Score float64 `json:"score" xml:"score,attr"`
+// Item is one line of the breakdown: Count x Points = Subtotal.
+type Item struct {
+	ID       string `json:"id"       xml:"id,attr"`
+	Count    int    `json:"count"    xml:"count,attr"`
+	Points   int    `json:"points"   xml:"points,attr"`
+	Subtotal int    `json:"subtotal" xml:"subtotal,attr"`
 }
 
-// Metric is one metric of one unit. Score is Count multiplied by the weight
-// the configuration gives the metric for that file, so the weight itself is
-// Score divided by Count whenever Count is not zero.
-type Metric struct {
-	// ID is the canonical metric id.
-	ID string `json:"metric" xml:"id,attr"`
-	// Count is the raw number of occurrences, before any weight.
-	Count int `json:"count" xml:"count,attr"`
-	// Score is the weighed contribution of the metric to Unit.Total.
-	Score float64 `json:"score" xml:"score,attr"`
+// Occurrence is one counted construct of a unit. Positions are 1-based and
+// EndLine and EndCol point just past the construct, like an editor range.
+type Occurrence struct {
+	Item    string `json:"item"     xml:"item,attr"`
+	Path    string `json:"path"     xml:"path,attr"`
+	Line    int    `json:"line"     xml:"line,attr"`
+	Col     int    `json:"col"      xml:"col,attr"`
+	EndLine int    `json:"end_line" xml:"end_line,attr"`
+	EndCol  int    `json:"end_col"  xml:"end_col,attr"`
+	Count   int    `json:"count"    xml:"count,attr"`
+	// Points is Count times the points of the item: what the construct
+	// added to Unit.Total.
+	Points int `json:"points" xml:"points,attr"`
+}
+
+// Uncovered is one construct no configured item covers, or one kind of
+// doubt, with its count over the run and its first example.
+type Uncovered struct {
+	Language  string   `json:"language"  xml:"language,attr"`
+	Construct string   `json:"construct" xml:"construct,attr"`
+	Count     int      `json:"count"     xml:"count,attr"`
+	Example   Location `json:"example"   xml:"example"`
+	// Reason is "not_covered" or "doubt".
+	Reason   string `json:"reason"             xml:"reason,attr"`
+	Question string `json:"question,omitempty" xml:"question,attr,omitempty"`
+}
+
+// Location is a file position.
+type Location struct {
+	Path string `json:"path" xml:"path,attr"`
+	Line int    `json:"line" xml:"line,attr"`
 }
 
 // Summary counts the whole run.
 type Summary struct {
-	// Units is every measured unit.
-	Units int `json:"units" xml:"units,attr"`
-	// Violations is the units above their limit.
+	Units      int `json:"units"      xml:"units,attr"`
 	Violations int `json:"violations" xml:"violations,attr"`
+	AtLimit    int `json:"at_limit"   xml:"at_limit,attr"`
 }
 
 // newReport turns a run into the document every format renders. Only the
 // units opts lists reach the document; a file left without a listed unit and
-// without a warning has nothing to say and is dropped. The summary is read
+// without a warning is dropped. The summary and the uncovered list are read
 // from the run itself, so filtering never changes what was measured.
 func newReport(res analyze.RunResult, opts Options) Report {
 	files := make([]File, 0, len(res.Files))
 	for _, f := range res.Files {
-		units := listedUnits(f, opts)
-		if len(units) == 0 && len(f.Warnings) == 0 {
-			continue
+		if units := listedUnits(f, opts); len(units) > 0 || len(f.Warnings) > 0 {
+			files = append(files, newFile(f, units, opts))
 		}
-		files = append(files, newFile(f, units, opts))
 	}
 	return Report{
-		Root:      res.Root,
-		Blocked:   res.Blocked,
-		Filter:    filterName(opts),
-		Explain:   opts.Explain,
-		Partial:   res.Partial,
-		ElapsedMS: res.Elapsed.Milliseconds(),
-		Files:     files,
-		Warnings:  res.Warnings,
-		Summary:   Summary{Units: res.UnitCount(), Violations: res.Violations()},
+		Root: res.Root, Blocked: res.Blocked, Filter: filterName(opts), Explain: opts.Explain,
+		Partial: res.Partial, ElapsedMS: res.Elapsed.Milliseconds(), Files: files,
+		Uncovered: newUncovered(res.Uncovered), Warnings: res.Warnings,
+		Summary: Summary{Units: res.UnitCount(), Violations: res.Violations(), AtLimit: res.AtLimit()},
 	}
 }
 
-// newFile turns one weighed file into its document entry, listing the units
-// the filter kept.
+// newFile turns one file into its document entry, listing the units the
+// filter kept.
 func newFile(f analyze.FileReport, listed []analyze.UnitReport, opts Options) File {
 	units := make([]Unit, 0, len(listed))
 	for _, u := range listed {
 		units = append(units, newUnit(u, opts))
 	}
-	return File{
-		Path:     f.Path,
-		Language: string(f.Language),
-		Units:    units,
-		Warnings: f.Warnings,
-	}
+	return File{Path: f.Path, Language: string(f.Language), Units: units, Warnings: f.Warnings}
 }
 
-// newUnit turns one weighed unit into its document entry, its metrics
-// ordered by config.Metrics() so every format lists them the same way.
+// newUnit turns one scored unit into its document entry.
 func newUnit(u analyze.UnitReport, opts Options) Unit {
-	metrics := make([]Metric, 0, len(u.Counts))
-	for _, id := range config.Metrics() {
-		count, ok := u.Counts[id]
-		if !ok {
-			continue
-		}
-		metrics = append(metrics, Metric{ID: string(id), Count: count, Score: u.Scores[id]})
-	}
 	return Unit{
-		Name:        u.Name,
-		Kind:        u.Kind,
-		Line:        u.Line,
-		Col:         u.Col,
-		Total:       u.Total,
-		Limit:       u.Limit,
-		Exceeds:     u.Exceeds,
-		Metrics:     metrics,
-		Occurrences: newOccurrences(u, opts),
+		Name: u.Name, Kind: u.Kind, Files: u.Files, Line: u.Line, Col: u.Col,
+		Side: string(u.Side), Limit: u.Limit, Total: u.Total, Status: string(u.Status),
+		Items: newItems(u.Items), Occurrences: newOccurrences(u, opts),
 	}
 }
 
-// newOccurrences lists the constructs opts asks for: nil unless Explain is
-// set, so a document that was not asked to explain carries no occurrence
-// field at all, and an empty list for an explained unit that counted
-// nothing.
+func newItems(items []analyze.ItemScore) []Item {
+	out := make([]Item, len(items))
+	for i, s := range items {
+		out[i] = Item{ID: string(s.Item), Count: s.Count, Points: s.Points, Subtotal: s.Subtotal}
+	}
+	return out
+}
+
+// newOccurrences lists the occurrences opts asks for: nil unless Explain
+// is set, and an empty list for an explained unit that counted nothing.
 func newOccurrences(u analyze.UnitReport, opts Options) *[]Occurrence {
 	if !opts.Explain {
 		return nil
 	}
 	out := make([]Occurrence, 0, len(u.Occurrences))
 	for _, o := range u.Occurrences {
-		out = append(out, newOccurrence(u.Name, o))
+		out = append(out, newOccurrence(o))
 	}
 	return &out
 }
 
-// newOccurrence turns one weighed construct into its document entry,
-// repeating the name of the unit it belongs to.
-func newOccurrence(unit string, o analyze.OccurrenceReport) Occurrence {
+func newOccurrence(o analyze.OccurrenceReport) Occurrence {
 	return Occurrence{
-		Unit:    unit,
-		Metric:  string(o.Metric),
-		Line:    o.Line,
-		Col:     o.Col,
-		EndLine: o.EndLine,
-		EndCol:  o.EndCol,
-		Count:   o.Count,
-		Score:   o.Score,
+		Item: string(o.Item), Path: o.Path, Line: o.Line, Col: o.Col,
+		EndLine: o.EndLine, EndCol: o.EndCol, Count: o.Count, Points: o.Points,
 	}
+}
+
+func newUncovered(list []analyze.Uncovered) []Uncovered {
+	out := make([]Uncovered, len(list))
+	for i, u := range list {
+		out[i] = Uncovered{
+			Language: string(u.Language), Construct: string(u.Construct), Count: u.Count,
+			Example: Location{Path: u.Example.Path, Line: u.Example.Line}, Reason: u.Reason, Question: u.Question,
+		}
+	}
+	return out
 }

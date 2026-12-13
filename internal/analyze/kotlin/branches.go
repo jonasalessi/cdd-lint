@@ -3,112 +3,58 @@ package kotlin
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
-	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// controlFlow charges the branch, condition and exception metrics.
-//
-// An `if` is one branch and its `else` another, unless that `else` opens
-// another `if`, which charges itself (FR-10). A `when` entry is one branch
-// however many values its condition lists; the `else` entry is none. A
-// `?.` only guards one access against null and `!!` asserts, so neither is
-// a branch, and neither are `try`, `return`, `break`, `continue` and
-// `throw`.
-type controlFlow struct {
-	g          *grammar
-	l          *ledger
-	conditions *conditions
+// ifExpression counts an `if`, used as a statement or as an expression, or
+// an `else if` when it is the branch after another `if`'s `else`, and the
+// final `else`. Each sits on its keyword, so if-else is 2.
+func ifExpression(c *collector, n *ts.Node) {
+	construct := config.ConstructIf
+	if isElseIf(c.g, n) {
+		construct = config.ConstructElseIf
+	}
+	c.Count(config.ItemConditionalBranch, construct, n.Child(0))
+	if alternative := alternativeOf(c.g, n); alternative != nil && c.g.kindOf(alternative) != kindIfExpression {
+		c.Count(config.ItemConditionalBranch, config.ConstructElse, nodeOr(alternative.PrevSibling(), alternative))
+	}
 }
 
-// newControlFlow returns the control-flow rules charging l.
-func newControlFlow(g *grammar, l *ledger) *controlFlow {
-	return &controlFlow{g: g, l: l, conditions: newConditions(g, l)}
+// alternativeOf returns the branch after `else`. The grammar has no field
+// for either branch: an `if` with an `else` holds two branches beside its
+// condition.
+func alternativeOf(g *grammar, n *ts.Node) *ts.Node {
+	branches := g.code(n)
+	if len(branches) < 3 {
+		return nil
+	}
+	return &branches[len(branches)-1]
 }
 
-// count charges n when k is a control-flow construct, reporting whether it
-// was one.
-func (f *controlFlow) count(k kind, n *ts.Node) bool {
-	switch k {
-	case kindIfExpression:
-		f.l.charge(config.MetricCodeBranch, n)
-		f.countElse(n)
-	case kindWhenEntry:
-		if n.ChildByFieldId(f.g.fields.condition) != nil {
-			f.l.charge(config.MetricCodeBranch, n)
-		}
-	case kindForStatement:
-		f.l.charge(config.MetricCodeBranch, n)
-		f.countLoopBinding(n)
-	case kindWhileStatement, kindDoWhileStatement:
-		f.l.charge(config.MetricCodeBranch, n)
-	case kindBinaryExpression:
-		f.conditions.count(n)
-	case kindTryExpression:
-		f.countTryBody(n)
-	case kindCatchBlock, kindFinallyBlock:
-		f.l.charge(config.MetricExceptionHandling, n)
-	default:
+// isElseIf reports whether the `if` n is the alternative of its parent.
+func isElseIf(g *grammar, n *ts.Node) bool {
+	parent := n.Parent()
+	if g.kindOf(parent) != kindIfExpression {
 		return false
 	}
-	return true
+	alternative := alternativeOf(g, parent)
+	return alternative != nil && alternative.Id() == n.Id()
 }
 
-// countTryBody charges the block a `try` guards. The occurrence sits on the
-// block rather than on the whole try_expression, whose range would cover
-// the catch and finally blocks charged beside it. The grammar has no body
-// field, so the block is the first named child of that kind.
-func (f *controlFlow) countTryBody(n *ts.Node) {
-	f.l.charge(config.MetricExceptionHandling, nodeOr(f.g.childOfKind(n, kindBlock), n))
+// whenEntry counts one `when` arm, the `else` arm included, however many
+// values its condition lists.
+func whenEntry(c *collector, n *ts.Node) {
+	construct := config.ConstructDefault
+	if n.ChildByFieldId(c.g.fields.condition) != nil {
+		construct = config.ConstructCase
+	}
+	c.Count(config.ItemSwitchCase, construct, n.Child(0))
 }
 
-// countLoopBinding charges the binding of a `for` loop as one method-level
-// temporary variable, which is what docs/cdd.md counts and what TypeScript
-// charges for a `for…of` binding. The charge is one per statement even
-// when the binding destructures, and it points at that binding, the
-// closest the grammar has to the declaration the loop never gets.
-func (f *controlFlow) countLoopBinding(n *ts.Node) {
-	for _, child := range treesitter.NamedChildren(n) {
-		binding := child
-		switch f.g.kindOf(&binding) {
-		case kindVariableDeclaration, kindMultiVariableDeclaration:
-			f.l.charge(config.MetricLocalVariable, &binding)
-			return
-		}
+// nodeOr returns n when the grammar gave one and fallback otherwise.
+func nodeOr(n, fallback *ts.Node) *ts.Node {
+	if n == nil {
+		return fallback
 	}
-}
-
-// countElse charges the `else` branch of an if_expression, from the keyword
-// to the end of the branch, unless the branch is itself an `if`: that one
-// already charged itself, so `if / else if / else` is 3 and not 4. The
-// grammar has no else clause node and no alternative field, so the branch
-// is the code sibling after the anonymous `else` token.
-func (f *controlFlow) countElse(n *ts.Node) {
-	keyword := findToken(n, f.g.tokens.elseKeyword)
-	if keyword == nil {
-		return
-	}
-	branch := f.nextCode(keyword)
-	if branch == nil {
-		f.l.charge(config.MetricCodeBranch, keyword)
-		return
-	}
-	if f.g.kindOf(branch) == kindIfExpression {
-		return
-	}
-	start, end := treesitter.SpanOf(keyword), treesitter.SpanOf(branch)
-	f.l.chargeSpan(config.MetricCodeBranch, treesitter.Span{
-		Line: start.Line, Col: start.Col, EndLine: end.EndLine, EndCol: end.EndCol,
-	})
-}
-
-// nextCode returns the first named sibling after n that is not a comment,
-// nil when there is none.
-func (f *controlFlow) nextCode(n *ts.Node) *ts.Node {
-	for s := n.NextNamedSibling(); s != nil; s = s.NextNamedSibling() {
-		if k := f.g.kindOf(s); k != kindLineComment && k != kindBlockComment {
-			return s
-		}
-	}
-	return nil
+	return n
 }

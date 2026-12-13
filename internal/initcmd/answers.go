@@ -5,6 +5,7 @@
 package initcmd
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -20,45 +21,47 @@ type Answers struct {
 	// LegacyMode is the enforcement mode; "" means the default for
 	// ProjectType.
 	LegacyMode string
-	// Limit is the ICP limit for every language; 0 means
-	// config.DefaultLimit(ProjectType).
+	// Limit is the ICP limit for every language; 0 means the language
+	// default for a greenfield project and config.DefaultLimit for legacy.
 	Limit int
-	// Metrics are the selected metric ids applied to every language; nil
-	// means config.DefaultSelection().
-	Metrics []config.MetricID
-	// MetricsByLanguage is the per-language selection made by the
-	// interview. A language missing from the map falls back to Metrics or
-	// the default selection.
-	MetricsByLanguage map[config.Language][]config.MetricID
-	// Weights overrides the default weight of selected metrics; a missing
-	// id keeps config.DefaultWeight.
-	Weights map[config.MetricID]float64
+	// Items narrows every language to these item ids; nil keeps each
+	// language's default items.
+	Items []config.ItemID
+	// ItemsByLanguage is the per-language selection made by the interview.
+	// A language missing from the map falls back to Items or its defaults.
+	ItemsByLanguage map[config.Language][]config.ItemID
+	// Points overrides the points of selected items.
+	Points map[config.ItemID]int
 	// Packages are the internal package prefixes.
 	Packages []string
 	// PackagesByLanguage is the per-language prefix list made by the
 	// interview or detection; Build merges it with Packages.
 	PackagesByLanguage map[config.Language][]string
-	// DefaultExcludes adds each language's spec DefaultExcludes when true.
+	// DefaultExcludes adds each language's default excludes when true.
 	DefaultExcludes bool
 	// Timeout is the analysis budget; 0 means config.DefaultTimeout().
 	Timeout time.Duration
 }
 
-// SeedMetrics returns the metric ids the interview pre-checks for spec: the
-// global Metrics list when given, otherwise config.DefaultSelection(),
-// filtered to what the language's analyzer can count, order preserved.
-func SeedMetrics(a Answers, spec config.LanguageSpec) []config.MetricID {
-	seed := a.Metrics
-	if len(seed) == 0 {
-		seed = config.DefaultSelection()
-	}
-	var out []config.MetricID
-	for _, id := range seed {
-		if spec.IsApplicable(id) {
+// SeedItems returns the item ids the interview pre-checks for spec: the
+// global Items list when given, otherwise the language's default items,
+// filtered to what the language supports, in the language's order.
+func SeedItems(a Answers, spec config.LanguageSpec) []config.ItemID {
+	var out []config.ItemID
+	for _, id := range spec.Items {
+		if seeded(a.Items, spec, id) {
 			out = append(out, id)
 		}
 	}
 	return out
+}
+
+func seeded(items []config.ItemID, spec config.LanguageSpec, id config.ItemID) bool {
+	if len(items) == 0 {
+		_, ok := spec.Defaults.Items[id]
+		return ok
+	}
+	return slices.Contains(items, id)
 }
 
 // SeedPackages returns the prefixes the interview pre-fills for lang: the

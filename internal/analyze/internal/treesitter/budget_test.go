@@ -77,3 +77,20 @@ func TestParseOutOfTime(t *testing.T) {
 	require.NoError(t, err)
 	tree.Close()
 }
+
+// TestParseStoppedByTheDeadlineEndsTheRun treats a parse that ran out of a
+// budget the deadline cut short as the end of the run, even before the
+// context reports it, so the run reports what it measured.
+func TestParseStoppedByTheDeadlineEndsTheRun(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	require.ErrorIs(t, parseStopped(ctx, time.Millisecond), context.DeadlineExceeded)
+}
+
+// TestParseStoppedByItsOwnBudgetFails keeps a file that outlasts the whole
+// parse budget an error of that file.
+func TestParseStoppedByItsOwnBudgetFails(t *testing.T) {
+	err := parseStopped(context.Background(), ParseBudget)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, context.DeadlineExceeded)
+}

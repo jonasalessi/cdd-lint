@@ -70,7 +70,7 @@ func TestCheckAgentOverLimitFeedsBack(t *testing.T) { // TC-A4
 	stdout, stderr, code := runCddIn(t, dir, claudeEvent(t, dir, "src/order-service.ts"), "check", "--agent", "claude")
 	assert.Equal(t, 2, code)
 	assert.Empty(t, stdout)
-	assert.Contains(t, stderr, "cdd check: FAIL violations=1 units=1")
+	assert.Contains(t, stderr, "cdd check: FAIL violations=1 at_limit=0 units=1")
 	assert.Contains(t, stderr, violationLabel+" src/order-service.ts:1:8 class OrderService")
 }
 

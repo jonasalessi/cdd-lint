@@ -58,7 +58,7 @@ func TestInitHelpFlagSet(t *testing.T) {
 	require.Equal(t, 0, code)
 	for _, flag := range []string{
 		"--force", "--languages strings", "--project-type string", "--legacy-mode string",
-		"--limit int", "--metrics strings", "--weight strings", "--packages strings",
+		"--limit int", "--items strings", "--points strings", "--packages strings",
 		"--no-default-excludes", "--timeout duration", "--scan-timeout duration",
 		"--yes", "--output string",
 	} {

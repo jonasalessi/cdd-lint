@@ -1,0 +1,112 @@
+package java
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/jonasalessi/cdd-lint/internal/config"
+)
+
+func TestIfElseIfElseIsThreeBranches(t *testing.T) {
+	u := inClass(t, "int f(int x) { if (x > 1) { return 1; } else if (x > 0) { return 2; } else { return 3; } }")
+	assert.Equal(t, 3, count(u, config.ItemConditionalBranch))
+}
+
+func TestStackedCaseLabelsAndDefaultAreThree(t *testing.T) {
+	u := inClass(t, "int f(int k) { switch (k) { case 1: case 2: return 1; default: return 0; } }")
+	assert.Equal(t, 3, count(u, config.ItemSwitchCase))
+}
+
+func TestArrowCaseListAndDefaultAreTwo(t *testing.T) {
+	u := inClass(t, "int f(int k) { return switch (k) { case 1, 2 -> 1; default -> 0; }; }")
+	assert.Equal(t, 2, count(u, config.ItemSwitchCase))
+}
+
+func TestCaseGuardIsSightedNotCounted(t *testing.T) {
+	res := measure(t, "class Sample { int f(Object o) {\n"+
+		"return switch (o) { case String s when s.isEmpty() -> 1; default -> 0; }; } }")
+	assert.Equal(t, 2, count(unitNamed(t, res, "Sample"), config.ItemSwitchCase))
+	assert.Equal(t, 1, sighted(res, config.ConstructCaseGuard))
+}
+
+func TestTernaryIsOneConditionalExpression(t *testing.T) {
+	u := inClass(t, "int f(boolean a) { return a ? 1 : 2; }")
+	assert.Equal(t, 1, count(u, config.ItemConditionalExpression))
+	assert.Equal(t, 0, count(u, config.ItemConditionalBranch))
+}
+
+func TestNestedForIsTwoLoopsAndOneNestedLoop(t *testing.T) {
+	u := inClass(t, "void f(int[][] m) { for (int[] r : m) { for (int x : r) { } } }")
+	assert.Equal(t, 2, count(u, config.ItemLoop))
+	assert.Equal(t, 1, count(u, config.ItemNestedLoop))
+}
+
+func TestLoopInALambdaInsideALoopIsNotNested(t *testing.T) {
+	u := inClass(t, "void f(int n) { while (n > 0) { Runnable r = () -> { for (;;) { } }; } }")
+	assert.Equal(t, 2, count(u, config.ItemLoop))
+	assert.Equal(t, 0, count(u, config.ItemNestedLoop))
+}
+
+func TestStreamCallIsNoLoop(t *testing.T) {
+	res := measure(t, "class Sample { void f(java.util.List<String> xs) { xs.forEach(h); } }")
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemLoop))
+	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration), "no function argument covers it")
+}
+
+func TestLogicalOperatorsCountPerOperator(t *testing.T) {
+	u := inClass(t, "boolean f(boolean a, boolean b, boolean c) { return a && b || !c & a; }")
+	assert.Equal(t, 2, count(u, config.ItemLogicalOperator))
+}
+
+func TestTryCatchFinallyIsThree(t *testing.T) {
+	u := inClass(t, "void f() { try { g(); } catch (RuntimeException e) { } finally { } }")
+	assert.Equal(t, 3, count(u, config.ItemExceptionHandling))
+}
+
+func TestMultiCatchAndResourcesCountAsBlocks(t *testing.T) {
+	u := inClass(t, "void f() { try (var r = open()) { } catch (A | B e) { throw new X(e); } }")
+	assert.Equal(t, 2, count(u, config.ItemExceptionHandling), "try with resources plus one multi-catch")
+}
+
+func TestThrowAndThrowsAreSightedNotCounted(t *testing.T) {
+	res := measure(t, "class Sample { void f() throws Exception { throw new Exception(); } }")
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemExceptionHandling))
+	assert.Equal(t, 2, sighted(res, config.ConstructThrow))
+}
+
+func TestMethodReferenceArgumentIsOneFunctionArgument(t *testing.T) {
+	u := inClass(t, "void f(java.util.List<String> xs) { xs.forEach(System.out::println); }")
+	assert.Equal(t, 1, count(u, config.ItemFunctionArgument))
+}
+
+func TestLambdaAndAnonymousClassArgumentsCount(t *testing.T) {
+	u := inClass(t, "void f(Executor e, java.util.List<String> xs) {\n"+
+		"xs.removeIf(x -> x.isEmpty());\ne.execute(new Runnable() { public void run() { } }); }")
+	assert.Equal(t, 2, count(u, config.ItemFunctionArgument))
+}
+
+func TestReturnedAnonymousClassIsNeitherInheritanceNorArgument(t *testing.T) {
+	res := measure(t, "class Sample { Runnable keep() { return new Runnable() { public void run() { } }; } }")
+	u := unitNamed(t, res, "Sample")
+	assert.Equal(t, 0, count(u, config.ItemInheritance))
+	assert.Equal(t, 0, count(u, config.ItemFunctionArgument))
+	assert.Equal(t, 1, sighted(res, config.ConstructAnonymousClass))
+}
+
+func TestStoredLambdaIsNoFunctionArgument(t *testing.T) {
+	u := inClass(t, "Runnable r = () -> { };")
+	assert.Equal(t, 0, count(u, config.ItemFunctionArgument))
+}
+
+func TestImplementsAndInterfaceExtendsAreSightedNotInheritance(t *testing.T) {
+	res := measure(t, "class Sample implements A, B { }\ninterface I extends J { }\n")
+	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemInheritance))
+	assert.Equal(t, 2, sighted(res, config.ConstructImplements))
+	assert.Equal(t, 1, sighted(res, config.ConstructInterfaceExtends))
+}
+
+func TestLocalVariablesKeepTheirRule(t *testing.T) {
+	u := inClass(t, "int a, b;\nvoid f(int p) { int c = 1; for (int x : xs) { } try (var r = open()) { } }")
+	assert.Equal(t, 5, count(u, config.ItemLocalVariable), "two fields, a local, a for-each binding, a resource")
+}

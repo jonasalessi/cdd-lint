@@ -1,10 +1,11 @@
 // Package jvm holds what the Java and Kotlin analyzers share because it is
-// about the JVM rather than about one language: the package-prefix detection
-// in this file, since both declare packages the same way, and the coupling
-// classification and per-unit attribution in imports.go, since both import
-// qualified paths. Which paths are standard library differs per language, so
-// each analyzer passes its own predicate. Grammar walking stays with each
-// analyzer.
+// about the JVM rather than about one language: the package-prefix
+// detection of Prefixes, the facts both collect (File, Segment, Ref,
+// Import), and the Resolve step that groups segments into units and resolves
+// names against the project table in the compiler's order. Which types are
+// standard library and which a file imports by default differ per
+// language, so each analyzer passes its own Platform. Grammar walking stays
+// with each analyzer.
 package jvm
 
 import (
@@ -99,66 +100,4 @@ func declaredPackage(path string) string {
 		}
 	}
 	return ""
-}
-
-// commonPrefixes reduces package names to the shortest prefixes that still
-// tell project areas apart: the longest shared segment prefix plus one more
-// segment per branch. {com.acme.billing.api, com.acme.billing.db,
-// com.acme.shared} becomes {com.acme.billing, com.acme.shared}.
-func commonPrefixes(names []string) []string {
-	if len(names) <= 1 {
-		return names
-	}
-	segs := make([][]string, len(names))
-	for i, name := range names {
-		segs[i] = strings.Split(name, ".")
-	}
-	shared := segs[0]
-	for _, s := range segs[1:] {
-		shared = sharedSegments(shared, s)
-	}
-	if len(shared) == 0 {
-		return groupByFirstSegment(names)
-	}
-	prefix := strings.Join(shared, ".")
-	var out []string
-	seen := map[string]bool{}
-	for _, s := range segs {
-		branch := prefix
-		if len(s) > len(shared) {
-			branch = prefix + "." + s[len(shared)]
-		}
-		if !seen[branch] {
-			seen[branch] = true
-			out = append(out, branch)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-// groupByFirstSegment splits names that share nothing into groups by their
-// first segment and reduces each group on its own.
-func groupByFirstSegment(names []string) []string {
-	groups := map[string][]string{}
-	for _, name := range names {
-		first, _, _ := strings.Cut(name, ".")
-		groups[first] = append(groups[first], name)
-	}
-	var out []string
-	for _, first := range slices.Sorted(maps.Keys(groups)) {
-		out = append(out, commonPrefixes(groups[first])...)
-	}
-	return out
-}
-
-// sharedSegments returns the longest common prefix of two segment lists.
-func sharedSegments(a, b []string) []string {
-	n := min(len(a), len(b))
-	for i := range n {
-		if a[i] != b[i] {
-			return a[:i]
-		}
-	}
-	return a[:n]
 }

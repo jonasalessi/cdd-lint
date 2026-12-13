@@ -43,7 +43,7 @@ func TimeoutMicros(d time.Duration) uint64 {
 // one and by ParseBudget when there is not. The parser must already be set
 // to its grammar. A parse that does not finish in time leaves the parser
 // reset, so the next file starts from the beginning instead of resuming this
-// one, and reports the context's error when the context is what ran out.
+// one.
 func Parse(ctx context.Context, parser *ts.Parser, src []byte) (*ts.Tree, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -52,14 +52,25 @@ func Parse(ctx context.Context, parser *ts.Parser, src []byte) (*ts.Tree, error)
 	// the binding's context-aware entry point dereferences a cancellation
 	// flag the caller never set. The timeout is derived from the deadline,
 	// so a run that is running out of time does not wait for a whole file.
-	parser.SetTimeoutMicros(TimeoutMicros(Budget(ctx)))
+	budget := Budget(ctx)
+	parser.SetTimeoutMicros(TimeoutMicros(budget))
 	tree := parser.Parse(src, nil)
 	if tree == nil {
 		parser.Reset()
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("parsing did not finish within %s", Budget(ctx))
+		return nil, parseStopped(ctx, budget)
 	}
 	return tree, nil
+}
+
+// parseStopped says why a parse given budget returned no tree. A budget the
+// caller's deadline cut short means the run ran out of time, even when the
+// parser's clock got there before the context's did.
+func parseStopped(ctx context.Context, budget time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if budget < ParseBudget {
+		return fmt.Errorf("parsing did not finish within %s: %w", budget, context.DeadlineExceeded)
+	}
+	return fmt.Errorf("parsing did not finish within %s", budget)
 }

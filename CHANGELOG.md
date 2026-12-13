@@ -11,6 +11,85 @@ major is still 0). Each entry ends with the issue or PR it came from.
 
 ## [Unreleased]
 
+### Added
+
+- A unit with an ICP equal to its limit has the status `at_limit`. It is
+  listed with the violations and never fails the run.
+- The report lists the constructs that appear in the code and that no
+  configured item covers (`not_covered`), and the constructs that the
+  analyzer could not classify (`doubt`), each with a count, one example
+  and, for a doubt, a question. A doubt is never counted.
+- Test units are measured against `test-icp-limits`, or against
+  `icp-limits` when it is not set, in place of being excluded. The new
+  `tests` key holds the test globs, and `exclude` wins over it.
+- An item can apply to one side only:
+  `function_argument: {points: 1, applies_to: production}`.
+- New items `switch_case`, `conditional_expression`, `loop`,
+  `nested_loop`, `logical_operator`, `optional_chaining`, `error_check`
+  (Go), `contextual_coupling`, `function_argument` and
+  `framework_coupling`.
+- A root run warns once about each `cdd.config.yaml` in a subdirectory
+  that `exclude` does not cover, and ignores it.
+- Each unit in the report carries its kind, its files, its side, its limit
+  and its status, and each occurrence carries its file.
+
+### Changed
+
+- **Breaking:** the configuration has schema version 2. A version 1 file is
+  refused with a message to run `cdd init` again.
+- **Breaking:** each language has a required `units` setting, `type` or
+  `file`. With `type`, a unit is a top-level type with all its members,
+  also members in other files, such as Go methods. All code outside types
+  in a file is one unit, `<file> (outside types)`, module-level constants,
+  variables and statements included. A top-level function is no longer a
+  unit by itself.
+- **Breaking:** `items` replaces `metrics`. Each construct is its own item,
+  with whole-number points of 0 or more. Float weights are refused.
+- **Breaking:** new counting rules: `a && b` is 1,
+  `default` counts 1, Java `case A: case B:` is 2, `??` and `?.` count
+  only in `optional_chaining`, `&&=` and `||=` are doubts, and a Go
+  `if err != nil { return err }` is an `error_check` when that item is
+  configured.
+- **Breaking:** `contextual_coupling` counts 1 per distinct project type
+  that the unit names. Same-package types count without an import, Java
+  and Kotlin types count across the two languages, an inline fully
+  qualified Java name counts, and project functions and constants are not
+  coupling.
+- **Breaking:** `function_argument` counts a function passed as a call
+  argument at the call site, also a name that provably holds a function.
+  A lambda that is not an argument, a JSX prop and the target of Go `go`
+  and `defer` do not count.
+- **Breaking:** `inheritance` counts only `extends` of a project class.
+  `implements`, interface `extends`, Go embedding and anonymous classes do
+  not count.
+- **Breaking:** `cdd init` writes a new template for each language. The
+  greenfield default limit is 7 in place of 10, and the test limit is 10.
+- **Breaking:** `cdd init --items` and `--points id=N` replace `--metrics`
+  and `--weight id=value`.
+- **Breaking:** the JSON and XML reports have version 2 of the editor
+  contract: integer totals, an `items` breakdown with points and
+  subtotals, occurrences with `item`, `path` and `points`, a `status` per
+  unit, an `uncovered` list and `at_limit` in the summary. The console
+  report shows violations, then units at their limit, then the uncovered
+  list.
+- A run on some files reports every unit that has code in those files,
+  counted whole, and lists the uncovered constructs of those units only,
+  so it gives the same verdict as a full run.
+  `cdd check --agent claude` gives the same verdict as CI.
+
+### Removed
+
+- **Breaking:** the metric ids `code_branch`, `condition`, `lambda`,
+  `internal_coupling` and `external_coupling`.
+- **Breaking:** the minimum of three metrics per language. One item is
+  enough.
+
+### Fixed
+
+- A run whose timeout elapses while a TypeScript, Java or Kotlin file is
+  being parsed reports what it measured and exits 2. Before, it could
+  stop with exit 1 and no report, naming the file being parsed.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

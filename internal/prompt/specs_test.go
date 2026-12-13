@@ -6,9 +6,8 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// Synthetic languages. alpha cannot count exceptions or inheritance and has
-// its own branch wording; beta and gamma count everything and share their
-// exclude globs; delta has no display name and no package example.
+// Synthetic languages. alpha is Go-like with its own branch wording; beta
+// and gamma are JVM-like and share their exclude globs; delta has no display name and no package example.
 const (
 	langAlpha config.Language = "alpha"
 	langBeta  config.Language = "beta"
@@ -20,36 +19,38 @@ func noPackages(context.Context, string) ([]string, error) { return nil, nil }
 
 func alphaSpec() config.LanguageSpec {
 	return config.LanguageSpec{
-		ID:              langAlpha,
-		DisplayName:     "Alpha",
-		Extensions:      []string{".alpha"},
-		NotApplicable:   []config.MetricID{config.MetricExceptionHandling, config.MetricInheritance},
-		DefaultExcludes: []string{"**/*_test.alpha", "vendor/**"},
-		Descriptions:    map[config.MetricID]string{config.MetricCodeBranch: "if/else, switch/select, for"},
-		PackageExample:  "example.com/acme/api",
-		DetectPackages:  noPackages,
+		ID:             langAlpha,
+		DisplayName:    "Alpha",
+		Extensions:     []string{".alpha"},
+		Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemErrorCheck, config.ItemLoop},
+		Defaults:       config.Defaults{Exclude: []string{"**/vendor/**"}},
+		Descriptions:   map[config.ItemID]string{config.ItemConditionalBranch: "if, else if, else"},
+		PackageExample: "example.com/acme/api",
+		DetectPackages: noPackages,
 	}
 }
 
 func betaSpec() config.LanguageSpec {
 	return config.LanguageSpec{
-		ID:              langBeta,
-		DisplayName:     "Beta",
-		Extensions:      []string{".beta"},
-		DefaultExcludes: []string{"**/src/test/**", "**/build/**"},
-		PackageExample:  "com.acme.app",
-		DetectPackages:  noPackages,
+		ID:             langBeta,
+		DisplayName:    "Beta",
+		Extensions:     []string{".beta"},
+		Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemInheritance},
+		Defaults:       config.Defaults{Exclude: []string{"**/target/**", "**/build/**"}},
+		PackageExample: "com.acme.app",
+		DetectPackages: noPackages,
 	}
 }
 
 func gammaSpec() config.LanguageSpec {
 	return config.LanguageSpec{
-		ID:              langGamma,
-		DisplayName:     "Gamma",
-		Extensions:      []string{".gamma"},
-		DefaultExcludes: []string{"**/src/test/**", "**/build/**"},
-		PackageExample:  "com.acme.app",
-		DetectPackages:  noPackages,
+		ID:             langGamma,
+		DisplayName:    "Gamma",
+		Extensions:     []string{".gamma"},
+		Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemInheritance},
+		Defaults:       config.Defaults{Exclude: []string{"**/target/**", "**/build/**"}},
+		PackageExample: "com.acme.app",
+		DetectPackages: noPackages,
 	}
 }
 

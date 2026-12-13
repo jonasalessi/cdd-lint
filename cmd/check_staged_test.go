@@ -71,7 +71,7 @@ func TestCheckStagedAnalyzesOnlyTheStagedFiles(t *testing.T) { // TC-S5
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--staged", "--all")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "cdd check: PASS violations=0 units=1")
+	assert.Contains(t, stdout, "cdd check: PASS violations=0 at_limit=0 units=1")
 	assert.Contains(t, stdout, "class Staged")
 	assert.NotContains(t, stdout, "OrderService", "an unstaged file is not part of the commit")
 }
@@ -83,7 +83,7 @@ func TestCheckStagedOverLimitBlocks(t *testing.T) { // TC-S6
 
 	stdout, _, code := runCdd(t, dir, "check", "--staged")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stdout, "cdd check: FAIL violations=1 units=1")
+	assert.Contains(t, stdout, "cdd check: FAIL violations=1 at_limit=0 units=1")
 	assert.Contains(t, stdout, violationLabel+" src/order-service.ts:1:8 class OrderService")
 }
 
@@ -111,7 +111,7 @@ func TestCheckStagedConfigInASubdirectory(t *testing.T) { // TC-S8
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--staged", "--all", "--config", "sub/cdd.config.yaml")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "unit: src/inside.ts:1:8 class Inside")
+	assert.Contains(t, stdout, unitLabel+" src/inside.ts:1:8 class Inside")
 	assert.NotContains(t, stdout, "Outside", "a staged file outside the configuration's directory is dropped")
 }
 
@@ -126,7 +126,7 @@ func TestCheckStagedFromASubdirectory(t *testing.T) { // TC-S9
 
 	stdout, stderr, code := runCdd(t, sub, "check", "--staged", "--all")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "unit: src/inside.ts:1:8 class Inside")
+	assert.Contains(t, stdout, unitLabel+" src/inside.ts:1:8 class Inside")
 }
 
 func TestCheckStagedJSONMatchesAnExplicitRun(t *testing.T) { // TC-S10

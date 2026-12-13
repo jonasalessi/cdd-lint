@@ -1,0 +1,138 @@
+package golang
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/config"
+)
+
+// shortAssignErrorCheck is the plain early return of the Go template.
+const shortAssignErrorCheck = `func f() error {
+	if err := g(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func g() error { return nil }
+`
+
+func TestErrorCheckWithShortAssignmentIsOneErrorCheckAndNoBranch(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(shortAssignErrorCheck)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        1,
+		config.ItemConditionalBranch: 0,
+	})
+}
+
+func TestErrorCheckIsABranchWhenErrorCheckIsNotConfigured(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(shortAssignErrorCheck)}, withoutItem(config.ItemErrorCheck))
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 1,
+	})
+}
+
+func TestErrorCheckWithElseIsABranchOnly(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(err error) int {
+	if err != nil {
+		return 1
+	} else {
+		return 0
+	}
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 2,
+	})
+}
+
+func TestErrorCheckWithTwoStatementsIsABranch(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(err error) error {
+	if err != nil {
+		println(err)
+		return err
+	}
+	return nil
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 1,
+	})
+}
+
+func TestErrorCheckWithALogicalConditionIsABranch(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(err error, ok bool) error {
+	if err != nil && ok {
+		return err
+	}
+	return nil
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 1,
+		config.ItemLogicalOperator:   1,
+	})
+}
+
+func TestErrorCheckOnAParameterDeclaredAsError(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(failure error) error {
+	if failure != nil {
+		return failure
+	}
+	return nil
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        1,
+		config.ItemConditionalBranch: 0,
+	})
+}
+
+func TestErrorCheckOnTheLastResultOfACall(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f() (int, error) {
+	n, failure := g()
+	if failure != nil {
+		return 0, failure
+	}
+	return n, nil
+}
+
+func g() (int, error) { return 0, nil }
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck: 1,
+	})
+}
+
+func TestUnprovenErrorCheckIsABranchAndADoubt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(p *int) int {
+	if p != nil {
+		return *p
+	}
+	return 0
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 1,
+	})
+	doubt, ok := uncovered(res, config.ConstructErrorCheck)
+	require.True(t, ok, "the unproven error check is a doubt")
+	assert.Equal(t, 1, doubt.Count)
+	assert.Contains(t, doubt.Question, "is p an error?")
+}

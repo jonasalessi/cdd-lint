@@ -34,11 +34,10 @@ func TestFormatDuration(t *testing.T) {
 	}
 }
 
-func TestFormatWeight(t *testing.T) {
-	tests := map[float64]string{1: "1.0", 0.5: "0.5", 0.25: "0.25", 10: "10.0", 1.5: "1.5"}
-	for in, want := range tests {
-		assert.Equal(t, want, formatWeight(in))
-	}
+func TestFormatSetting(t *testing.T) {
+	assert.Equal(t, "1", formatSetting(both(1)))
+	assert.Equal(t, "0", formatSetting(ItemSetting{Points: 0}))
+	assert.Equal(t, "{points: 2, applies_to: test}", formatSetting(ItemSetting{Points: 2, AppliesTo: SideTest}))
 }
 
 func TestQuote(t *testing.T) {
@@ -69,39 +68,34 @@ func TestRenderGolden(t *testing.T) {
 }
 
 func TestRenderLayout(t *testing.T) {
-	cfg := greenfieldAlphaBeta()
-	out, err := Render(cfg, testSpecs())
+	out, err := Render(greenfieldAlphaBeta(), testSpecs())
 	require.NoError(t, err)
 	s := string(out)
 
-	assert.True(t, strings.HasPrefix(s, "# Cognitive Driven Development (CDD) Configuration"))
-	assert.Contains(t, s, "\nversion: 1\n")
+	assert.True(t, strings.HasPrefix(s, "# Cognitive Driven Development (CDD) Configuration — schema v2"))
+	assert.Contains(t, s, "\nversion: 2\n")
 	assert.Contains(t, s, "\nproject_type: greenfield\n")
+	assert.Contains(t, s, "\nunits:\n  alpha: type\n  beta: file\n")
 	assert.Contains(t, s, "\ntimeout: 5m\n", "never 5m0s")
 	assert.Contains(t, s, "\n  outputFile: null\n")
 	assert.Contains(t, s, "\n  packages:\n    - \"com.acme.billing\"\n")
 	assert.Contains(t, s, "\ninclude: []\n")
-	assert.Contains(t, s, "\nexclude:\n  - \"**/src/test/**\"\n")
+	assert.Contains(t, s, "\ntests:\n  - \"**/src/test/**\"\n")
+	assert.Contains(t, s, "\ntest-icp-limits:\n  alpha:\n    \".*\": 10\n")
 	assert.Contains(t, s, "\n    # \".*/adapters/.*\": 8\n    # \".*Dto\\\\.java\": 20\n")
 	assert.Contains(t, s, "# format: The output style. Supported: console, json, xml, markdown")
 
-	alpha := strings.Index(s, "\n  alpha:\n")
-	beta := strings.Index(s, "\n  beta:\n")
-	assert.Greater(t, beta, alpha, "languages in specs order")
-
-	// Pattern order and metric order inside a pattern.
 	lines := strings.Split(s, "\n")
 	start := indexOf(lines, `    ".*":`)
 	require.GreaterOrEqual(t, start, 0)
-	assert.Equal(t, "      code_branch: 1.0        # if/else, switch case, ternary, loops", lines[start+1])
-	assert.Equal(t, "      condition: 1.0          # && and || clauses", lines[start+2])
-	assert.Equal(t, "      exception_handling: 1.0 # try / catch / finally blocks", lines[start+3])
-	assert.Equal(t, "      internal_coupling: 1.0  # references to project classes", lines[start+4])
-	assert.Equal(t, "      external_coupling: 0.5  # framework / JDK types", lines[start+5])
-	assert.Equal(t, "      inheritance: 1.0        # extends / implements, per level", lines[start+6])
-	assert.Equal(t, `    ".*/adapters/.*":`, lines[start+7])
-	assert.Equal(t, "      internal_coupling: 0.5  # references to project classes", lines[start+8])
-	assert.Equal(t, `    ".*Dto\\.java":`, lines[start+9])
+	assert.Regexp(t, `^      conditional_branch: 1 +# alpha conditional_branch$`, lines[start+1])
+	assert.Regexp(t, `^      function_argument: \{points: 1, applies_to: production\} +# alpha function_argument$`,
+		lines[start+9])
+	assert.Regexp(t, `^      # framework_coupling: 1 +# alpha framework_coupling$`, lines[start+11],
+		"a supported item left out is written as a comment")
+	assert.Equal(t, strings.Index(lines[start+1], "#"), strings.Index(lines[start+9], "#"), "comments align")
+	assert.Equal(t, `    ".*/adapters/.*":`, lines[start+14])
+	assert.Regexp(t, `^      contextual_coupling: 0 +#`, lines[start+15])
 }
 
 func TestRenderEmptyListsAndOutputFile(t *testing.T) {
@@ -110,6 +104,7 @@ func TestRenderEmptyListsAndOutputFile(t *testing.T) {
 	cfg.Reporter.OutputFile = &out
 	cfg.InternalCoupling.Packages = nil
 	cfg.Exclude = nil
+	cfg.Tests, cfg.TestICPLimits = nil, nil
 	cfg.Include = []string{"src/**"}
 	cfg.Timeout = 0
 
@@ -119,6 +114,8 @@ func TestRenderEmptyListsAndOutputFile(t *testing.T) {
 	assert.Contains(t, s, "\n  outputFile: \"report.json\"\n")
 	assert.Contains(t, s, "\n  packages: []\n")
 	assert.Contains(t, s, "\nexclude: []\n")
+	assert.Contains(t, s, "\ntests: []\n")
+	assert.Contains(t, s, "\n# test-icp-limits:\n")
 	assert.Contains(t, s, "\ninclude:\n  - \"src/**\"\n")
 	assert.Contains(t, s, "\ntimeout: 0s\n")
 	assert.True(t, strings.HasSuffix(s, "\n"), "file ends with one newline")
@@ -141,7 +138,7 @@ func TestFormatList(t *testing.T) {
 
 func TestRenderSkipsUnknownLanguages(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics["rust"] = PatternWeights{{Pattern: PatternAll}}
+	cfg.Items["rust"] = PatternItems{{Pattern: PatternAll}}
 	got, err := Render(cfg, testSpecs())
 	require.NoError(t, err)
 	assert.NotContains(t, string(got), "rust")
