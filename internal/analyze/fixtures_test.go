@@ -57,6 +57,9 @@ func (a *fakeAnalyzer) Resolve(facts Facts, rc ResolveContext) FileResult {
 	f.mu.Lock()
 	f.contexts = append(f.contexts, rc)
 	f.mu.Unlock()
+	if f.onResolve != nil {
+		f.onResolve(facts.Private.(string))
+	}
 	if r, ok := f.results[facts.Private.(string)]; ok {
 		return r
 	}
@@ -87,6 +90,8 @@ type fakeLanguage struct {
 	// analyzed path blocks.
 	blockPath    string
 	blockStarted chan<- struct{}
+	// onResolve runs at the start of every Resolve with the path.
+	onResolve func(path string)
 
 	closes   atomic.Int64
 	mu       sync.Mutex

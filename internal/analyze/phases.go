@@ -26,8 +26,7 @@ type fileAnalysis struct {
 }
 
 // analyzeFiles collects every file of the selected languages, builds the
-// project tables and resolves the fully collected files. Resolve runs even
-// after the timeout, on what was collected, so a partial run still reports.
+// project tables and resolves the fully collected files.
 func (fa fileAnalysis) analyzeFiles(ctx context.Context, f found) (analysis, error) {
 	jobs := firstRound(f, fa.configured.selected(f))
 	facts, err := collectAll(ctx, fa.pool, jobs)
@@ -44,5 +43,15 @@ func (fa fileAnalysis) analyzeFiles(ctx context.Context, f found) (analysis, err
 		}
 		mergeFacts(facts, more)
 	}
-	return fa.resolveAll(context.WithoutCancel(ctx), facts, wanted)
+	return fa.resolveAll(resolveContext(ctx), facts, wanted)
+}
+
+// resolveContext is the context Resolve checks before each file. A deadline
+// that passes during Resolve stops it there. One that passed during Collect
+// does not stop it, so a partial run still reports the files it collected.
+func resolveContext(ctx context.Context) context.Context {
+	if ctx.Err() != nil {
+		return context.WithoutCancel(ctx)
+	}
+	return ctx
 }
