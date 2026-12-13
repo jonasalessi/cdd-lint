@@ -67,6 +67,10 @@ type alias, struct or named type.
 
 - Members in other files belong to the same unit. Example: Go methods with
   a receiver, in another file of the same package.
+- A type declared in more than one file of the same package and language,
+  such as a Go type with one declaration per platform behind build tags,
+  is one unit. The declaration file that comes first in path order owns
+  it, and the other declarations join it like members.
 - Nested, anonymous and local types are not units. Their code counts in the
   top-level type that contains them.
 - All code outside types in one file is one more unit, named

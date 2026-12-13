@@ -26,6 +26,14 @@ func (u *assembledUnit) addFile(path string) {
 	}
 }
 
+// join merges the code of part, found in path, into the unit.
+func (u *assembledUnit) join(path string, part Unit) {
+	u.unit.Occurrences = append(u.unit.Occurrences, part.Occurrences...)
+	u.unit.Sightings = append(u.unit.Sightings, part.Sightings...)
+	u.unit.Doubts = append(u.unit.Doubts, part.Doubts...)
+	u.addFile(path)
+}
+
 // ownerKey identifies a type unit across the files of one language.
 type ownerKey struct {
 	lang config.Language
@@ -39,9 +47,11 @@ type assembler struct {
 }
 
 // assemble returns every unit of the resolved files, in path order, with
-// each member fragment merged into the unit whose key it names. A fragment
-// whose owner is missing becomes the unit itself, so no code goes
-// unmeasured.
+// each member fragment merged into the unit whose key it names. Type units
+// that share a key, such as one type declared in two files behind build
+// tags, are one unit: the first declaration file in path order owns it and
+// the others join it like fragments. A fragment whose owner is missing
+// becomes the unit itself, so no code goes unmeasured.
 func assemble(resolved []resolvedFile) []*assembledUnit {
 	a := &assembler{byKey: map[ownerKey]*assembledUnit{}}
 	for _, r := range resolved {
@@ -61,14 +71,18 @@ func (a *assembler) addOwners(r resolvedFile) {
 	}
 }
 
+// addOwner records u as a unit, or joins it to the unit that already holds
+// its key.
 func (a *assembler) addOwner(lang config.Language, path string, u Unit) {
+	k := ownerKey{lang: lang, key: u.Key}
+	if owner, taken := a.byKey[k]; taken {
+		owner.join(path, u)
+		return
+	}
 	owner := &assembledUnit{lang: lang, unit: u, files: []string{path}}
 	a.units = append(a.units, owner)
 	if u.Key != (UnitKey{}) {
-		k := ownerKey{lang: lang, key: u.Key}
-		if _, taken := a.byKey[k]; !taken {
-			a.byKey[k] = owner
-		}
+		a.byKey[k] = owner
 	}
 }
 
@@ -88,10 +102,7 @@ func (a *assembler) attach(r resolvedFile, fragment Unit) {
 		a.addOwner(r.lang, r.path, fragment)
 		return
 	}
-	owner.unit.Occurrences = append(owner.unit.Occurrences, fragment.Occurrences...)
-	owner.unit.Sightings = append(owner.unit.Sightings, fragment.Sightings...)
-	owner.unit.Doubts = append(owner.unit.Doubts, fragment.Doubts...)
-	owner.addFile(r.path)
+	owner.join(r.path, fragment)
 }
 
 // withPath sets path on the occurrences that do not name their file.
