@@ -57,7 +57,7 @@ items:
       conditional_branch: 1                                  # each if, else if and final else; not the ternary, not switch
       switch_case: 1                                         # each case keyword and each default of a switch; stacked labels count 1 each
       conditional_expression: 1                              # each ternary operator, JSX included
-      loop: 1                                                # each for, for...of, for...in, for await, while and do...while; not map, filter, forEach and other iteration methods
+      loop: 1                                                # each for, for...of, for...in, for await, while and do...while, nested loops included; not map, filter, forEach and other iteration methods
       # nested_loop: 1                                       # one more for each loop inside another loop of the same function
       exception_handling: 1                                  # the try, each catch and the finally; not throw, not a Promise .catch()
       logical_operator: 1                                    # each && and ||; not !, ?? or ?.; &&= and ||= are doubts

@@ -48,7 +48,7 @@ func Languages(ctx context.Context, root string, specs []config.LanguageSpec) (D
 	d := Detected{Counts: map[config.Language]int{}}
 	byExt := extensionIndex(specs)
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
-		if ctxErr := ctx.Err(); ctxErr != nil {
+		if ctxErr := stopped(ctx); ctxErr != nil {
 			return ctxErr
 		}
 		if err != nil {
