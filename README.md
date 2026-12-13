@@ -129,8 +129,9 @@ cdd hook claude # Install a Claude Code hook that checks every file the agent ed
 first two steps of CDD: agree on the items that count as ICPs, and agree on
 the limit. Each language starts from its template: its unit setting,
 items, test globs, test limit and excludes. A mixed
-project gets one section per language, and `tests` and `exclude` hold the
-globs of every language.
+project gets one section per language. In `tests` and `exclude`, a glob
+that only some of the languages list is narrowed to their extensions, so
+Java's `**/src/test/**` does not make TypeScript files tests.
 
 With no flags, `init` asks one question at a time:
 
@@ -177,7 +178,7 @@ cdd init --yes \
 | `--items` | Item ids to count in place of the template items. Each language keeps the ids that it supports; a language left with no item is an error. |
 | `--points id=N` | Points of one selected item, a whole number of 0 or more. Repeat the flag, or separate the pairs with commas. |
 | `--packages` | Package prefixes that are internal to the project. |
-| `--no-default-excludes` | Writes an empty `exclude` list, so generated code is analyzed. Directories named `build`, `dist`, `target`, `out`, `vendor` or `node_modules` are never analyzed. |
+| `--no-default-excludes` | Writes an empty `exclude` list, so generated code is analyzed. Directories named `.git`, `node_modules`, `vendor` or `third_party` are never analyzed, nor are `build`, `target`, `out` or `dist` beside a build manifest (`pom.xml`, `build.gradle`, `package.json`, ...). |
 | `--timeout` | Analysis budget written to the file. Default `5m`. |
 | `--scan-timeout` | Budget for detecting languages and packages. Default `4s`. |
 | `--force` | Overwrites an existing configuration file. |
@@ -269,7 +270,7 @@ exclude: ["**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/generated/**"]
 | `timeout` | Budget of one run, in Go duration syntax. `0s` means no limit. |
 | `reporter` | `format` (`console`, `json`, `xml`, `markdown`) and `outputFile` (`null` for stdout). |
 | `internal_coupling` | `auto_detect` and `packages`: the package prefixes of the project, so that an import under them resolves to a project file. |
-| `include`, `exclude` | Globs (`glob:` prefix optional) or regular expressions (`regex:` prefix). `exclude` wins over `include` and over `tests`. An excluded file is not part of the project: its types are not project types. |
+| `include`, `exclude` | Globs (`glob:` prefix optional) or regular expressions (`regex:` prefix). `exclude` wins over `include` and over `tests`. A file they leave out is not measured, but it stays part of the project: its types are project types. |
 
 The pattern keys of `items`, `icp-limits` and `test-icp-limits` are regular
 expressions on the path relative to the configuration file. The first
