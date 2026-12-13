@@ -13,7 +13,7 @@ import (
 // keyword is read once per unit so the report never calls an interface a
 // class.
 const (
-	unitClass     = "class"
+	unitClass     = jvm.KindClass
 	unitInterface = "interface"
 	unitEnum      = "enum"
 	unitObject    = "object"
@@ -62,9 +62,11 @@ func (r *reader) top(n *ts.Node) {
 	}
 }
 
-// typeSegment declares a top-level type and, on a full pass, measures it.
+// typeSegment declares a top-level type with its member types and, on a
+// full pass, measures it.
 func (r *reader) typeSegment(n *ts.Node, unit, name string) {
-	r.declare(name, analyze.DeclType)
+	types := declareType(declarer{g: r.g, src: r.in.Src, pkg: r.file.Package}, n, name, unit)
+	r.declarations = append(r.declarations, types...)
 	if !r.in.Full {
 		return
 	}

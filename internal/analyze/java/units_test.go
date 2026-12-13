@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -82,9 +83,26 @@ func TestDeclarationPassReadsTypesOnly(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, facts.Private)
 	assert.Equal(t, []analyze.Declaration{
-		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType},
-		{Scope: "com.acme", Name: "E", Kind: analyze.DeclType},
+		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType, Ref: unitClass},
+		{Scope: "com.acme", Name: "E", Kind: analyze.DeclType, Ref: unitEnum},
 	}, facts.Declarations)
+}
+
+func TestDeclarationsRecordEveryMemberTypeUnderItsTopLevelType(t *testing.T) {
+	a := newTestAnalyzer(t)
+	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: inlinePath, Src: []byte("package com.acme;\n" +
+		"class A { static class B { interface C { } } void f() { class Local { } } }\n" +
+		"enum E { X; record R(int x) { } }\n@interface N { enum Level { LOW } }\n")})
+	require.NoError(t, err)
+	assert.Equal(t, []analyze.Declaration{
+		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType, Ref: unitClass},
+		{Scope: "com.acme", Name: "A.B", Kind: jvm.DeclNested, Ref: unitClass},
+		{Scope: "com.acme", Name: "A.B.C", Kind: jvm.DeclNested, Ref: unitInterface},
+		{Scope: "com.acme", Name: "E", Kind: analyze.DeclType, Ref: unitEnum},
+		{Scope: "com.acme", Name: "E.R", Kind: jvm.DeclNested, Ref: unitRecord},
+		{Scope: "com.acme", Name: "N", Kind: analyze.DeclType, Ref: unitAnnotation},
+		{Scope: "com.acme", Name: "N.Level", Kind: jvm.DeclNested, Ref: unitEnum},
+	}, facts.Declarations, "a local class has no name outside its method")
 }
 
 func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {

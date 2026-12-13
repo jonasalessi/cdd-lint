@@ -11,7 +11,7 @@ import (
 // The Kind values a Java type unit carries. This grammar has one node kind
 // per declaration keyword, so the kind is read from the node.
 const (
-	unitClass      = "class"
+	unitClass      = jvm.KindClass
 	unitInterface  = "interface"
 	unitEnum       = "enum"
 	unitRecord     = "record"
@@ -60,12 +60,12 @@ func (r *reader) top(n *ts.Node) {
 	}
 }
 
-// typeSegment declares a top-level type and, on a full pass, measures it.
+// typeSegment declares a top-level type with its member types and, on a
+// full pass, measures it.
 func (r *reader) typeSegment(n *ts.Node, unit string) {
 	name := treesitter.Text(n.ChildByFieldId(r.g.fields.name), r.in.Src)
-	r.declarations = append(r.declarations, analyze.Declaration{
-		Scope: r.file.Package, Name: name, Kind: analyze.DeclType,
-	})
+	types := declareType(declarer{g: r.g, src: r.in.Src, pkg: r.file.Package}, n, name, unit)
+	r.declarations = append(r.declarations, types...)
 	if !r.in.Full {
 		return
 	}

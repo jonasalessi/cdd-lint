@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -77,10 +78,32 @@ func TestDeclarationPassReadsTopLevelNames(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, facts.Private)
 	assert.Equal(t, []analyze.Declaration{
-		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType},
+		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType, Ref: unitClass},
 		{Scope: "com.acme", Name: "f", Kind: analyze.DeclFunction},
 		{Scope: "com.acme", Name: "rate", Kind: analyze.DeclConstant},
 	}, facts.Declarations)
+}
+
+func TestDeclarationsRecordEveryMemberTypeUnderItsTopLevelType(t *testing.T) {
+	a := newTestAnalyzer(t)
+	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: inlinePath, Src: []byte("package com.acme\n\n" +
+		"class A {\n    interface B {\n        object C\n    }\n    companion object\n" +
+		"    fun f() {\n        class Local\n    }\n}\n" +
+		"enum class E {\n    X;\n    class Inner\n}\n" +
+		"object O {\n    object P\n}\nclass K {\n    companion object Named\n}\n")})
+	require.NoError(t, err)
+	assert.Equal(t, []analyze.Declaration{
+		{Scope: "com.acme", Name: "A", Kind: analyze.DeclType, Ref: unitClass},
+		{Scope: "com.acme", Name: "A.B", Kind: jvm.DeclNested, Ref: unitInterface},
+		{Scope: "com.acme", Name: "A.B.C", Kind: jvm.DeclNested, Ref: unitObject},
+		{Scope: "com.acme", Name: "A.Companion", Kind: jvm.DeclNested, Ref: unitObject},
+		{Scope: "com.acme", Name: "E", Kind: analyze.DeclType, Ref: unitEnum},
+		{Scope: "com.acme", Name: "E.Inner", Kind: jvm.DeclNested, Ref: unitClass},
+		{Scope: "com.acme", Name: "O", Kind: analyze.DeclType, Ref: unitObject},
+		{Scope: "com.acme", Name: "O.P", Kind: jvm.DeclNested, Ref: unitObject},
+		{Scope: "com.acme", Name: "K", Kind: analyze.DeclType, Ref: unitClass},
+		{Scope: "com.acme", Name: "K.Named", Kind: jvm.DeclNested, Ref: unitObject},
+	}, facts.Declarations, "an enum entry is not a type, and a local class has no name outside its function")
 }
 
 func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {

@@ -60,6 +60,7 @@ const (
 	kindClassBody
 	kindInterfaceBody
 	kindEnumBody
+	kindEnumBodyDeclarations
 	kindFieldDeclaration
 	kindConstantDeclaration
 	kindLocalVariableDeclaration
@@ -132,6 +133,7 @@ var kindNames = [kindCount]string{
 	kindClassBody:                     "class_body",
 	kindInterfaceBody:                 "interface_body",
 	kindEnumBody:                      "enum_body",
+	kindEnumBodyDeclarations:          "enum_body_declarations",
 	kindFieldDeclaration:              "field_declaration",
 	kindConstantDeclaration:           "constant_declaration",
 	kindLocalVariableDeclaration:      "local_variable_declaration",
