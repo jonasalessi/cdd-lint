@@ -47,6 +47,7 @@ const (
 	kindImportSpecifier
 	kindNamespaceImport
 	kindAmbientDeclaration
+	kindInternalModule
 	kindClassDeclaration
 	kindAbstractClassDeclaration
 	kindClass
@@ -55,6 +56,7 @@ const (
 	kindTypeAliasDeclaration
 	kindFunctionDeclaration
 	kindGeneratorFunctionDeclaration
+	kindFunctionSignature
 	kindFunctionExpression
 	kindGeneratorFunction
 	kindArrowFunction
@@ -155,6 +157,7 @@ var kindNames = [kindCount]string{
 	kindImportSpecifier:                    "import_specifier",
 	kindNamespaceImport:                    "namespace_import",
 	kindAmbientDeclaration:                 "ambient_declaration",
+	kindInternalModule:                     "internal_module",
 	kindClassDeclaration:                   "class_declaration",
 	kindAbstractClassDeclaration:           "abstract_class_declaration",
 	kindClass:                              "class",
@@ -163,6 +166,7 @@ var kindNames = [kindCount]string{
 	kindTypeAliasDeclaration:               "type_alias_declaration",
 	kindFunctionDeclaration:                "function_declaration",
 	kindGeneratorFunctionDeclaration:       "generator_function_declaration",
+	kindFunctionSignature:                  "function_signature",
 	kindFunctionExpression:                 "function_expression",
 	kindGeneratorFunction:                  "generator_function",
 	kindArrowFunction:                      "arrow_function",

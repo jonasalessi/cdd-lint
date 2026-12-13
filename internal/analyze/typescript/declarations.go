@@ -19,7 +19,9 @@ type declarations struct {
 }
 
 // declare records the names decl declares and returns the type it
-// declares, nil when it declares none.
+// declares, nil when it declares none. A namespace is a value. The body of
+// `declare module "m"` and of `declare global` declares nothing in the
+// file.
 func (d *declarations) declare(decl *ts.Node) *typeOwner {
 	switch k := d.g.kindOf(decl); k {
 	case kindClassDeclaration, kindAbstractClassDeclaration, kindInterfaceDeclaration,
@@ -27,10 +29,12 @@ func (d *declarations) declare(decl *ts.Node) *typeOwner {
 		return d.declareType(decl, typeKindOf(k), isFunctionAliasOf(d.g, decl))
 	case kindAmbientDeclaration:
 		return d.declare(treesitter.FirstNamedChild(decl))
-	case kindFunctionDeclaration, kindGeneratorFunctionDeclaration:
+	case kindFunctionDeclaration, kindGeneratorFunctionDeclaration, kindFunctionSignature:
 		d.add(d.nameOf(decl), topDecl{kind: analyze.DeclFunction, binding: bound(bindingFunction)})
 	case kindLexicalDeclaration, kindVariableDeclaration:
 		d.declareVariables(decl)
+	case kindInternalModule:
+		d.add(d.nameOf(decl), topDecl{kind: analyze.DeclConstant, binding: bound(bindingValue)})
 	}
 	return nil
 }

@@ -191,3 +191,25 @@ func TestProjectStarExportWinsOverAThirdPartyOne(t *testing.T) {
 		assert.Equal(t, 1, count(u, config.ItemFrameworkCoupling), "chunk is still from lodash")
 	}
 }
+
+func TestTypeDeclaredInADeclarationFileResolves(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/types.d.ts":        "export interface User {}\nexport declare namespace API { type Id = string; }\n",
+		"src/legacy.d.mts":      "export declare class Legacy {}\n",
+		"src/models/index.d.ts": "export type Plan = \"gold\";\n",
+		"src/a.ts": "import type { User, API } from \"./types\";\nimport { Legacy } from \"./legacy.mjs\";\n" +
+			"import type { Plan } from \"./models\";\n" +
+			"export function f(u: User, l: Legacy, p: Plan) { return [u, l, p, API]; }\n",
+	})
+	assert.Equal(t, 3, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted, "a namespace is a project value")
+}
+
+func TestTypeWinsOverAValueOfTheSameName(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/user.ts": "export namespace User { export const empty = {}; }\nexport interface User { id: string }\n",
+		"src/a.ts":    "import { User } from \"./user\";\nexport function f(u: User) { return u; }\n",
+	})
+	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+}

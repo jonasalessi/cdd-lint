@@ -1,6 +1,10 @@
 package typescript
 
-import "github.com/jonasalessi/cdd-lint/internal/analyze"
+import (
+	"slices"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+)
 
 // maxReexportDepth bounds a chain of re-exports, so a cycle of barrels
 // ends.
@@ -59,9 +63,14 @@ func (r *exportResolver) exported(scope, name string, depth int) symbol {
 	return symbol{kind: symUnresolved}
 }
 
-// declared resolves name through the entries scope has for it.
+// declared resolves name through the entries scope has for it. A type wins
+// over a value of the same name, as it does inside the file.
 func (r *exportResolver) declared(scope, name string, depth int) (symbol, bool) {
-	for _, d := range r.table.Lookup(scope, name) {
+	entries := r.table.Lookup(scope, name)
+	if i := slices.IndexFunc(entries, isTypeDeclaration); i >= 0 {
+		return symbolOfDecl(entries[i]), true
+	}
+	for _, d := range entries {
 		if d.Kind != analyze.DeclReexport {
 			return symbolOfDecl(d), true
 		}
@@ -98,4 +107,9 @@ func (r *exportResolver) followReexport(scope, ref string, depth int) symbol {
 		return r.exported(scope, name, depth+1)
 	}
 	return r.symbolIn(r.locate(scope, spec), name, depth+1)
+}
+
+// isTypeDeclaration reports whether d declares a type.
+func isTypeDeclaration(d analyze.Declaration) bool {
+	return d.Kind == analyze.DeclType
 }

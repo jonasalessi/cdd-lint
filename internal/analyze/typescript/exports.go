@@ -77,7 +77,8 @@ func defaultOfDeclaration(g *grammar, decl *ts.Node, owner *typeOwner) topDecl {
 	if owner != nil {
 		return topDecl{kind: analyze.DeclType, typeKind: owner.kind, binding: bound(bindingType)}
 	}
-	if k := g.kindOf(decl); k == kindFunctionDeclaration || k == kindGeneratorFunctionDeclaration {
+	if k := g.kindOf(decl); k == kindFunctionDeclaration || k == kindGeneratorFunctionDeclaration ||
+		k == kindFunctionSignature {
 		return topDecl{kind: analyze.DeclFunction, binding: bound(bindingFunction)}
 	}
 	return topDecl{kind: analyze.DeclConstant}
