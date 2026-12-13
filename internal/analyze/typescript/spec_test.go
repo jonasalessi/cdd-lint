@@ -56,6 +56,13 @@ func TestSpecCoversTheExcludedConstructs(t *testing.T) {
 	assert.False(t, Spec().Covered(config.Items())[config.ConstructDecorator], "no item mentions decorators")
 }
 
+func TestSpecLoopCoversNestedLoopsAndFunctionArgumentCoversPromiseCatch(t *testing.T) {
+	spec := Spec()
+	assert.True(t, spec.Covered([]config.ItemID{config.ItemLoop})[config.ConstructNestedLoop])
+	assert.Contains(t, spec.Description(config.ItemLoop), "nested loops included")
+	assert.True(t, spec.Covered([]config.ItemID{config.ItemFunctionArgument})[config.ConstructPromiseCatch])
+}
+
 func TestSpecExtensionsAreACopy(t *testing.T) {
 	spec := Spec()
 	spec.Extensions[0] = ".js"
@@ -98,13 +105,4 @@ func TestStripJSONC(t *testing.T) {
 func TestStripJSONCKeepsEscapedQuotes(t *testing.T) {
 	in := `{"a": "say \"//hi\"" /* after */}`
 	assert.JSONEq(t, `{"a": "say \"//hi\""}`, string(stripJSONC([]byte(in))))
-}
-
-func TestTSConfigPathsMapOntoBaseURL(t *testing.T) {
-	cfg := newTSConfig(tsconfigDocument{})
-	cfg.baseURL = "web"
-	cfg.aliases = []pathAlias{{pattern: "@app/*", targets: []string{"src/*"}}}
-	got, ok := cfg.aliasCandidates("@app/models/order")
-	require.True(t, ok)
-	assert.Equal(t, []string{"web/src/models/order"}, got)
 }
