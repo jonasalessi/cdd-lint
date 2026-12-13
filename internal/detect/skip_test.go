@@ -53,13 +53,6 @@ func TestSkipDirAtEntersAPackageNamedLikeBuildOutput(t *testing.T) {
 	assert.False(t, SkipDirAt(filepath.Join(root, "src", "main", "java", "com", "acme", "build")), "a Java package")
 }
 
-func TestSkipDirSkipsEveryBuildOutputName(t *testing.T) {
-	for _, name := range []string{".git", "node_modules", "vendor", "third_party", "build", "dist", "target", "out"} {
-		assert.True(t, SkipDir(name), name)
-	}
-	assert.False(t, SkipDir("src"))
-}
-
 func TestLanguagesCountsABuildPackageAndSkipsBuildOutput(t *testing.T) {
 	root := writeFiles(t, map[string]string{
 		"internal/build/a.alpha": "",

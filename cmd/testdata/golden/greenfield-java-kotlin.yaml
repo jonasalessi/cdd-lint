@@ -58,7 +58,7 @@ items:
       conditional_branch: 1       # each if, else if and final else (not the ternary, not switch)
       switch_case: 1              # each case keyword and each default; `case A, B ->` is 1, `case A: case B:` is 2
       # conditional_expression: 1 # each ternary operator
-      loop: 1                     # each for, for-each, while and do-while (not Stream or collection calls)
+      loop: 1                     # each for, for-each, while and do-while, nested loops included (not Stream or collection calls)
       # nested_loop: 1            # one more per loop inside another loop of the same method (not across a lambda)
       exception_handling: 1       # try (with resources too), each catch (multi-catch is 1), finally; not throw/throws
       # logical_operator: 1       # each && and || (not !, not bitwise)
@@ -74,14 +74,14 @@ items:
     ".*":
       conditional_branch: 1       # each if (as an expression too), else if and final else (not when)
       switch_case: 1              # each when arm, the else arm included
-      loop: 1                     # each for, while and do-while (not map, filter or forEach)
+      loop: 1                     # each for, while and do-while, nested loops included (not map, filter or forEach)
       # nested_loop: 1            # one more per loop inside another loop of the same function (not across a lambda)
       exception_handling: 1       # try (as an expression too), each catch, finally; not throw
-      # logical_operator: 1       # each && and || (not !, not ?. or ?:)
+      # logical_operator: 1       # each && and || (not !, not infix and/or, not ?. or ?:)
       # optional_chaining: 1      # each ?. and each Elvis ?:
       contextual_coupling: 1      # each distinct project type the unit names (not functions, constants or library types)
       # function_argument: 1      # each lambda (trailing too), anonymous function or callable reference passed in a call
-      inheritance: 1              # each class supertype with a constructor call `: Base()` of a project class
+      inheritance: 1              # each supertype that is a project class, with or without a constructor call (not interfaces)
       # framework_coupling: 1     # each distinct framework or third-party type named
       # stdlib_coupling: 1        # each distinct kotlin.* or JDK type named
       # local_variable: 1         # each property, val/var constructor parameter and for binding

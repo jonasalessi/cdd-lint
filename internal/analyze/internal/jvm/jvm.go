@@ -54,7 +54,7 @@ func Prefixes(ctx context.Context, root string, exts []string) ([]string, error)
 			return nil //nolint:nilerr // an unreadable entry is skipped, not fatal
 		}
 		if entry.IsDir() {
-			if detect.SkipDir(entry.Name()) && path != root {
+			if path != root && detect.SkipDirAt(path) {
 				return filepath.SkipDir
 			}
 			return nil

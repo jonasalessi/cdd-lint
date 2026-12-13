@@ -46,12 +46,6 @@ func SkipDirAt(path string) bool {
 	return buildOutputs[name] && holdsManifest(filepath.Dir(path))
 }
 
-// SkipDir is SkipDirAt for a walk that knows only the directory name: it
-// skips every build output directory, whatever its parent holds.
-func SkipDir(name string) bool {
-	return alwaysSkipped[name] || buildOutputs[name]
-}
-
 // holdsManifest reports whether dir holds a build manifest.
 func holdsManifest(dir string) bool {
 	for _, manifest := range buildManifests {
