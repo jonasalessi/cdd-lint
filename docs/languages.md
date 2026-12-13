@@ -360,7 +360,7 @@ but its declarations are part of the project.
 | `nested_loop` | One more for each loop inside another loop of the same function. | A loop in a func literal inside a loop. |
 | `logical_operator` | Each `&&` and each `\|\|`. | `!`; `&`, `\|`, `^`, `&^`. |
 | `contextual_coupling` | Each distinct type of the module that the unit names, embedding included. | The type of the unit itself (its receivers); functions, constants and variables of the project. |
-| `function_argument` | Each func literal; a name of a project function; `pkg.Func` of a project package; a method value `x.M` or method expression `T.M` when `x` is declared with a project type that has the method `M`. | The target of `go` and `defer` (its arguments still count); locals and variables of function type; builtins; functions of the standard library and of third-party packages, such as `unicode.ToUpper` in `strings.Map(unicode.ToUpper, s)`. |
+| `function_argument` | Each func literal; a name of a project function; a parameter, result, `var` or local declared with a func type, named or not, or bound to a func literal; `pkg.Func` of a project package; a method value `x.M` or method expression `T.M` when `x` is declared with, or bound to a literal of, a project type of any package that has the method `M`, or a project interface. | The target of `go` and `defer` (its arguments still count); a field; builtins; functions and method values of the standard library and of third-party packages, such as `unicode.ToUpper` in `strings.Map(unicode.ToUpper, s)`. |
 | `framework_coupling` | Each distinct third-party package that the unit names. | |
 | `stdlib_coupling` | Each distinct standard-library package that the unit names: `strings.TrimSpace` names `strings`. | |
 | `local_variable` | Each name of a `var` or `const` (package level too), each named struct field, each new name of `:=`, each `range` key and value bound with `:=`. | Parameters; results; interface methods; embedded fields; the `v` of `switch v := x.(type)`. |
@@ -432,9 +432,16 @@ than the item it counts as now. So with `conditional_branch` and
 
 ### Known limitations
 
-- No type checking. A method value is a doubt when its receiver comes from
-  a `:=`, a call result or a nested selector. A method value on a type of
-  another package is not counted.
+- No type checking. A selector argument `x.M` whose receiver type is
+  unknown, such as a call result or a nested selector, is a doubt when the
+  package declares a method `M` and none of its structs a field `M`. A
+  selector on a struct of the project that embeds nothing and lacks the
+  method is a field, with no doubt.
+- A function or method value of the standard library or of a third-party
+  package passed by name, such as `unicode.ToUpper` in
+  `strings.Map(unicode.ToUpper, s)`, is not counted and raises no doubt.
+- A package-level `var` of func type declared in another file, and a field
+  of func type, do not count when passed by name.
 - The analyzer trusts the `err` and `...Err` naming convention.
 - An import whose package clause differs from the name assumed for its
   path, and that has no alias, does not resolve.

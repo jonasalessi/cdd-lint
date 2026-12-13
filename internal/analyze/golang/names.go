@@ -36,6 +36,7 @@ func (s symbol) projectKey(name string) analyze.UnitKey {
 // names resolves the names of one file: unqualified names in the package
 // scope, qualified names through the imports.
 type names struct {
+	file     *ast.File
 	scope    string
 	table    *analyze.Table
 	internal internalPaths
@@ -46,6 +47,7 @@ type names struct {
 // newNames returns the resolver of the names of src.
 func newNames(src *source, table *analyze.Table) *names {
 	return &names{
+		file:     src.file,
 		scope:    src.scope,
 		table:    table,
 		internal: src.internal,

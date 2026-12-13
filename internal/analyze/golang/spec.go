@@ -81,8 +81,8 @@ func descriptions() map[config.ItemID]string {
 		config.ItemLogicalOperator: "each && and ||; ! and bitwise operators do not count",
 		config.ItemContextualCoupling: "each distinct type of the module the unit names, embedding included; " +
 			"not its own type",
-		config.ItemFunctionArgument: "each func literal, function name or method value passed as a call argument; " +
-			"not the target of go or defer",
+		config.ItemFunctionArgument: "each func literal, function name, func-typed parameter or local, " +
+			"or method value passed as a call argument; not the target of go or defer",
 		config.ItemFrameworkCoupling: "each distinct third-party package the unit names",
 		config.ItemStdlibCoupling:    "each distinct standard-library package the unit names (fmt, net/http)",
 		config.ItemLocalVariable:     "each var, const, struct field, := and range name",

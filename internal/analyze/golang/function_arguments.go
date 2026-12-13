@@ -17,11 +17,11 @@ const (
 )
 
 // functionArguments counts each function passed as a call argument, at the
-// argument: a func literal, the name of a project function, and a method
-// value whose receiver type the syntax proves. The target of `go` and
-// `defer` is the function called, not an argument, so it does not count. A
-// selector that may be a method value of the package but whose receiver type
-// is unknown is a doubt.
+// argument: a func literal, the name of a project function, a name whose
+// declaration proves it holds a function, and a method value whose receiver
+// type the syntax proves. The target of `go` and `defer` is the function
+// called, not an argument, so it does not count. A selector that may be a
+// method value of the package but whose receiver type is unknown is a doubt.
 type functionArguments struct {
 	rec     *recorder
 	names   *names
@@ -56,7 +56,7 @@ func (f *functionArguments) classify(arg ast.Expr) argumentKind {
 	case *ast.FuncLit:
 		return argFunction
 	case *ast.Ident:
-		return asArgument(f.names.ident(a).kind == symFunction)
+		return asArgument(f.names.ident(a).kind == symFunction || holdsFunction(a, typeForms{names: f.names}))
 	case *ast.SelectorExpr:
 		return f.selector(a)
 	}

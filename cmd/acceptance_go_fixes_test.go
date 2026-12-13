@@ -71,3 +71,32 @@ func TestAcceptanceGoRecoverIsUncoveredAndDeferIsCovered(t *testing.T) {
 	_, deferListed := run.report.uncovered("defer")
 	assert.False(t, deferListed, "function_argument names the target of a defer")
 }
+
+func TestAcceptanceGoProvenFunctionArgumentsCountAndFieldsRaiseNoDoubt(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo, limit: 20}, map[string]string{
+		"pkg/a.go": `package pkg
+
+import "example.com/m/lib"
+
+type Handler func()
+
+type Order struct{ ID int }
+
+type Tag struct{}
+
+func (Tag) ID() int { return 0 }
+
+func run(fs ...any) {}
+
+func f(h Handler, c *lib.Client, o Order) {
+	g := func() {}
+	run(g, h, c.Do, o.ID)
+}
+`,
+		"lib/lib.go": "package lib\n\ntype Client struct{}\n\nfunc (c *Client) Do() {}\n",
+	})
+
+	assert.Equal(t, 3, run.unit(t, outsideTypes("pkg/a.go")).count("function_argument"), "g, h and c.Do")
+	_, doubted := run.report.uncovered("function_argument")
+	assert.False(t, doubted, "o.ID is a field of a struct that embeds nothing")
+}

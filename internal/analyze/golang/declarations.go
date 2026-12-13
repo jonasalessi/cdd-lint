@@ -9,10 +9,15 @@ import (
 // initFunc is the package initializer, which nothing can name.
 const initFunc = "init"
 
+// declField is the table kind of a struct field, "<Type>.<field>", which only
+// the Go analyzer reads.
+const declField analyze.DeclKind = "field"
+
 // declarationsOf lists the top-level names of a file for the project table:
-// each type, each function, each method under "<Type>.<Method>", and each
-// package-level const and var. A method name holds a dot, so it never
-// collides with an identifier a reference can spell.
+// each type, each field of its structs under "<Type>.<field>", each
+// function, each method under "<Type>.<Method>", and each package-level
+// const and var. A field or a method name holds a dot, so it never collides
+// with an identifier a reference can spell.
 func declarationsOf(src *source) []analyze.Declaration {
 	var out []analyze.Declaration
 	for _, decl := range src.file.Decls {
@@ -87,10 +92,12 @@ func specDeclarations(spec ast.Spec, scope string) []analyze.Declaration {
 	return nil
 }
 
-// typeDeclarations lists a type, with the form of its definition in Ref.
+// typeDeclarations lists a type, with the form of its definition in Ref,
+// and the fields of its structs.
 func typeDeclarations(spec *ast.TypeSpec, scope string) []analyze.Declaration {
 	form := syntacticForm(spec.Type)
-	return []analyze.Declaration{{Scope: scope, Name: spec.Name.Name, Kind: analyze.DeclType, Ref: string(form)}}
+	typ := analyze.Declaration{Scope: scope, Name: spec.Name.Name, Kind: analyze.DeclType, Ref: string(form)}
+	return append([]analyze.Declaration{typ}, fieldDeclarations(spec, scope)...)
 }
 
 // valueDeclarations lists the consts or vars of a spec. The blank identifier
