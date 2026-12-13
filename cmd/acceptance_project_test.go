@@ -81,3 +81,26 @@ func TestAcceptanceAnExcludedFileWithASyntaxErrorIsSilent(t *testing.T) {
 	require.Len(t, run.report.Files, 1, "no warning for the excluded file")
 	assert.Equal(t, "pkg/a.go", run.report.Files[0].Path)
 }
+
+func TestAcceptanceAGoPackageNamedBuildIsMeasured(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"internal/build/plan.go": "package build\n\ntype Plan struct{}\n",
+		"vendor/dep/dep.go":      "package dep\n\ntype Dep struct{}\n",
+	})
+
+	assert.True(t, run.hasUnit("Plan"), "internal/build is a package, not build output")
+	assert.False(t, run.hasUnit("Dep"), "vendor is never entered")
+}
+
+func TestAcceptanceAJavaPackageNamedBuildIsMeasured(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceJava}, map[string]string{
+		"pom.xml":                                     "<project/>\n",
+		"src/main/java/com/acme/build/Tool.java":      "package com.acme.build;\n\npublic class Tool {}\n",
+		"target/generated-sources/com/acme/Stub.java": "package com.acme;\n\npublic class Stub {}\n",
+		"build/classes/com/acme/Copy.java":            "package com.acme;\n\npublic class Copy {}\n",
+	})
+
+	assert.True(t, run.hasUnit("Tool"), "com/acme/build is a package, not build output")
+	assert.False(t, run.hasUnit("Stub"), "target beside pom.xml is build output")
+	assert.False(t, run.hasUnit("Copy"), "build beside pom.xml is build output")
+}

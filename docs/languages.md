@@ -17,6 +17,14 @@ doubts the analyzer reports, and what it cannot see.
   part of the project: its types are project types, but it is never
   measured, its members belong to no unit, and it adds no doubt and no
   warning.
+- **Directories a run never enters.** `.git`, `node_modules`, `vendor` and
+  `third_party` are never entered. `build`, `target`, `out` and `dist` are
+  build output, never entered, when their parent directory holds a build
+  manifest: `pom.xml`, `build.gradle`, `build.gradle.kts`,
+  `settings.gradle`, `settings.gradle.kts`, `build.xml` or `package.json`.
+  Elsewhere they are packages like any other, such as a Go package
+  `internal/build`. The files of a directory a run never enters are not
+  part of the project. A path named on the command line is entered.
 - **What counts.** All code of the unit counts, nested functions, lambdas
   and closures included. Comments, string literals and import lines never
   count.

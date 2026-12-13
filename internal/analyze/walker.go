@@ -13,10 +13,9 @@ import (
 
 // walker descends from start, which is root or a directory under it, and
 // keeps every file the filter claims, measured or not, with paths relative
-// to root.
-// Directories detect.SkipDir names, including version control and build
-// output, are never entered unless start itself is one: the caller asked for
-// it. A canceled context ends the walk with what it found so far, because Run
+// to root. Directories detect.SkipDirAt names, including version control,
+// dependencies and build output, are never entered unless start itself is
+// one: the caller asked for it. A canceled context ends the walk with what it found so far, because Run
 // turns that into a partial result rather than an error.
 type walker struct {
 	filter fileFilter
@@ -49,15 +48,15 @@ func (w *walker) visit(ctx context.Context, path string, entry fs.DirEntry, err 
 		return err
 	}
 	if entry.IsDir() {
-		return w.enter(path, entry)
+		return w.enter(path)
 	}
 	return w.keep(path)
 }
 
 // enter skips a directory the run never descends into, unless it is the
 // start itself.
-func (w *walker) enter(path string, entry fs.DirEntry) error {
-	if path != w.start && detect.SkipDir(entry.Name()) {
+func (w *walker) enter(path string) error {
+	if path != w.start && detect.SkipDirAt(path) {
 		return filepath.SkipDir
 	}
 	return nil

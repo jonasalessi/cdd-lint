@@ -136,9 +136,11 @@ counts once. These rules apply:
   type declared in the same file is part of the unit.
 - Project functions, constants and modules are not coupling.
 - Types of the language, the standard library, frameworks and third-party
-  packages are not project types. A type in a file that `exclude` matches
-  is still a project type: `exclude` decides what is measured, not what
-  the project declares.
+  packages are not project types. Neither is code copied into the
+  repository from a dependency under a `vendor` or `third_party`
+  directory, which a run never enters. A type in a file that `exclude`
+  matches is still a project type: `exclude` decides what is measured, not
+  what the project declares.
 
 ICP is a measure inside one unit. It never adds the ICP of the units that a
 unit uses.
