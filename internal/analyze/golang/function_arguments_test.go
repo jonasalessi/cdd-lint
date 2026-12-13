@@ -69,8 +69,9 @@ func (s *S) Run(run func(func())) { run(s.handle) }
 	requireCounts(t, unitNamed(t, res, "S"), map[config.ItemID]int{config.ItemFunctionArgument: 1})
 }
 
-func TestSelectorOfAnUnknownReceiverNamingAMethodIsADoubt(t *testing.T) {
-	res := runGo(t, map[string]string{"app/a.go": pkg(`type S struct{}
+// unknownReceiverMethodValue passes a selector that names a method of the
+// package on a receiver whose type comes from a call.
+const unknownReceiverMethodValue = `type S struct{}
 
 func (s *S) handle() {}
 
@@ -80,7 +81,18 @@ func f(run func(func())) {
 	s := newS()
 	run(s.handle)
 }
-`)})
+`
+
+func TestSelectorOfAnUnknownReceiverNamingAMethodIsNoDoubtWithoutFunctionArgument(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(unknownReceiverMethodValue)},
+		withoutItem(config.ItemFunctionArgument))
+
+	_, ok := uncovered(res, config.ConstructFunctionArgument)
+	assert.False(t, ok)
+}
+
+func TestSelectorOfAnUnknownReceiverNamingAMethodIsADoubt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(unknownReceiverMethodValue)})
 
 	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
 		config.ItemFunctionArgument: 0,

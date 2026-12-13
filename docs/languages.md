@@ -412,11 +412,16 @@ each `recover()`). The rule of `function_argument` names `defer`, so it
 covers `defer_recover`. The rule of `contextual_coupling` covers
 embedding.
 
-| Doubt construct | Question |
-| --- | --- |
-| `error_check` | is `<name>` an error? The if has the error_check shape, but without types the name cannot be proven an error, so it counts as a branch |
-| `function_argument` | is `<argument>` a method value? The package declares a method of that name, but without types the receiver cannot be proven |
-| `unresolved_import` | internal import `"<path>"` has no package in the project: is it excluded or generated? |
+| Doubt construct | Counts as | Would count as | Question |
+| --- | --- | --- | --- |
+| `error_check` | `conditional_branch` | `error_check` | is `<name>` an error? The if has the error_check shape, but without types `<name>` cannot be proven an error. The if counts as a conditional_branch, and would be an error_check if `<name>` is an error |
+| `function_argument` | nothing | `function_argument` | is `<argument>` a method value? The package declares a method of that name, but without types the receiver cannot be proven |
+| `unresolved_import` | nothing | `contextual_coupling` | internal import `"<path>"` has no package in the project: is it excluded or generated? |
+
+A doubt is listed only when its answer could change the ICP: the item it
+would count as is configured for the file, and gives the unit other points
+than the item it counts as now. So with `conditional_branch` and
+`error_check` at the same points, the `error_check` doubt is not listed.
 
 ### Known limitations
 

@@ -87,6 +87,13 @@ func withoutItem(id config.ItemID) option {
 	}
 }
 
+// withPoints sets the points of one item, on both sides.
+func withPoints(id config.ItemID, points int) option {
+	return func(cfg *config.Config) {
+		cfg.Items[Spec().ID][0].Items[id] = config.ItemSetting{Points: points, AppliesTo: config.SideBoth}
+	}
+}
+
 // withFileUnits makes each file one unit.
 func withFileUnits(cfg *config.Config) {
 	cfg.Units[Spec().ID] = config.UnitFile

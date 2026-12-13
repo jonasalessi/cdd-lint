@@ -1,0 +1,48 @@
+package cmd
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// goUnprovenErrorCheck has the error-check shape on a name that comes from a
+// call, so nothing proves it is an error.
+const goUnprovenErrorCheck = `func f() int {
+	p := load()
+	if p != nil {
+		return 1
+	}
+	return 0
+}
+
+func load() *int { return nil }
+`
+
+func TestAcceptanceGoUnprovenErrorCheckIsABranchAndADoubtWhenThePointsDiffer(t *testing.T) {
+	items := allItemsAt(acceptanceGo, "1")
+	items["error_check"] = "2"
+	run := measure(t, acceptanceConfig{lang: acceptanceGo, items: items}, map[string]string{
+		"pkg/a.go": "package pkg\n\n" + goUnprovenErrorCheck,
+	})
+
+	assert.Equal(t, 1, run.unit(t, outsideTypes("pkg/a.go")).count("conditional_branch"))
+	entry, ok := run.report.uncovered("error_check")
+	require.True(t, ok)
+	assert.Equal(t, "doubt", entry.Reason)
+	assert.Contains(
+		t,
+		entry.Question,
+		"The if counts as a conditional_branch, and would be an error_check if p is an error",
+	)
+}
+
+func TestAcceptanceGoUnprovenErrorCheckIsNoDoubtWhenBothItemsGiveTheSamePoints(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"pkg/a.go": "package pkg\n\n" + goUnprovenErrorCheck,
+	})
+
+	_, ok := run.report.uncovered("error_check")
+	assert.False(t, ok)
+}

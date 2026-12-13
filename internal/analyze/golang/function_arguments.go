@@ -46,7 +46,7 @@ func (f *functionArguments) argument(arg ast.Expr) {
 		f.rec.count(config.ItemFunctionArgument, arg)
 		f.rec.sight(config.ConstructFunctionArgument, arg.Pos())
 	case argDoubt:
-		f.rec.doubt(config.ConstructFunctionArgument, methodValueQuestion(arg), arg.Pos())
+		f.rec.doubt(methodValueDoubt(arg), arg.Pos())
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
 // methodIndex knows the methods the package declares, read from the
@@ -87,9 +88,13 @@ func declaredType(decl any) ast.Expr {
 	return nil
 }
 
-// methodValueQuestion asks the team about a selector argument that may be a
-// method value.
-func methodValueQuestion(arg ast.Expr) string {
-	return fmt.Sprintf("is %s a method value? The package declares a method of that name, "+
-		"but without types the receiver cannot be proven", types.ExprString(arg))
+// methodValueDoubt asks the team about a selector argument that may be a
+// method value. It counts nothing now, and would be a function_argument.
+func methodValueDoubt(arg ast.Expr) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: config.ConstructFunctionArgument,
+		Question: fmt.Sprintf("is %s a method value? The package declares a method of that name, "+
+			"but without types the receiver cannot be proven", types.ExprString(arg)),
+		Instead: config.ItemFunctionArgument,
+	}
 }

@@ -48,7 +48,7 @@ func (b *branches) countHead(n *ast.IfStmt) {
 	case shapeErrorCheck:
 		b.countErrorCheck(n)
 	case shapeUnproven:
-		b.rec.doubt(config.ConstructErrorCheck, unprovenErrorQuestion(check.subject), n.Pos())
+		b.rec.doubt(unprovenErrorDoubt(check.subject), n.Pos())
 		b.branch(n, config.ConstructIf)
 	default:
 		b.branch(n, config.ConstructIf)

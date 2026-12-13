@@ -55,12 +55,13 @@ func (r *recorder) sight(construct config.ConstructID, pos token.Pos) {
 	)
 }
 
-// doubt records a construct at pos that the analyzer cannot classify.
-func (r *recorder) doubt(construct config.ConstructID, question string, pos token.Pos) {
+// doubt records at pos a construct that the analyzer cannot classify: d
+// names the construct, the question and the items, and the recorder places
+// it.
+func (r *recorder) doubt(d analyze.Doubt, pos token.Pos) {
 	at := r.fset.Position(pos)
-	r.doubts = append(r.doubts, analyze.Doubt{
-		Construct: construct, Question: question, Path: r.path, Line: at.Line, Col: at.Column,
-	})
+	d.Path, d.Line, d.Col = r.path, at.Line, at.Column
+	r.doubts = append(r.doubts, d)
 }
 
 // drain moves what was recorded for the unit just measured into u, the

@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
 // nilName is the predeclared nil an error check compares with.
@@ -82,9 +85,16 @@ func isSingleReturn(body *ast.BlockStmt) bool {
 	return ok
 }
 
-// unprovenErrorQuestion asks the team about an `if` with the error-check
-// shape whose compared name cannot be proven an error.
-func unprovenErrorQuestion(subject *ast.Ident) string {
-	return fmt.Sprintf("is %s an error? The if has the error_check shape, "+
-		"but without types the name cannot be proven an error, so it counts as a branch", subject.Name)
+// unprovenErrorDoubt asks the team about an `if` with the error-check shape
+// whose compared name cannot be proven an error. The `if` counts as a
+// conditional_branch, and would be an error_check if the name is an error.
+func unprovenErrorDoubt(subject *ast.Ident) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: config.ConstructErrorCheck,
+		Question: fmt.Sprintf("is %[1]s an error? The if has the error_check shape, but without types "+
+			"%[1]s cannot be proven an error. The if counts as a conditional_branch, "+
+			"and would be an error_check if %[1]s is an error", subject.Name),
+		Counted: config.ItemConditionalBranch,
+		Instead: config.ItemErrorCheck,
+	}
 }
