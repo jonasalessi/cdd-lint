@@ -56,11 +56,12 @@ func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyz
 	if ext := path.Ext(in.Path); !strings.EqualFold(ext, extKotlin) {
 		return analyze.Facts{}, fmt.Errorf("%s: unsupported Kotlin extension %q", in.Path, ext)
 	}
-	tree, err := a.parse(ctx, in.Src)
+	tree, src, err := a.parseFile(ctx, in.Src)
 	if err != nil {
 		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
 	}
 	defer tree.Close()
+	in.Src = src
 	root := tree.RootNode()
 	if root.HasError() {
 		return analyze.Facts{Path: in.Path, Warnings: []string{treesitter.SyntaxWarning(root)}}, nil
@@ -83,6 +84,22 @@ func (a *analyzer) facts(root *ts.Node, in analyze.CollectInput) analyze.Facts {
 // Resolve turns the facts of one file into units.
 func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
 	return jvm.Resolve(facts, rc, a.platform)
+}
+
+// parseFile parses src and, when the grammar rejects it, patched copies of
+// it. It returns the tree to read and the source that tree was parsed
+// from: a patched copy only when its parse has no error.
+func (a *analyzer) parseFile(ctx context.Context, src []byte) (*ts.Tree, []byte, error) {
+	tree, err := a.parse(ctx, src)
+	if err != nil || !tree.RootNode().HasError() {
+		return tree, src, err
+	}
+	parse := func(patched []byte) (*ts.Tree, error) { return a.parse(ctx, patched) }
+	if retried, patched := reparsePatched(a.grammar, tree, src, parse); retried != nil {
+		tree.Close()
+		return retried, patched, nil
+	}
+	return tree, src, nil
 }
 
 // parse binds the grammar on first use and runs the parser over src within

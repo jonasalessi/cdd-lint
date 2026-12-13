@@ -148,3 +148,16 @@ func TestAcceptanceLoopAcrossALambdaIsANestedLoopDoubt(t *testing.T) {
 	_, ok = moot.report.uncovered("nested_loop")
 	assert.False(t, ok, "without nested_loop its answer changes nothing")
 }
+
+func TestAcceptanceKotlinOneLineInterfaceFileIsMeasured(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin}, map[string]string{
+		"src/main/kotlin/com/acme/billing/Invoice.kt": "package com.acme.billing\n\nclass Invoice\n",
+		kotlinDir + "Repo.kt": "package com.acme.app\n\nimport com.acme.billing.Invoice\n\n" +
+			"interface Repo { fun save(i: Invoice) }\n",
+	})
+	assert.NotContains(t, run.stdout, "syntax error")
+	repo := run.unit(t, "Repo")
+	assert.Equal(t, "interface", repo.Kind)
+	assert.Equal(t, 5, repo.Line)
+	assert.Equal(t, 1, repo.count("contextual_coupling"))
+}

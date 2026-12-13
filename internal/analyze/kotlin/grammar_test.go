@@ -24,7 +24,9 @@ func TestFieldsResolve(t *testing.T) {
 	for _, name := range []string{fieldCondition, fieldName, fieldType, fieldOperator} {
 		require.NotZero(t, g.lang.FieldIdForName(name), "unknown field %q", name)
 	}
-	for _, token := range []string{tokenStar, tokenVal, tokenVar, tokenInterface, tokenEnum, tokenAssign, tokenSafeCall, tokenMemberRef} {
+	for _, token := range []string{
+		tokenStar, tokenVal, tokenVar, tokenInterface, tokenEnum, tokenAssign, tokenSafeCall, tokenMemberRef, tokenRBrace,
+	} {
 		require.NotZero(t, g.lang.IdForNodeKind(token, false), "unknown token %q", token)
 	}
 	require.Equal(t, newFields(g.lang), g.fields)
