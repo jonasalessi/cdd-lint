@@ -18,7 +18,11 @@ major is still 0). Each entry ends with the issue or PR it came from.
 - The report lists the constructs that appear in the code and that no
   configured item covers (`not_covered`), and the constructs that the
   analyzer could not classify (`doubt`), each with a count, one example
-  and, for a doubt, a question. A doubt is never counted.
+  and, for a doubt, a question. A doubt is never counted, and it is
+  listed only when its answer could change the ICP of its unit: when the
+  item it would count as is configured and gives other points than the
+  item it counts as now. A loop in a function or lambda that a loop
+  encloses is a `nested_loop` doubt.
 - Test units are measured against `test-icp-limits`, or against
   `icp-limits` when it is not set, in place of being excluded. The new
   `tests` key holds the test globs, and `exclude` wins over it.
@@ -32,6 +36,12 @@ major is still 0). Each entry ends with the issue or PR it came from.
   that `exclude` does not cover, and ignores it.
 - Each unit in the report carries its kind, its files, its side, its limit
   and its status, and each occurrence carries its file.
+- TypeScript follows a relative `extends` in `tsconfig.json` and reads the
+  `paths` of the configs that `references` names, so `@/x` imports of Vite
+  and Angular projects are project imports. Imports also resolve to
+  `.d.ts`, `.d.mts` and `.d.cts` files.
+- [docs/upgrading.md](docs/upgrading.md) maps a version 1 configuration
+  to version 2.
 
 ### Changed
 
@@ -57,7 +67,9 @@ major is still 0). Each entry ends with the issue or PR it came from.
   qualified Java name counts, and project functions and constants are not
   coupling.
 - **Breaking:** `function_argument` counts a function passed as a call
-  argument at the call site, also a name that provably holds a function.
+  argument at the call site, also a name that provably holds a function:
+  in Go, a function-typed parameter or local, a value of a named function
+  type and a method value on a project type of any package.
   A lambda that is not an argument, a JSX prop and the target of Go `go`
   and `defer` do not count.
 - **Breaking:** `inheritance` counts only `extends` of a project class.
@@ -66,7 +78,15 @@ major is still 0). Each entry ends with the issue or PR it came from.
 - **Breaking:** `cdd init` writes a new template for each language. The
   greenfield default limit is 7 in place of 10, and the test limit is 10.
   Test files are no longer excluded. Java excludes
-  `**/src/main/java/**/config/**` and `**/src/main/java/**/dto/**`.
+  `**/src/main/java/**/config/**` and `**/src/main/java/**/dto/**`. In a
+  mixed project, a test or exclude glob that only some languages list is
+  written once per extension of those languages, such as
+  `**/src/test/**/*.java`.
+- A file that `exclude` matches or `include` leaves out stays part of the
+  project: its types are project types in every run, but it is never
+  measured and never warns.
+- `third_party` directories are never analyzed, like `vendor` and
+  `node_modules`.
 - **Breaking:** `cdd init --items` and `--points id=N` replace `--metrics`
   and `--weight id=value`.
 - **Breaking:** the JSON and XML reports have version 2 of the editor
@@ -94,6 +114,20 @@ major is still 0). Each entry ends with the issue or PR it came from.
   stop with exit 1 and no report, naming the file being parsed.
 - A decimal ICP limit such as `1.9` is refused, the way decimal points
   are, instead of being cut to `1`.
+- `build`, `target`, `out` and `dist` directories are skipped only beside
+  a build manifest such as `pom.xml`, `build.gradle` or `package.json`, so
+  a Go package `internal/build` or a Java package `com/acme/build` is
+  measured.
+- A type declared in several files of one directory, such as Go
+  build-tag twins, is one unit, and its methods join it.
+- A deadline that passes while files are being resolved also ends the run
+  with a partial report and exit 2.
+- TypeScript coupling follows `export default` of an import and the
+  members of `export * as ns`, prefers a project `export *` over a package
+  one, and lets a type win over a value of the same name exported by
+  another module.
+- An unaliased Go import of a project package binds its package clause
+  name, not the last segment of its path.
 
 ## [0.4.0] - 2026-12-03
 
