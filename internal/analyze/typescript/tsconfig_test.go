@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -95,4 +97,21 @@ func TestTSConfigMissingReferenceAddsNothing(t *testing.T) {
 		"tsconfig.json": `{"references": [{"path": "./gone.json"}], "compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
 	})
 	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigReadsOnlyRegularFiles(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"base/keep":     "",
+		"base.json":     `{"compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+		"tsconfig.json": `{"extends": "./base"}`,
+	})
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes(), "the directory base is not a configuration")
+}
+
+func TestTSConfigThatIsADirectoryIsEmpty(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, tsconfigName), 0o755))
+	cfg, err := readTSConfig(dir)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.aliases)
 }

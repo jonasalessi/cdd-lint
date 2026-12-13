@@ -3,6 +3,7 @@ package typescript
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -73,6 +74,9 @@ func readTSConfig(root string) (tsconfig, error) {
 
 // readDocument decodes one configuration file.
 func readDocument(file string) (tsconfigDocument, error) {
+	if err := requireRegular(file); err != nil {
+		return tsconfigDocument{}, err
+	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return tsconfigDocument{}, err
@@ -82,6 +86,20 @@ func readDocument(file string) (tsconfigDocument, error) {
 		return tsconfigDocument{}, errNotJSON
 	}
 	return doc, nil
+}
+
+// requireRegular fails for anything but a regular file. A directory, a
+// device or a pipe is no configuration file, so its error wraps
+// fs.ErrNotExist.
+func requireRegular(file string) error {
+	info, err := os.Stat(file)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file: %w", file, fs.ErrNotExist)
+	}
+	return nil
 }
 
 // settingsOf returns the settings of doc, read in dir, laid over those of
