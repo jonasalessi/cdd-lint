@@ -1,6 +1,7 @@
 package java
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -54,6 +55,16 @@ func TestCompactSourceCodeIsOneOutsideTypesUnit(t *testing.T) {
 func TestFileWithOnlyTypesHasNoOutsideUnit(t *testing.T) {
 	res := measure(t, "package a;\nimport java.util.List;\nclass A {}\n")
 	assert.Len(t, res.Units, 1)
+}
+
+func TestCommentsAndAModuleDeclarationMakeNoOutsideUnit(t *testing.T) {
+	cases := map[string]int{
+		"// header\npackage a;\n/* about A */\nclass A {}\n": 1,
+		"/** module-info */\nmodule a.b {}\n":                0,
+	}
+	for src, units := range cases {
+		assert.Len(t, measure(t, src).Units, units, src)
+	}
 }
 
 func TestFileModeMakesOneUnitPerFile(t *testing.T) {
@@ -111,6 +122,14 @@ func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
 	require.Len(t, facts.Warnings, 1)
 	assert.Equal(t, "syntax error at 1:11", facts.Warnings[0], "at the first error, not the start of the file")
 	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
+}
+
+func TestCollectOfAStoppedRunIsAnErrorNamingTheFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := newTestAnalyzer(t).Collect(ctx, analyze.CollectInput{Path: inlinePath, Src: []byte("class A {}")})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Contains(t, err.Error(), inlinePath)
 }
 
 func TestOtherExtensionIsAnError(t *testing.T) {

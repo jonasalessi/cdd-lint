@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -53,4 +55,34 @@ func TestInternalImportWithoutADeclarationIsADoubt(t *testing.T) {
 	assert.Equal(t, config.ConstructUnresolvedImport, res.Doubts[0].Construct)
 	assert.Equal(t, 1, res.Doubts[0].Line)
 	assert.Zero(t, count(unitNamed(t, res, "A"), config.ItemContextualCoupling), "a doubt never counts")
+}
+
+func TestUntypedLambdaParametersShadowATypeInAnExpression(t *testing.T) {
+	src := "import org.lib.Plan;\nclass A { Object f() { return use((Plan, x) -> Plan.hashCode()); } }\n"
+	assert.Empty(t, keys(t, src, "A", config.ItemFrameworkCoupling))
+}
+
+func TestADottedConstantCouplesOnceOverItsWholeName(t *testing.T) {
+	src := "import org.lib.Plan;\nclass A { Object f() { return Plan.GOLD.label; } }\n"
+	var coupled []analyze.Occurrence
+	for _, o := range unitNamed(t, measure(t, src), "A").Occurrences {
+		if o.Item == config.ItemFrameworkCoupling {
+			coupled = append(coupled, o)
+		}
+	}
+	require.Len(t, coupled, 1)
+	assert.Equal(t, "org.lib.Plan", coupled[0].Key)
+	at := []int{coupled[0].Line, coupled[0].Col, coupled[0].EndLine, coupled[0].EndCol}
+	assert.Equal(t, []int{2, 31, 2, 46}, at, "from Plan to label")
+}
+
+func TestATypeAnnotationInsideAQualifiedNameIsNoSegment(t *testing.T) {
+	src := "class A { java.util.@Deprecated List xs; }\n"
+	want := []string{"java.util.List", "java.lang.Deprecated"}
+	assert.ElementsMatch(t, want, keys(t, src, "A", config.ItemStdlibCoupling))
+}
+
+func TestASingleNameImportBindsThatName(t *testing.T) {
+	src := "import Money;\nclass A { Money m; }\n"
+	assert.Equal(t, []string{"Money"}, keys(t, src, "A", config.ItemFrameworkCoupling))
 }

@@ -69,10 +69,23 @@ func TestLoopInAnAnonymousClassInsideALoopIsNoDoubt(t *testing.T) {
 	assert.Empty(t, res.Doubts)
 }
 
+func TestLoopOfATopLevelLambdaIsNotNested(t *testing.T) {
+	res := measure(t, "Runnable r = () -> { for (;;) { } };\n")
+	u := unitNamed(t, res, inlinePath+" (outside types)")
+	assert.Equal(t, 1, count(u, config.ItemLoop))
+	assert.Equal(t, 0, count(u, config.ItemNestedLoop))
+	assert.Empty(t, res.Doubts)
+}
+
 func TestStreamCallIsNoLoop(t *testing.T) {
 	res := measure(t, "class Sample { void f(java.util.List<String> xs) { xs.forEach(h); } }")
 	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemLoop))
 	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration), "no function argument covers it")
+}
+
+func TestStreamCallWithoutArgumentsIsNoHigherOrderIteration(t *testing.T) {
+	res := measure(t, "class Sample { Object f(java.util.List<String> xs) { return xs.stream().sorted(); } }")
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
 }
 
 func TestLogicalOperatorsCountPerOperator(t *testing.T) {
@@ -147,6 +160,17 @@ func TestImplementsAndInterfaceExtendsAreSightedNotInheritance(t *testing.T) {
 	assert.Equal(t, 0, count(unitNamed(t, res, "Sample"), config.ItemInheritance))
 	assert.Equal(t, 2, sighted(res, config.ConstructImplements))
 	assert.Equal(t, 1, sighted(res, config.ConstructInterfaceExtends))
+}
+
+func TestExtendingAClassOfTheSameUnitIsInheritance(t *testing.T) {
+	for _, parent := range []string{"Base", "Base<String>", "Outer.Base"} {
+		t.Run(parent, func(t *testing.T) {
+			src := "class Outer {\n static class Base<T> { }\n static class Child extends " + parent + " { }\n}\n"
+			res := measure(t, src)
+			assert.Equal(t, 1, count(unitNamed(t, res, "Outer"), config.ItemInheritance))
+			assert.Equal(t, 1, sighted(res, config.ConstructExtendsClass))
+		})
+	}
 }
 
 func TestLocalVariablesKeepTheirRule(t *testing.T) {
