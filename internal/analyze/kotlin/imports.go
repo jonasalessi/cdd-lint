@@ -28,8 +28,5 @@ func binding(g *grammar, n, path *ts.Node) *ts.Node {
 	if alias := g.childOfKind(n, kindIdentifier); alias != nil {
 		return alias
 	}
-	if path == nil || path.NamedChildCount() == 0 {
-		return nil
-	}
 	return path.NamedChild(path.NamedChildCount() - 1)
 }

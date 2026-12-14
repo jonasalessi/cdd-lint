@@ -16,7 +16,7 @@ func ifExpression(c *collector, n *ts.Node) {
 	}
 	c.Count(config.ItemConditionalBranch, construct, n.Child(0))
 	if alternative := alternativeOf(c.g, n); alternative != nil && c.g.kindOf(alternative) != kindIfExpression {
-		c.Count(config.ItemConditionalBranch, config.ConstructElse, nodeOr(alternative.PrevSibling(), alternative))
+		c.Count(config.ItemConditionalBranch, config.ConstructElse, alternative.PrevSibling())
 	}
 }
 
@@ -49,12 +49,4 @@ func whenEntry(c *collector, n *ts.Node) {
 		construct = config.ConstructCase
 	}
 	c.Count(config.ItemSwitchCase, construct, n.Child(0))
-}
-
-// nodeOr returns n when the grammar gave one and fallback otherwise.
-func nodeOr(n, fallback *ts.Node) *ts.Node {
-	if n == nil {
-		return fallback
-	}
-	return n
 }

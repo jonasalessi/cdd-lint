@@ -17,11 +17,7 @@ const (
 // binaryOperator counts one `&&` or `||` as a logical operator, and one
 // Elvis `?:` as optional chaining, each on the operator.
 func binaryOperator(c *collector, n *ts.Node) {
-	op := n.ChildByFieldId(c.g.fields.operator)
-	if op == nil {
-		return
-	}
-	switch op.Kind() {
+	switch op := n.ChildByFieldId(c.g.fields.operator); op.Kind() {
 	case opAnd, opOr:
 		c.Count(config.ItemLogicalOperator, config.ConstructLogicalOperator, op)
 	case opElvis:

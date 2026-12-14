@@ -68,9 +68,6 @@ func (c *collector) isPlainAccess(n *ts.Node) bool {
 
 // memberOf returns the member a navigation ends with.
 func memberOf(n *ts.Node) *ts.Node {
-	if n == nil || n.NamedChildCount() < 2 {
-		return nil
-	}
 	return n.NamedChild(n.NamedChildCount() - 1)
 }
 

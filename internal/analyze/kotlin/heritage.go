@@ -21,10 +21,7 @@ func supertype(c *collector, n *ts.Node) {
 
 // ownerOf returns the declaration a delegation specifier belongs to.
 func ownerOf(n *ts.Node) *ts.Node {
-	if list := n.Parent(); list != nil {
-		return list.Parent()
-	}
-	return nil
+	return n.Parent().Parent()
 }
 
 // namedSupertype sights one supertype of the class or object owner.
