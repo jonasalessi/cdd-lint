@@ -14,11 +14,9 @@ type nodeRule interface {
 // ancestry is the chain of nodes above the node being visited.
 type ancestry []ast.Node
 
-// parent returns the node directly above, or nil at the top.
+// parent returns the node directly above. Only a statement asks for it, and
+// a statement lies in the body of a function, so the ancestry is never empty.
 func (a ancestry) parent() ast.Node {
-	if len(a) == 0 {
-		return nil
-	}
 	return a[len(a)-1]
 }
 

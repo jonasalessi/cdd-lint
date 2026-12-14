@@ -1,6 +1,9 @@
 package golang
 
-import "go/ast"
+import (
+	"go/ast"
+	"slices"
+)
 
 // binding is what the declaration of a name says about it: the type it is
 // declared with and the value it is bound to, each nil when absent.
@@ -29,13 +32,9 @@ func declaredBinding(id *ast.Ident) binding {
 // pairedValue returns the value that a declaration with one value per name
 // binds to name. A call that returns several values pairs nothing.
 func pairedValue(names []*ast.Ident, values []ast.Expr, name string) ast.Expr {
-	if len(names) != len(values) {
+	i := slices.IndexFunc(names, func(n *ast.Ident) bool { return n.Name == name })
+	if i < 0 || len(names) != len(values) {
 		return nil
 	}
-	for i, n := range names {
-		if n.Name == name {
-			return values[i]
-		}
-	}
-	return nil
+	return values[i]
 }

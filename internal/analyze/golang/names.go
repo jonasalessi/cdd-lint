@@ -81,7 +81,7 @@ func (s *names) fileLevel(id *ast.Ident) symbol {
 // inScope looks name up among the declarations of scope.
 func (s *names) inScope(scope, name string) symbol {
 	for _, d := range s.table.Lookup(scope, name) {
-		if kind := declKind(d.Kind); kind != symUnknown {
+		if kind := declKinds[d.Kind]; kind != symUnknown {
 			return symbol{kind: kind, key: qualify(scope, name)}
 		}
 	}
@@ -147,17 +147,11 @@ func objectKind(kind ast.ObjKind) symbolKind {
 	}
 }
 
-// declKind maps the kind of a table entry.
-func declKind(kind analyze.DeclKind) symbolKind {
-	switch kind {
-	case analyze.DeclType:
-		return symType
-	case analyze.DeclFunction:
-		return symFunction
-	case analyze.DeclConstant:
-		return symConstant
-	}
-	return symUnknown
+// declKinds maps the kind of a table entry; any other kind is symUnknown.
+var declKinds = map[analyze.DeclKind]symbolKind{
+	analyze.DeclType:     symType,
+	analyze.DeclFunction: symFunction,
+	analyze.DeclConstant: symConstant,
 }
 
 // qualify joins a scope and a name into a project key.
