@@ -15,11 +15,18 @@ import (
 // returns the doubts it raises.
 func doubtsOf(t *testing.T, path, src string) []analyze.Doubt {
 	t.Helper()
+	return resolveFile(t, path, src).Doubts
+}
+
+// resolveFile collects and resolves src as the only file of a project, in
+// file mode.
+func resolveFile(t *testing.T, path, src string) analyze.FileResult {
+	t.Helper()
 	a := NewAnalyzer(analyze.Options{Root: t.TempDir()})
 	defer func() { require.NoError(t, a.(io.Closer).Close()) }()
 	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: path, Src: []byte(src), Full: true})
 	require.NoError(t, err)
-	return a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitFile}).Doubts
+	return a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitFile})
 }
 
 func TestEveryDoubtNamesTheItemItWouldCountAs(t *testing.T) {

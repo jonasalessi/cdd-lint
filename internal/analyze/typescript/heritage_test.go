@@ -47,3 +47,19 @@ func TestExtendsOfASameFileClassIsInheritance(t *testing.T) {
 	assert.Equal(t, 2, count(u, config.ItemInheritance), "Base and Local")
 	assert.Equal(t, 2, count(u, config.ItemContextualCoupling), "Base and Shape; Local is part of the unit")
 }
+
+func TestExtendsThroughANamespaceImportIsInheritance(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/base.ts": heritage["src/base.ts"],
+		"src/a.ts":    "import * as base from \"./base\";\nexport class Child extends base.Base {}\n",
+	})
+	child := r.unit(t, "Child")
+	assert.Equal(t, 1, count(child, config.ItemInheritance))
+	assert.Equal(t, 1, count(child, config.ItemContextualCoupling))
+}
+
+func TestExtendsOfALocalClassIsInheritanceAndOfAParameterIsNot(t *testing.T) {
+	u := measureFile(t, "export function make(Base: new () => object) {\n"+
+		"  class A {}\n  class B extends A {}\n  return [B, class extends Base {}];\n}\n")
+	assert.Equal(t, 1, count(u, config.ItemInheritance), "A, and not the parameter Base")
+}

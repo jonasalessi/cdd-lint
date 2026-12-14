@@ -213,3 +213,11 @@ func TestTypeWinsOverAValueOfTheSameName(t *testing.T) {
 	})
 	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
 }
+
+func TestTypeDeclaredBeforeAValueOfTheSameNameStaysAType(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/user.ts": "export interface User { id: string }\nexport namespace User { export const empty = {}; }\n" +
+			"export class Admin { user?: User }\n",
+	})
+	assert.Equal(t, 1, count(r.unit(t, "Admin"), config.ItemContextualCoupling))
+}

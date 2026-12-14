@@ -53,3 +53,8 @@ func TestDeclarationFilesDeclareTheirTypesFunctionsAndNamespaces(t *testing.T) {
 		assert.Equal(t, want, declaredKinds(t, path, declarationFile), path)
 	}
 }
+
+func TestCommentBetweenDeclaratorsHidesNoName(t *testing.T) {
+	got := declaredKinds(t, "src/a.ts", "export const a = 1, /* then */ b = () => 2;\n")
+	assert.Equal(t, map[string]analyze.DeclKind{"a": analyze.DeclConstant, "b": analyze.DeclFunction}, got)
+}

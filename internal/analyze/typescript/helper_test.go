@@ -28,12 +28,19 @@ type run struct {
 // measure runs the pipeline over files with the given unit mode.
 func measure(t *testing.T, mode config.UnitMode, files map[string]string) run {
 	t.Helper()
+	return measureWith(t, configYAML(mode), files)
+}
+
+// measureWith runs the pipeline over files with the configuration yaml. A
+// tsconfig.json among files replaces the one that maps @app/*.
+func measureWith(t *testing.T, yaml string, files map[string]string) run {
+	t.Helper()
 	dir := t.TempDir()
 	write(t, dir, "tsconfig.json", tsconfigWithAlias)
 	for rel, src := range files {
 		write(t, dir, rel, src)
 	}
-	cfg, err := config.Parse(strings.NewReader(configYAML(mode)))
+	cfg, err := config.Parse(strings.NewReader(yaml))
 	require.NoError(t, err)
 	lang := analyze.Language{Spec: Spec(), NewAnalyzer: NewAnalyzer}
 	res, err := analyze.Run(t.Context(), analyze.Request{Root: dir, Config: cfg, Languages: []analyze.Language{lang}})

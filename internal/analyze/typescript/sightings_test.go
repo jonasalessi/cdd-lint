@@ -31,3 +31,15 @@ func TestCoveredConstructsAreNotListed(t *testing.T) {
 	})
 	assert.Empty(t, r.result.Uncovered)
 }
+
+func TestClassExpressionIsSightedAtItsKeyword(t *testing.T) {
+	res := resolveFile(t, "src/a.ts", "export const make = () =>\n  class extends Error {};\n")
+	var at []analyze.Sighting
+	for _, s := range res.Sightings {
+		if s.Construct == config.ConstructAnonymousClass {
+			at = append(at, s)
+		}
+	}
+	require.Len(t, at, 1)
+	assert.Equal(t, [2]int{2, 3}, [2]int{at[0].Line, at[0].Col})
+}

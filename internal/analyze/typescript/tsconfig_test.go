@@ -1,12 +1,15 @@
 package typescript
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // configOf writes files into a new project and reads its tsconfig.json.
@@ -114,4 +117,42 @@ func TestTSConfigThatIsADirectoryIsEmpty(t *testing.T) {
 	cfg, err := readTSConfig(dir)
 	require.NoError(t, err)
 	assert.Empty(t, cfg.aliases)
+}
+
+func TestTSConfigPathWithoutAStarMatchesOnlyItself(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"tsconfig.json": `{"compilerOptions": {"paths": {"config": ["src/config/index.ts"]}}}`,
+	})
+	assert.Equal(t, []string{"src/config/index.ts"}, candidatesOf(t, cfg, "config"))
+	_, ok := cfg.aliasCandidates("config/extra")
+	assert.False(t, ok)
+}
+
+func TestTSConfigExtendsThatDoesNotReadAddsNothing(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"broken.json":   "{not json",
+		"tsconfig.json": `{"extends": ["./missing", "./broken.json"], "compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+	})
+	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+// unreadableTSConfig returns a project whose tsconfig.json maps @app/* but
+// cannot be read.
+func unreadableTSConfig(t *testing.T) string {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads any file")
+	}
+	testenv.SkipOnWindows(t, "a file without read permission is still readable")
+	dir := t.TempDir()
+	write(t, dir, tsconfigName, tsconfigWithAlias)
+	file := filepath.Join(dir, tsconfigName)
+	require.NoError(t, os.Chmod(file, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
+	return dir
+}
+
+func TestTSConfigThatCannotBeReadIsAnError(t *testing.T) {
+	_, err := readTSConfig(unreadableTSConfig(t))
+	require.ErrorIs(t, err, fs.ErrPermission)
 }
