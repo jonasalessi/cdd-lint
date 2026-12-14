@@ -92,17 +92,16 @@ func constantBinding(ref string) bindingKind {
 	return bindingUnknown
 }
 
-// symbolKindOf maps a declaration kind onto a symbol kind.
+// symbolKindOf maps the kind of a declaration that is not a re-export onto
+// a symbol kind: a type, a function, or else a constant.
 func symbolKindOf(k analyze.DeclKind) symbolKind {
 	switch k {
 	case analyze.DeclType:
 		return symType
 	case analyze.DeclFunction:
 		return symFunction
-	case analyze.DeclConstant:
-		return symConstant
 	default:
-		return symNone
+		return symConstant
 	}
 }
 

@@ -37,12 +37,9 @@ func reexportRef(specifier, name string) string {
 	return specifier + refSeparator + name
 }
 
-// parseReexportRef splits a re-export Ref. The name never holds the
-// separator, so the last one splits.
+// parseReexportRef splits a re-export Ref, which reexportRef always wrote
+// with the separator. The name never holds it, so the last one splits.
 func parseReexportRef(ref string) (specifier, name string) {
 	i := strings.LastIndex(ref, refSeparator)
-	if i < 0 {
-		return ref, namespaceName
-	}
 	return ref[:i], ref[i+1:]
 }

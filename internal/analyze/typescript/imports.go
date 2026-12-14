@@ -109,8 +109,5 @@ func (r *importReader) readNamedImports(list *ts.Node, spec string) {
 // bind records local as a binding of the exported name imported.
 func (r *importReader) bind(local *ts.Node, spec, imported string) {
 	name := treesitter.Text(local, r.src)
-	if name == "" {
-		return
-	}
 	r.module.addImport(name, importBinding{specifier: spec, imported: imported, at: treesitter.SpanOf(local)})
 }

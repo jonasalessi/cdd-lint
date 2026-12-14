@@ -65,9 +65,6 @@ func (d *declarations) declareVariables(decl *ts.Node) {
 
 // add records one module-level name and its table entry.
 func (d *declarations) add(name string, decl topDecl) {
-	if name == "" {
-		return
-	}
 	d.module.declare(name, decl)
 	d.entries = append(d.entries, analyze.Declaration{Scope: d.path, Name: name, Kind: decl.kind, Ref: declRef(decl)})
 }
@@ -81,9 +78,6 @@ func (d *declarations) addDefault(decl topDecl) {
 
 // addReexport records one re-export in the table.
 func (d *declarations) addReexport(name, ref string) {
-	if name == "" {
-		return
-	}
 	d.entries = append(d.entries, analyze.Declaration{Scope: d.path, Name: name, Kind: analyze.DeclReexport, Ref: ref})
 }
 

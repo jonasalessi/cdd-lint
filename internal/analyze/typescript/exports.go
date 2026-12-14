@@ -47,7 +47,7 @@ func (t *topLevel) addDefaultDeclaration(decl *ts.Node, owner *typeOwner) {
 		t.decls.addReexport(exportDefault, reexportRef("", name))
 		return
 	}
-	t.decls.addDefault(defaultOfDeclaration(t.g, decl, owner))
+	t.decls.addDefault(defaultOfDeclaration(owner))
 }
 
 // readDefaultValue records `export default <expression>`. A bare name is
@@ -72,14 +72,12 @@ func hasDefaultToken(n *ts.Node) bool {
 	return false
 }
 
-// defaultOfDeclaration is the table entry `export default` gives decl.
-func defaultOfDeclaration(g *grammar, decl *ts.Node, owner *typeOwner) topDecl {
+// defaultOfDeclaration is the table entry `export default` gives a
+// declaration without a name: the type owner it declares, or else a
+// constant. A function declaration always has a name.
+func defaultOfDeclaration(owner *typeOwner) topDecl {
 	if owner != nil {
 		return topDecl{kind: analyze.DeclType, typeKind: owner.kind, binding: bound(bindingType)}
-	}
-	if k := g.kindOf(decl); k == kindFunctionDeclaration || k == kindGeneratorFunctionDeclaration ||
-		k == kindFunctionSignature {
-		return topDecl{kind: analyze.DeclFunction, binding: bound(bindingFunction)}
 	}
 	return topDecl{kind: analyze.DeclConstant}
 }

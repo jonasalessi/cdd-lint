@@ -49,9 +49,6 @@ func (r *references) mention(n *ts.Node, typeSpace bool) {
 // Order through the import ns.
 func (r *references) nestedTypeName(n *ts.Node) {
 	name := field(n, r.g.fields.name)
-	if name == nil {
-		return
-	}
 	r.skip[name.Id()] = true
 	r.qualified(n, field(n, r.g.fields.module), name)
 }

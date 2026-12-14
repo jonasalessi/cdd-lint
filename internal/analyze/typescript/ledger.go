@@ -100,8 +100,5 @@ func doubtAt(q question, path string, at treesitter.Span) analyze.Doubt {
 // keyword returns the first child of n, the keyword a statement starts
 // with, which is where a branch, loop or handler occurrence points.
 func keyword(n *ts.Node) *ts.Node {
-	if first := n.Child(0); first != nil {
-		return first
-	}
-	return n
+	return n.Child(0)
 }
