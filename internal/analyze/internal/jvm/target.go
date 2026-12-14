@@ -1,6 +1,7 @@
 package jvm
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
@@ -93,12 +94,13 @@ func declared(decls []analyze.Declaration) target {
 
 // lookupPath resolves a qualified path against the table, longest package
 // first, so `com.acme.Outer.Inner` resolves to the top-level type
-// com.acme.Outer and reaches its nested type Inner.
+// com.acme.Outer and reaches its nested type Inner. The root package comes
+// last, so a Kotlin `import Tool` reaches a Tool declared without a package.
 func lookupPath(table *analyze.Table, path string) target {
 	segments := strings.Split(path, ".")
-	for i := len(segments) - 1; i >= 1; i-- {
+	for i, segment := range slices.Backward(segments) {
 		scope := strings.Join(segments[:i], ".")
-		if t := declared(table.Lookup(scope, segments[i])); t.found() {
+		if t := declared(table.Lookup(scope, segment)); t.found() {
 			return t.below(table, segments[i+1:])
 		}
 	}

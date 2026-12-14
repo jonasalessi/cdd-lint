@@ -109,3 +109,14 @@ func TestAnImportOfAProjectTypesMembersNamesAProjectFunction(t *testing.T) {
 	unconfigured := measureProject(t, files, withoutItem(config.ItemContextualCoupling))
 	assert.Equal(t, 2, uncovered(unconfigured, javaLanguage, config.ConstructProjectFunction))
 }
+
+func TestAnImportOfARootPackageNameResolves(t *testing.T) {
+	files := map[string]string{
+		"src/Tool.kt": "class Tool\n\nfun helper() = 1\n",
+		invoiceKotlin: "package com.acme.billing\n\nimport Tool\nimport helper\n\n" +
+			"class Invoice(val tool: Tool) { fun f() = helper() }\n",
+	}
+	res := measureProject(t, files)
+	assert.Equal(t, []string{"Tool"}, keysOf(unitNamed(t, res, "Invoice"), config.ItemContextualCoupling))
+	assert.Zero(t, uncovered(res, kotlinLanguage, config.ConstructUnresolvedImport))
+}
