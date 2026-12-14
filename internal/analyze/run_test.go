@@ -187,18 +187,45 @@ func TestRunDropsItemsThatAreNotConfigured(t *testing.T) {
 }
 
 func TestRunCarriesAnalyzerWarnings(t *testing.T) {
-	root := writeTree(t, map[string]string{"broken.alpha": "a"})
-	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: FileResult{
-		Warnings: []string{"broken.alpha:1:1: syntax error"},
-	}}
+	warning := "broken.alpha:1:1: syntax error"
+	tests := map[string]*fakeLanguage{
+		"from Collect": {id: langAlpha, ext: ".alpha", facts: map[string]Facts{
+			"broken.alpha": {Warnings: []string{warning}},
+		}},
+		"from Resolve": {id: langAlpha, ext: ".alpha", result: FileResult{Warnings: []string{warning}}},
+	}
+	for name, alpha := range tests {
+		t.Run(name, func(t *testing.T) {
+			root := writeTree(t, map[string]string{"broken.alpha": "a"})
+
+			got, err := run(t, root, testConfig(langAlpha), alpha)
+
+			require.NoError(t, err)
+			require.Len(t, got.Files, 1)
+			assert.Equal(t, []string{warning}, got.Files[0].Warnings)
+			assert.Empty(t, got.Files[0].Units, "a skipped file contributes no units")
+			assert.Empty(t, got.Warnings, "a file warning is not a run warning")
+		})
+	}
+}
+
+func TestRunListsTheUnitsOfAFileInSourceOrder(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a"})
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: FileResult{Units: []Unit{
+		{Name: "Last", Kind: kindClass, Line: 9, Col: 1},
+		{Name: "Right", Kind: kindClass, Line: 2, Col: 8},
+		{Name: "Left", Kind: kindClass, Line: 2, Col: 1},
+	}}}
 
 	got, err := run(t, root, testConfig(langAlpha), alpha)
 
 	require.NoError(t, err)
 	require.Len(t, got.Files, 1)
-	assert.Equal(t, []string{"broken.alpha:1:1: syntax error"}, got.Files[0].Warnings)
-	assert.Empty(t, got.Files[0].Units, "a skipped file contributes no units")
-	assert.Empty(t, got.Warnings, "a file warning is not a run warning")
+	var names []string
+	for _, u := range got.Files[0].Units {
+		names = append(names, u.Name)
+	}
+	assert.Equal(t, []string{"Left", "Right", "Last"}, names, "by line, then by column")
 }
 
 func TestRunClosesOneAnalyzerPerWorkerAndLanguage(t *testing.T) {
@@ -216,6 +243,17 @@ func TestRunClosesOneAnalyzerPerWorkerAndLanguage(t *testing.T) {
 	built := alpha.instances()
 	assert.NotEmpty(t, built)
 	assert.Equal(t, int64(len(built)), alpha.closes.Load(), "every analyzer is closed exactly once")
+}
+
+func TestRunAbortsWhenAnAnalyzerFailsToRelease(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a"})
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil),
+		resolveCloseErr: errors.New("parser leaked")}
+
+	_, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "parser leaked")
 }
 
 func TestRunReportsFilesInPathOrder(t *testing.T) {
@@ -240,27 +278,47 @@ func TestRunRejectsAMissingConfiguration(t *testing.T) {
 	assert.Contains(t, err.Error(), "no configuration")
 }
 
-func TestRunRejectsAnInvalidFilterPattern(t *testing.T) {
-	cfg := testConfig(langAlpha)
-	cfg.Exclude = []string{"regex:("}
-	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha"}
+func TestRunRejectsAnInvalidPattern(t *testing.T) {
+	tests := map[string]struct {
+		breakConfig func(cfg *config.Config)
+		wantErr     string
+	}{
+		"exclude": {
+			func(cfg *config.Config) { cfg.Exclude = []string{"regex:("} },
+			"exclude: invalid regex",
+		},
+		"tests": {
+			func(cfg *config.Config) { cfg.Tests = []string{"regex:("} },
+			"tests: invalid regex",
+		},
+		"items": {
+			func(cfg *config.Config) { cfg.Items[langAlpha] = config.PatternItems{{Pattern: "("}} },
+			"items.alpha",
+		},
+		"icp-limits": {
+			func(cfg *config.Config) { cfg.ICPLimits[langAlpha] = config.PatternLimits{{Pattern: "("}} },
+			"icp-limits.alpha",
+		},
+		"test-icp-limits": {
+			func(cfg *config.Config) {
+				cfg.TestICPLimits = map[config.Language]config.PatternLimits{langAlpha: {{Pattern: "("}}}
+			},
+			"test-icp-limits.alpha",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			cfg := testConfig(langAlpha)
+			tt.breakConfig(cfg)
+			alpha := &fakeLanguage{id: langAlpha, ext: ".alpha"}
+			root := writeTree(t, map[string]string{"a.alpha": "a"})
 
-	_, err := run(t, t.TempDir(), cfg, alpha)
+			_, err := run(t, root, cfg, alpha)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "exclude: invalid regex")
-}
-
-func TestRunRejectsAnInvalidItemPattern(t *testing.T) {
-	cfg := testConfig(langAlpha)
-	cfg.Items[langAlpha] = config.PatternItems{{Pattern: "("}}
-	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha"}
-	root := writeTree(t, map[string]string{"a.alpha": "a"})
-
-	_, err := run(t, root, cfg, alpha)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "items.alpha")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+		})
+	}
 }
 
 func TestRunReportsAMissingRoot(t *testing.T) {

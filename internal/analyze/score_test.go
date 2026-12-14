@@ -53,6 +53,17 @@ func TestScoreCountsEachKeyOfACouplingItemOnce(t *testing.T) {
 	assert.Equal(t, 7, unit.Occurrences[1].Line)
 }
 
+func TestScoreListsAnOccurrenceOutsideTheUnitFilesLast(t *testing.T) {
+	elsewhere := occurrence(config.ItemConditionalBranch, 1)
+	elsewhere.Path = "elsewhere.alpha"
+
+	unit := measureOne(t, testConfig(langAlpha), "a.alpha", elsewhere, occurrence(config.ItemConditionalBranch, 9))
+
+	require.Len(t, unit.Occurrences, 2)
+	assert.Equal(t, "a.alpha", unit.Occurrences[0].Path)
+	assert.Equal(t, "elsewhere.alpha", unit.Occurrences[1].Path, "a file the unit does not span comes last")
+}
+
 func TestScoreAppliesAnItemOnlyToItsSide(t *testing.T) {
 	cfg := withItems(map[config.ItemID]config.ItemSetting{
 		config.ItemConditionalBranch: points(1),

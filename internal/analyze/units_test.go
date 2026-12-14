@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,10 @@ func orderResults() map[string]FileResult {
 
 func orderLanguage() *fakeLanguage {
 	return &fakeLanguage{id: langAlpha, ext: ".alpha", facts: orderFacts(), results: orderResults()}
+}
+
+func TestOutsideTypesNameNamesTheFile(t *testing.T) {
+	assert.Equal(t, "src/order.alpha (outside types)", OutsideTypesName("src/order.alpha"))
 }
 
 func TestRunAttachesAMemberFragmentToItsOwnerAcrossFiles(t *testing.T) {
@@ -75,6 +80,17 @@ func TestRunNarrowedToAMemberFileCountsTheUnitWhole(t *testing.T) {
 	assert.Equal(t, []string{"order.alpha", "order_more.alpha"}, alpha.fullPaths(),
 		"the owner file is collected fully, other.alpha for its declarations only")
 	assert.Equal(t, []string{"order.alpha", "order_more.alpha", "other.alpha"}, alpha.paths())
+}
+
+func TestRunNarrowedReportsAnOwnerFileThatFailsToCollect(t *testing.T) {
+	root := writeTree(t, map[string]string{"order.alpha": "a", "order_more.alpha": "b"})
+	alpha := orderLanguage()
+	alpha.fullErrs = map[string]error{"order.alpha": errors.New("parser exploded")}
+
+	_, err := runPaths(t, root, testConfig(langAlpha), []string{"order_more.alpha"}, alpha)
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "analyze order.alpha: parser exploded")
 }
 
 func TestRunNarrowedToTheOwnerFileCollectsItsMemberFiles(t *testing.T) {

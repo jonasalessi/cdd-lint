@@ -28,8 +28,9 @@ const kindClass = "class"
 // fakeAnalyzer returns canned facts and results and records what it saw,
 // so a test can prove which files reached which analyzer and how.
 type fakeAnalyzer struct {
-	lang *fakeLanguage
-	opts Options
+	lang     *fakeLanguage
+	opts     Options
+	resolved bool
 }
 
 // Collect records the path and returns the canned facts of the path.
@@ -43,7 +44,7 @@ func (a *fakeAnalyzer) Collect(ctx context.Context, in CollectInput) (Facts, err
 		<-ctx.Done()
 		return Facts{}, ctx.Err()
 	}
-	if err := f.errorOf(in.Path); err != nil {
+	if err := f.errorOf(in); err != nil {
 		return Facts{}, err
 	}
 	facts := f.facts[in.Path]
@@ -54,6 +55,7 @@ func (a *fakeAnalyzer) Collect(ctx context.Context, in CollectInput) (Facts, err
 // Resolve returns the canned result of the path the facts came from.
 func (a *fakeAnalyzer) Resolve(facts Facts, rc ResolveContext) FileResult {
 	f := a.lang
+	a.resolved = true
 	f.mu.Lock()
 	f.contexts = append(f.contexts, rc)
 	f.mu.Unlock()
@@ -69,6 +71,9 @@ func (a *fakeAnalyzer) Resolve(facts Facts, rc ResolveContext) FileResult {
 // Close counts the release, so a leaked analyzer shows up as a missing one.
 func (a *fakeAnalyzer) Close() error {
 	a.lang.closes.Add(1)
+	if a.resolved {
+		return a.lang.resolveCloseErr
+	}
 	return nil
 }
 
@@ -84,8 +89,14 @@ type fakeLanguage struct {
 	facts   map[string]Facts
 	err     error
 	// errs overrides err per path.
-	errs  map[string]error
-	block bool
+	errs map[string]error
+	// fullErrs fails only the full Collect of a path, so its declarations
+	// still reach the table.
+	fullErrs map[string]error
+	// resolveCloseErr is what Close returns once the analyzer resolved a
+	// file.
+	resolveCloseErr error
+	block           bool
 	// blockPath limits blocking to one path when set; otherwise every
 	// analyzed path blocks.
 	blockPath    string
@@ -117,9 +128,12 @@ func (f *fakeLanguage) newAnalyzer(opts Options) Analyzer {
 	return a
 }
 
-// errorOf is the error Collect returns for path, if any.
-func (f *fakeLanguage) errorOf(path string) error {
-	if err, ok := f.errs[path]; ok {
+// errorOf is the error Collect returns for in, if any.
+func (f *fakeLanguage) errorOf(in CollectInput) error {
+	if err, ok := f.fullErrs[in.Path]; ok && in.Full {
+		return err
+	}
+	if err, ok := f.errs[in.Path]; ok {
 		return err
 	}
 	return f.err

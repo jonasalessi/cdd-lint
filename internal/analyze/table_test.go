@@ -46,7 +46,10 @@ func TestRunKeepsTheTablesOfLanguagesThatShareNothingApart(t *testing.T) {
 	_, err := run(t, root, testConfig(langAlpha, langBeta), alpha, beta)
 
 	require.NoError(t, err)
-	assert.Empty(t, beta.contexts[0].Table.Lookup("p", "Money"))
+	table := beta.contexts[0].Table
+	assert.Empty(t, table.Lookup("p", "Money"))
+	assert.Empty(t, table.InScope("p"))
+	assert.False(t, table.HasScope("p"))
 }
 
 func TestRunNarrowedToOneLanguageReadsTheDeclarationsOfTheLanguagesItShares(t *testing.T) {

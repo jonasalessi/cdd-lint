@@ -78,6 +78,40 @@ func TestRunListsEveryDoubtWithItsQuestion(t *testing.T) {
 	}}, got.Uncovered)
 }
 
+func TestRunListsTheConstructsNoItemCoversBeforeTheDoubts(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a"})
+	question := "is &&= a logical operator?"
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", spec: coveringSpec(), result: FileResult{
+		Sightings: []Sighting{{Construct: config.ConstructOptionalChain, Path: "a.alpha", Line: 3}},
+		Doubts: []Doubt{
+			{Construct: config.ConstructLogicalAssignment, Question: question, Path: "a.alpha", Line: 5},
+		},
+	}}
+
+	got, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.NoError(t, err)
+	assert.Equal(t, []Uncovered{
+		{Language: langAlpha, Construct: config.ConstructOptionalChain, Count: 1,
+			Example: Location{Path: "a.alpha", Line: 3}, Reason: ReasonNotCovered},
+		{Language: langAlpha, Construct: config.ConstructLogicalAssignment, Count: 1,
+			Example: Location{Path: "a.alpha", Line: 5}, Reason: ReasonDoubt, Question: question},
+	}, got.Uncovered, "the reason ranks before the construct name")
+}
+
+func TestRunPlacesASightingWithoutAPathInItsFile(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a"})
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", spec: coveringSpec(), result: FileResult{
+		Sightings: []Sighting{{Construct: config.ConstructDecorator, Line: 4}},
+	}}
+
+	got, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.NoError(t, err)
+	require.Len(t, got.Uncovered, 1)
+	assert.Equal(t, Location{Path: "a.alpha", Line: 4}, got.Uncovered[0].Example)
+}
+
 func TestRunNarrowedUncoveredCountsOnlyTheUnitsInScope(t *testing.T) {
 	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b"})
 	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", spec: coveringSpec(), results: map[string]FileResult{
