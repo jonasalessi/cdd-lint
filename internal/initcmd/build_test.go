@@ -158,6 +158,7 @@ func TestBuildNoItemForALanguage(t *testing.T) {
 	var none ErrNoItems
 	require.ErrorAs(t, err, &none)
 	assert.Equal(t, langAlpha, none.Language)
+	assert.EqualError(t, err, "alpha is left with no item it supports; pick at least one")
 	assert.False(t, errors.Is(err, ErrExists))
 }
 

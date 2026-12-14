@@ -1,10 +1,12 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -75,6 +77,12 @@ func TestParseRefusesAnOlderSchemaFirst(t *testing.T) {
 	_, err := Parse(strings.NewReader(doc))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "run `cdd init --force`", "one clear message, not a list of unknown keys")
+}
+
+func TestParsePassesAReadFailureOn(t *testing.T) {
+	diskGone := errors.New("disk gone")
+	_, err := Parse(iotest.ErrReader(diskGone))
+	require.ErrorIs(t, err, diskGone)
 }
 
 func TestParseErrors(t *testing.T) {

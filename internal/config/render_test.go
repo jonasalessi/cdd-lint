@@ -98,6 +98,18 @@ func TestRenderLayout(t *testing.T) {
 	assert.Regexp(t, `^      contextual_coupling: 0 +#`, lines[start+15])
 }
 
+func TestRenderAnItemWithoutADescriptionHasNoComment(t *testing.T) {
+	gamma := gammaSpec()
+	delete(gamma.Descriptions, ItemLoop)
+
+	out, err := Render(valid(), []LanguageSpec{gamma})
+
+	require.NoError(t, err)
+	s := string(out)
+	assert.Contains(t, s, "\n      loop: 1\n", "no padding and no comment")
+	assert.Regexp(t, `\n      switch_case: 1 +# gamma switch_case\n`, s, "the described items keep theirs")
+}
+
 func TestRenderEmptyListsAndOutputFile(t *testing.T) {
 	cfg := valid()
 	out := "report.json"
