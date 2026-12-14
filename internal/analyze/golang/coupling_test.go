@@ -163,3 +163,49 @@ func TestDotImportedAndAliasedProjectTypesCount(t *testing.T) {
 
 	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 2})
 }
+
+func TestLabelNamedLikeATypeIsNotCoupling(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/money.go": pkg("type Money struct{}\n"),
+		"app/a.go":     pkg("func f(xs []int) {\nMoney:\n\tfor range xs {\n\t\tbreak Money\n\t}\n}\n"),
+	})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemContextualCoupling: 0,
+	})
+}
+
+func TestSelectorOnAPackageVarOfAnotherFileIsAProjectNameNotAPackage(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/defaults.go": pkg("type options struct{ retries int }\n\nvar defaults = options{}\n"),
+		"app/a.go":        pkg("func f() int { return defaults.retries }\n"),
+	}, withoutItem(config.ItemContextualCoupling))
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemStdlibCoupling:    0,
+		config.ItemFrameworkCoupling: 0,
+	})
+	entry, ok := uncovered(res, config.ConstructProjectFunction)
+	require.True(t, ok)
+	assert.Equal(t, 1, entry.Count, "defaults is a project name")
+}
+
+func TestThirdPartyImportBindsTheNameGoimportsAssumes(t *testing.T) {
+	for name, c := range map[string]struct{ importPath, use string }{
+		"version after a dot":     {importPath: "gopkg.in/yaml.v3", use: "yaml.Node"},
+		"major-version element":   {importPath: "github.com/jackc/pgx/v5", use: "pgx.Conn"},
+		"element starting with v": {importPath: "github.com/go-playground/validator", use: "validator.Validate"},
+		"go- prefix":              {importPath: "github.com/mattn/go-isatty", use: "isatty.File"},
+		"non-ASCII letter":        {importPath: "example.org/café", use: "café.Menu"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runGo(t, map[string]string{
+				"app/a.go": pkg("import \"" + c.importPath + "\"\n\nvar _ " + c.use + "\n"),
+			})
+
+			requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+				config.ItemFrameworkCoupling: 1,
+			})
+		})
+	}
+}

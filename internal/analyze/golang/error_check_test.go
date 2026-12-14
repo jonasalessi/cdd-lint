@@ -161,3 +161,35 @@ func TestUnprovenErrorCheckIsNoDoubtWithoutErrorCheck(t *testing.T) {
 	_, ok := uncovered(res, config.ConstructErrorCheck)
 	assert.False(t, ok)
 }
+
+func TestErrorCheckWithNilOnTheLeftIsOneErrorCheck(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f(err error) error {
+	if nil != err {
+		return err
+	}
+	return nil
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        1,
+		config.ItemConditionalBranch: 0,
+	})
+}
+
+func TestComparisonWithASentinelErrorIsABranch(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`import "io"
+
+func f(err error) error {
+	if err != io.EOF {
+		return err
+	}
+	return nil
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemErrorCheck:        0,
+		config.ItemConditionalBranch: 1,
+	})
+}

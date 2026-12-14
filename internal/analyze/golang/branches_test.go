@@ -172,3 +172,14 @@ func TestLogicalOperatorsCountOncePerOperator(t *testing.T) {
 		config.ItemLogicalOperator: 2,
 	})
 }
+
+func TestLoopInAFuncLiteralOfAPackageVarIsNotNestedAndNoDoubt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg("var each = func(xs []int) {\n\tfor range xs {\n\t}\n}\n")})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemLoop:       1,
+		config.ItemNestedLoop: 0,
+	})
+	_, ok := uncovered(res, config.ConstructNestedLoop)
+	assert.False(t, ok)
+}

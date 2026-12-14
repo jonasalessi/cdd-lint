@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -208,4 +209,101 @@ func (T) f(xs []int) {
 `)})
 
 	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemLocalVariable: 7})
+}
+
+func TestMethodsOfGenericAndParenthesizedReceiversJoinTheirType(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`type Box[T any] struct{ v T }
+
+func (b Box[T]) Get(ok bool) {
+	if ok {
+	}
+}
+
+type Pair[K comparable, V any] struct{}
+
+func (p *Pair[K, V]) Put(ok bool) {
+	if ok {
+	}
+}
+
+type Plain struct{}
+
+func (p (*Plain)) Run(ok bool) {
+	if ok {
+	}
+}
+`)})
+
+	assert.Equal(t, []string{"Box", "Pair", "Plain"}, unitNames(res))
+	for _, name := range unitNames(res) {
+		requireCounts(t, unitNamed(t, res, name), map[config.ItemID]int{config.ItemConditionalBranch: 1})
+	}
+}
+
+// Go rejects a method whose receiver names no type, but go/parser reads it,
+// so a file being edited may hold one.
+func TestMethodWhoseReceiverNamesNoTypeIsMeasuredOutsideTypes(t *testing.T) {
+	for name, receiver := range map[string]string{
+		"no receiver":         "()",
+		"receiver of a slice": "(s []int)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			method := "func " + receiver + " M(ok bool) {\n\tif ok {\n\t}\n}\n"
+			res := runGo(t, map[string]string{"app/a.go": pkg(method)})
+
+			assert.Equal(t, []string{outsideTypes("app/a.go")}, unitNames(res))
+			requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+				config.ItemConditionalBranch: 1,
+			})
+		})
+	}
+}
+
+func TestTwoMethodsInASecondFileJoinTheirType(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("type T struct{}\n"),
+		"app/b.go": pkg("func (T) A(ok bool) {\n\tif ok {\n\t}\n}\n\nfunc (T) B(ok bool) {\n\tif ok {\n\t}\n}\n"),
+	})
+
+	assert.Equal(t, []string{"T"}, unitNames(res))
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemConditionalBranch: 2})
+}
+
+func TestFileModeGivesAFileWithOnlyImportsNoUnit(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go":     pkg("func f() {}\n"),
+		"app/embed.go": pkg("import _ \"embed\"\n"),
+	}, withFileUnits)
+
+	assert.Equal(t, []string{"app/a.go"}, unitNames(res))
+}
+
+func TestPackageAtTheModuleRootIsImportedByTheModulePath(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"money.go": "package m\n\ntype Money struct{}\n",
+		"app/a.go": pkg("import \"" + testModule + "\"\n\ntype T struct{ price m.Money }\n"),
+	})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 1})
+}
+
+func TestGoModWithoutAModuleLineLeavesItsDirectoryInTheModuleAbove(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"lib/go.mod":   "go 1.23\n",
+		"lib/money.go": "package lib\n\ntype Money struct{}\n",
+		"app/a.go":     pkg("import \"" + testModule + "/lib\"\n\ntype T struct{ price lib.Money }\n"),
+	})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 1})
+}
+
+func TestCollectStopsOnACanceledRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	a := NewAnalyzer(analyze.Options{})
+
+	_, err := a.Collect(ctx, analyze.CollectInput{Path: "a.go", Src: []byte("package a\n")})
+
+	require.ErrorIs(t, err, context.Canceled)
 }

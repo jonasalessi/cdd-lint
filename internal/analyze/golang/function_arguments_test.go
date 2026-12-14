@@ -102,3 +102,18 @@ func TestSelectorOfAnUnknownReceiverNamingAMethodIsADoubt(t *testing.T) {
 	assert.Equal(t, 1, entry.Count)
 	assert.Contains(t, entry.Question, "is s.handle a method value?")
 }
+
+func TestFunctionInParenthesesOrInstantiatedIsAFunctionArgument(t *testing.T) {
+	for name, body := range map[string]string{
+		"func literal in parentheses":   "func f() { run((func() {})) }\n",
+		"generic function instantiated": "func f() { run(identity[int]) }\n",
+		"generic function of two types": "func f() { run(convert[int, string]) }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			count, doubted := argumentsIn(t, body)
+
+			assert.Equal(t, 1, count)
+			assert.False(t, doubted)
+		})
+	}
+}

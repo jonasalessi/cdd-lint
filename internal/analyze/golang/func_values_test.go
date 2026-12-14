@@ -37,6 +37,16 @@ func (Tag) Len() int { return 0 }
 func run(fs ...any) {}
 
 func load() Order { return Order{} }
+
+type Callback[T any] func(T)
+
+type Mapper[K comparable, V any] func(K) V
+
+type Thunk (func())
+
+func identity[T any](x T) T { return x }
+
+func convert[A, B any](a A) (b B) { return b }
 `),
 	"lib/lib.go": `package lib
 
@@ -76,6 +86,11 @@ func TestNameProvenToHoldAFunctionIsAFunctionArgument(t *testing.T) {
 		"method expression of another":  libImport + "func f() { run((*lib.Client).Do) }\n",
 		"method of a literal":           libImport + "func f() {\n\tc := &lib.Client{}\n\trun(c.Do)\n}\n",
 		"method of an interface":        "func f(s Store) { run(s.Save) }\n",
+		"method of interface literal":   "func f(s interface{ Save() }) { run(s.Save) }\n",
+		"func type in parentheses":      "func f(g (func())) { run(g) }\n",
+		"parenthesized package type":    "func f(t Thunk) { run(t) }\n",
+		"generic func type":             "func f(c Callback[int]) { run(c) }\n",
+		"generic type of two params":    "func f(m Mapper[string, int]) { run(m) }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			count, doubted := argumentsIn(t, body)
@@ -96,6 +111,13 @@ func TestFieldOrValueArgumentIsNoFunctionArgumentAndNoDoubt(t *testing.T) {
 		"standard-library function":         "import (\n\t\"strings\"\n\t\"unicode\"\n)\n\nfunc f(s string) string { return strings.Map(unicode.ToUpper, s) }\n",
 		"method of a standard-library type": "import \"strings\"\n\nfunc f(b *strings.Builder) { run(b.Len) }\n",
 		"plain local":                       "func f(n int) { run(n) }\n",
+		"field of a struct type literal":    "func f(s struct{ handle int }) { run(s.handle) }\n",
+		"type of the file passed to new":    "type point struct{}\n\nfunc f() *point { return new(point) }\n",
+		"method of the predeclared error": "type failure struct{}\n\nfunc (failure) Error() string { return \"\" }\n\n" +
+			"func f(e error) { run(e.Error) }\n",
+		"field embedded from another package": libImport + "type pool struct{}\n\nfunc (pool) Client() {}\n\n" +
+			"type session struct{ *lib.Client }\n\nfunc open() session { return session{} }\n\n" +
+			"func f() { run(open().Client) }\n",
 	} {
 		t.Run(name, func(t *testing.T) {
 			count, doubted := argumentsIn(t, body)
@@ -111,4 +133,49 @@ func TestPromotedMethodOfAStructThatEmbedsIsADoubt(t *testing.T) {
 
 	assert.Zero(t, count)
 	assert.True(t, doubted, "the struct embeds a type, so handle may be promoted")
+}
+
+func TestSelectorOfAReceiverOfAnUnresolvedTypeIsADoubt(t *testing.T) {
+	for name, body := range map[string]string{
+		"type of an unresolved internal package": "import \"" + testModule + "/missing\"\n\n" +
+			"func f(c *missing.Client) { run(c.Len) }\n",
+		"type of a dot import outside the project": "import . \"strings\"\n\nfunc f(b *Builder) { run(b.Len) }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			count, doubted := argumentsIn(t, body)
+
+			assert.Zero(t, count)
+			assert.True(t, doubted, "the package declares a method Len, and the receiver type is unknown")
+		})
+	}
+}
+
+// onUnix and onWindows open a file of package app built only on that system.
+const (
+	onUnix    = "//go:build unix\n\n"
+	onWindows = "//go:build windows\n\n"
+)
+
+func TestFuncTypeDeclaredPerBuildCountsOnlyWhenItsFormsAgree(t *testing.T) {
+	const funcType, interfaceType = "type handler func()", "type handler interface{ Serve() }"
+	for name, c := range map[string]struct {
+		unixDecl, windowsDecl string
+		want                  int
+	}{
+		"func type on both builds":       {unixDecl: funcType, windowsDecl: funcType, want: 1},
+		"interface on the unix build":    {unixDecl: interfaceType, windowsDecl: funcType, want: 0},
+		"interface on the windows build": {unixDecl: funcType, windowsDecl: interfaceType, want: 0},
+		"variable on the windows build":  {unixDecl: funcType, windowsDecl: "var handler = 0", want: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := runGo(t, map[string]string{
+				"app/handler_unix.go":    onUnix + pkg(c.unixDecl+"\n"),
+				"app/handler_windows.go": onWindows + pkg(c.windowsDecl+"\n"),
+				"app/serve_unix.go":      onUnix + pkg("func run(fs ...any) {}\n\nfunc f(h handler) { run(h) }\n"),
+			})
+
+			u := unitNamed(t, res, outsideTypes("app/serve_unix.go"))
+			assert.Equal(t, c.want, countOf(u, config.ItemFunctionArgument))
+		})
+	}
 }

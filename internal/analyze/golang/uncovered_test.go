@@ -65,3 +65,12 @@ func TestEmbeddingIsUncoveredWithoutContextualCoupling(t *testing.T) {
 func withDefaultItems(cfg *config.Config) {
 	cfg.Items[Spec().ID][0].Items = Spec().Defaults.Items
 }
+
+func TestTypeTermsOfAConstraintAreNoEmbedding(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("type Number interface{ int | float64 }\n\ntype Text interface{ ~string }\n"),
+	}, withoutItem(config.ItemContextualCoupling))
+
+	_, ok := uncovered(res, config.ConstructEmbedding)
+	assert.False(t, ok)
+}
