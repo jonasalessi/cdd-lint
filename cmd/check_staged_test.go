@@ -43,6 +43,17 @@ func TestCheckStagedOutsideARepository(t *testing.T) { // TC-S2
 	assert.Empty(t, stdout)
 }
 
+func TestCheckStagedCorruptIndexIsAnError(t *testing.T) {
+	dir := stagedFixture(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".git", "index"), []byte("garbage"), 0o644))
+
+	stdout, stderr, code := runCdd(t, dir, "check", "--staged")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: git: ")
+	assert.Contains(t, stderr, "index")
+	assert.Empty(t, stdout)
+}
+
 func TestCheckStagedCleanIndexIsSilent(t *testing.T) { // TC-S3
 	dir := stagedFixture(t)
 

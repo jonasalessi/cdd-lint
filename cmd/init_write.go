@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
@@ -25,7 +26,7 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 	if err != nil {
 		return err
 	}
-	warnings = append(warnings, unavailableAnalyzerWarnings(cfg)...)
+	warnings = append(warnings, unavailableAnalyzerWarnings(cfg, languages.All())...)
 	for _, warning := range warnings {
 		fmt.Fprintf(c.ErrOrStderr(), "warning: %s\n", warning)
 	}
@@ -41,9 +42,9 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 
 // unavailableAnalyzerWarnings reports configured registry entries cdd can
 // detect and render but cannot analyze yet.
-func unavailableAnalyzerWarnings(cfg *config.Config) []string {
+func unavailableAnalyzerWarnings(cfg *config.Config, registry []analyze.Language) []string {
 	var warnings []string
-	for _, lang := range languages.All() {
+	for _, lang := range registry {
 		if _, configured := cfg.Items[lang.Spec.ID]; configured && lang.NewAnalyzer == nil {
 			warnings = append(warnings, fmt.Sprintf("no analyzer for %s yet", lang.Spec.ID))
 		}

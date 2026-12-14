@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
@@ -14,9 +15,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/prompt"
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
@@ -247,6 +250,33 @@ func TestInitNoLanguagesFails(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
 }
 
+func TestInitUnknownLanguageFails(t *testing.T) {
+	dir := t.TempDir()
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "cobol")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cobol")
+	assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
+}
+
+func TestInitUnreadableDirectoryFails(t *testing.T) {
+	testenv.SkipOnWindows(t, "a directory without permissions is still listed")
+	dir := t.TempDir()
+	writeGoFixture(t, dir)
+	locked := filepath.Join(dir, "locked")
+	require.NoError(t, os.Mkdir(locked, 0o000))
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	if _, err := os.ReadDir(locked); err == nil {
+		t.Skip("the test user reads any directory")
+	}
+
+	_, stderr, code := runCdd(t, dir, "init", "--yes")
+
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "detect:")
+	assert.Contains(t, stderr, "locked")
+	assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
+}
+
 func TestInitExistingFileGuard(t *testing.T) {
 	dir := t.TempDir()
 	writeGoFixture(t, dir)
@@ -413,6 +443,35 @@ func TestGuardExisting(t *testing.T) {
 	})
 }
 
+func TestOverwriteAnswer(t *testing.T) {
+	terminalGone := errors.New("terminal gone")
+	tests := map[string]struct {
+		overwrite bool
+		askErr    error
+		wantForce bool
+		wantDone  bool
+		wantErr   error
+		wantOut   string
+	}{
+		"yes forces the write":                 {overwrite: true, wantForce: true},
+		"no ends the command without a write":  {wantDone: true, wantOut: "aborted\n"},
+		"ctrl-c exits with the interrupt code": {askErr: prompt.ErrAborted, wantErr: exitCodeError{code: exitCtrlC}},
+		"a prompt failure is passed on":        {askErr: terminalGone, wantErr: terminalGone},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			c, stdout, _ := silentCmd()
+
+			force, done, err := overwriteAnswer(c, tt.overwrite, tt.askErr)
+
+			assert.Equal(t, tt.wantErr, err)
+			assert.Equal(t, tt.wantForce, force)
+			assert.Equal(t, tt.wantDone, done)
+			assert.Equal(t, tt.wantOut, stdout.String())
+		})
+	}
+}
+
 func TestGatherDefaults(t *testing.T) {
 	t.Run("detection fills the languages and packages", func(t *testing.T) {
 		dir := t.TempDir()
@@ -468,6 +527,38 @@ func TestGatherDefaultsScanTimeoutCancelsPackageDetection(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, det.Truncated)
 	assert.Equal(t, []string{"partial.prefix"}, a.PackagesByLanguage["alpha"])
+}
+
+func TestGatherDefaultsPassesAPackageDetectionFailureOn(t *testing.T) {
+	t.Chdir(t.TempDir())
+	unreadable := errors.New("go.mod: permission denied")
+	spec := config.LanguageSpec{
+		ID:         "alpha",
+		Extensions: []string{".alpha"},
+		DetectPackages: func(context.Context, string) ([]string, error) {
+			return nil, unreadable
+		},
+	}
+
+	_, det, err := gatherDefaults(t.Context(), &initOptions{languages: []string{"alpha"}},
+		[]config.LanguageSpec{spec})
+
+	require.ErrorIs(t, err, unreadable)
+	assert.False(t, det.Truncated, "a failure is not a scan cut short")
+}
+
+func TestUnavailableAnalyzerWarnings(t *testing.T) {
+	noAnalyzer := analyze.Language{Spec: config.LanguageSpec{ID: "alpha"}}
+	withAnalyzer := analyze.Language{
+		Spec:        config.LanguageSpec{ID: "beta"},
+		NewAnalyzer: func(analyze.Options) analyze.Analyzer { return nil },
+	}
+	notConfigured := analyze.Language{Spec: config.LanguageSpec{ID: "gamma"}}
+	cfg := &config.Config{Items: map[config.Language]config.PatternItems{"alpha": nil, "beta": nil}}
+
+	warnings := unavailableAnalyzerWarnings(cfg, []analyze.Language{noAnalyzer, withAnalyzer, notConfigured})
+
+	assert.Equal(t, []string{"no analyzer for alpha yet"}, warnings)
 }
 
 func TestWriteConfig(t *testing.T) {

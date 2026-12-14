@@ -36,12 +36,18 @@ func fileExists(path string) (bool, error) {
 	return err == nil, err
 }
 
-// confirmOverwrite asks whether the file at path may be replaced. A no ends
-// the command successfully without writing anything.
+// confirmOverwrite asks whether the file at path may be replaced.
 func confirmOverwrite(c *cobra.Command, path string) (effectiveForce, done bool, err error) {
 	overwrite, err := prompt.ConfirmOverwrite(path)
-	if err != nil {
-		return false, false, interviewError(err)
+	return overwriteAnswer(c, overwrite, err)
+}
+
+// overwriteAnswer acts on the answer to the overwrite question: a yes forces
+// the write, a no ends the command successfully without writing anything,
+// and a ctrl-c ends it with the conventional exit code.
+func overwriteAnswer(c *cobra.Command, overwrite bool, askErr error) (effectiveForce, done bool, err error) {
+	if askErr != nil {
+		return false, false, interviewError(askErr)
 	}
 	if !overwrite {
 		fmt.Fprintln(c.OutOrStdout(), "aborted")
