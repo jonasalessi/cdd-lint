@@ -17,9 +17,6 @@ const (
 // and `a && b || c` is 2.
 func logicalOperator(c *collector, n *ts.Node) {
 	op := n.ChildByFieldId(c.g.fields.operator)
-	if op == nil {
-		return
-	}
 	if kind := op.Kind(); kind == opAnd || kind == opOr {
 		c.Count(config.ItemLogicalOperator, config.ConstructLogicalOperator, op)
 	}

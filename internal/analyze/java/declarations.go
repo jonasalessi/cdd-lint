@@ -43,9 +43,6 @@ func (d *declarer) nested(n *ts.Node, path []string) {
 // n. An enum keeps its members after the constants.
 func memberTypes(g *grammar, n *ts.Node) []ts.Node {
 	body := n.ChildByFieldId(g.fields.body)
-	if body == nil {
-		return nil
-	}
 	members := treesitter.NamedChildren(body)
 	if rest := g.childOfKind(body, kindEnumBodyDeclarations); rest != nil {
 		members = append(members, treesitter.NamedChildren(rest)...)
