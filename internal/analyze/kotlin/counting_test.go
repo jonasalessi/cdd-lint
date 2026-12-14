@@ -123,6 +123,18 @@ func TestSupertypesAreSighted(t *testing.T) {
 	assert.Equal(t, 1, sighted(res, config.ConstructAnonymousClass))
 }
 
+func TestBareSupertypeOfAnObjectIsSightedAsImplements(t *testing.T) {
+	res := measure(t, "object Registry : Port\n")
+	assert.Equal(t, 1, sighted(res, config.ConstructImplements))
+	assert.Equal(t, 0, sighted(res, config.ConstructExtendsClass))
+}
+
+func TestParenthesizedSupertypeIsSightedWithNoNameToResolve(t *testing.T) {
+	res := measure(t, "class Outer {\n    open class Base\n    class Child : (Base)()\n}\n")
+	assert.Equal(t, 1, sighted(res, config.ConstructExtendsClass))
+	assert.Equal(t, 0, count(unitNamed(t, res, "Outer"), config.ItemInheritance))
+}
+
 func TestBareSupertypeThatIsAClassOfTheUnitIsInheritance(t *testing.T) {
 	res := measure(t, "class Outer {\n    open class Base\n    interface Port\n"+
 		"    class Impl : Base, Port {\n        constructor() : super()\n    }\n}\n")
@@ -143,6 +155,23 @@ func TestLocalVariablesKeepTheirRule(t *testing.T) {
 	assert.Equal(t, 4, count(u, config.ItemLocalVariable), "a val parameter, a member, a local and a for binding")
 }
 
+func TestInterfacePropertyWithoutAValueIsAShapeNotAVariable(t *testing.T) {
+	res := measure(
+		t,
+		"interface Shape {\n    val name: String\n    var label: String\n        @Deprecated(\"old\") set\n"+
+			"    val area: Int get() = 1\n    val cached by lazy { 1 }\n}\n",
+	)
+	assert.Equal(t, 2, count(unitNamed(t, res, "Shape"), config.ItemLocalVariable), "the getter body and the delegate")
+}
+
+func TestLoopOfATopLevelPropertyIsNotNested(t *testing.T) {
+	res := measure(t, "val total = run {\n    for (x in xs) { }\n}\n")
+	u := unitNamed(t, res, inlinePath+" (outside types)")
+	assert.Equal(t, 1, count(u, config.ItemLoop))
+	assert.Equal(t, 0, count(u, config.ItemNestedLoop))
+	assert.Empty(t, res.Doubts)
+}
+
 func TestTrailingLambdaAfterValueArgumentsCoversItsHigherOrderCall(t *testing.T) {
 	res := measure(t, "fun f(xs: List<Int>) {\n    repeat(3) { }\n    xs.fold(0) { acc, x -> acc + x }\n}\n")
 	assert.Equal(t, 2, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemFunctionArgument))
@@ -152,4 +181,10 @@ func TestTrailingLambdaAfterValueArgumentsCoversItsHigherOrderCall(t *testing.T)
 func TestCallWithoutArgumentsIsNoHigherOrderIteration(t *testing.T) {
 	res := measure(t, "fun f(xs: List<Int>) = xs.firstOrNull()\n")
 	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
+}
+
+func TestCommentAmongTheArgumentsOfAHigherOrderCallIsNoArgument(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>, t: (Int) -> Int) = xs.map(/* each */ t)\n")
+	assert.Equal(t, 0, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemFunctionArgument))
+	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration))
 }

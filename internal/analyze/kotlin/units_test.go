@@ -1,6 +1,7 @@
 package kotlin
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -51,6 +52,11 @@ func TestExtensionFunctionIsOutsideTypes(t *testing.T) {
 	res := measure(t, "class Order\n\nfun Order.total(n: Int) = if (n > 0) n else 0\n")
 	assert.Equal(t, 0, count(unitNamed(t, res, "Order"), config.ItemConditionalBranch))
 	assert.Equal(t, 2, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemConditionalBranch))
+}
+
+func TestCommentsAndAFileAnnotationMakeNoOutsideUnit(t *testing.T) {
+	res := measure(t, "// header\n@file:JvmName(\"Billing\")\npackage a\n\n/* about A */\nclass A\n")
+	assert.Len(t, res.Units, 1)
 }
 
 func TestFileWithOnlyTypesHasNoOutsideUnit(t *testing.T) {
@@ -112,6 +118,14 @@ func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
 	require.Len(t, facts.Warnings, 1)
 	assert.Equal(t, "syntax error at 3:9", facts.Warnings[0], "at the first error, not the start of the file")
 	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
+}
+
+func TestCollectOfAStoppedRunIsAnErrorNamingTheFile(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := newTestAnalyzer(t).Collect(ctx, analyze.CollectInput{Path: inlinePath, Src: []byte("class A")})
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Contains(t, err.Error(), inlinePath)
 }
 
 func TestOtherExtensionIsAnError(t *testing.T) {

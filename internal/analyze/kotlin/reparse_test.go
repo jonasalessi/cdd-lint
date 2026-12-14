@@ -1,10 +1,12 @@
 package kotlin
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -38,6 +40,22 @@ func TestStringTemplateBraceIsNeverPatched(t *testing.T) {
 	facts := collect(t, a, src)
 	require.Empty(t, facts.Warnings)
 	assert.Len(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units, 1)
+}
+
+func TestReparseStoppedByTheRunGivesNoTreeAndKeepsTheFirst(t *testing.T) {
+	g := sharedGrammar()
+	parser := ts.NewParser()
+	t.Cleanup(parser.Close)
+	require.NoError(t, parser.SetLanguage(g.lang))
+	src := []byte("class R { val x = 1 }\n")
+	first := parser.Parse(src, nil)
+	t.Cleanup(first.Close)
+	require.True(t, first.RootNode().HasError(), "the pinned grammar rejects the one-line body")
+	stopped := func([]byte) (*ts.Tree, error) { return nil, context.DeadlineExceeded }
+	tree, patched := reparsePatched(g, first, src, stopped)
+	assert.Nil(t, tree)
+	assert.Nil(t, patched)
+	assert.True(t, first.RootNode().HasError(), "the first tree is the caller's and stays open")
 }
 
 func TestFileThePatchCannotFixKeepsItsWarning(t *testing.T) {
