@@ -1,8 +1,13 @@
 package prompt
 
 import (
+	"io"
+	"regexp"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/charmbracelet/huh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -38,6 +43,79 @@ func TestInterviewPagesAskEveryQuestion(t *testing.T) {
 	iv := newInterview(initcmd.Answers{}, testSpecs())
 	pages := iv.pages(detect.Detected{}, testSpecs())
 	assert.Len(t, pages, 5+2*len(testSpecs()), "five project pages plus items and packages per language")
+}
+
+// pageTitles walks the form of iv page by page, accepting every answer as
+// it stands, and returns the title of each page it shows. It takes at most
+// one step per page, so a page that refuses to be left cannot hang it.
+func pageTitles(iv *interview) []string {
+	sectionTitle := regexp.MustCompile(`=+ (.+?) =+`)
+	form := iv.form(detect.Detected{}, testSpecs())
+	form.Init()
+	var titles []string
+	pageCount := 5 + 2*len(testSpecs())
+	for i := 0; i < pageCount && form.State == huh.StateNormal; i++ {
+		titles = append(titles, sectionTitle.FindStringSubmatch(form.View())[1])
+		form.NextGroup()
+	}
+	return titles
+}
+
+func TestInterviewShowsOnlyThePagesThatApply(t *testing.T) {
+	tests := map[string]struct {
+		projectType string
+		want        []string
+	}{
+		"a greenfield project skips the enforcement mode": {
+			projectType: config.ProjectGreenfield,
+			want: []string{"Languages", "Project type", "ICP limit", "Items — Alpha", "Internal packages — Alpha",
+				"Exclude generated code and build output?"},
+		},
+		"a legacy project asks for it": {
+			projectType: config.ProjectLegacy,
+			want: []string{"Languages", "Project type", "Enforcement mode", "ICP limit", "Items — Alpha",
+				"Internal packages — Alpha", "Exclude generated code and build output?"},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			iv := newInterview(initcmd.Answers{
+				Languages:   []config.Language{langAlpha},
+				ProjectType: tt.projectType,
+				Items:       []config.ItemID{config.ItemLoop},
+			}, testSpecs())
+
+			titles := pageTitles(iv)
+
+			assert.Equal(t, tt.want, titles, "the pages of the unselected languages stay hidden")
+		})
+	}
+}
+
+// TestInterviewAcceptingEveryPageKeepsTheDefaults runs the form on scripted
+// keys. Only enter is pressed, since a key typed ahead may reach the page
+// before or after the one it was meant for.
+func TestInterviewAcceptingEveryPageKeepsTheDefaults(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		Packages:        []string{"example.com/acme"},
+		DefaultExcludes: true,
+	}, testSpecs())
+	enterOnEveryPage := strings.NewReader(strings.Repeat("\r", 20))
+
+	err := iv.form(detect.Detected{}, testSpecs()).
+		WithInput(enterOnEveryPage).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+
+	require.NoError(t, err)
+	a, err := iv.result()
+	require.NoError(t, err)
+	assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+	assert.Equal(t, config.ProjectGreenfield, a.ProjectType)
+	assert.Zero(t, a.Limit, "the empty input keeps the default")
+	assert.Equal(t, map[config.Language][]config.ItemID{langAlpha: {config.ItemLoop}}, a.ItemsByLanguage)
+	assert.Equal(t, map[config.Language][]string{langAlpha: {"example.com/acme"}}, a.PackagesByLanguage)
+	assert.True(t, a.DefaultExcludes)
 }
 
 func TestInterviewResultReadsTheRawInputs(t *testing.T) {

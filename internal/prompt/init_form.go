@@ -25,7 +25,7 @@ var ErrAborted = huh.ErrUserAborted
 // shift+tab navigates back.
 func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageSpec) (initcmd.Answers, error) {
 	iv := newInterview(defaults, specs)
-	if err := huh.NewForm(iv.pages(det, specs)...).WithKeyMap(keyMap()).Run(); err != nil {
+	if err := iv.form(det, specs).Run(); err != nil {
 		return iv.answers, err
 	}
 	return iv.result()

@@ -73,8 +73,8 @@ func TestLanguageOptionsPreselection(t *testing.T) {
 	assert.Equal(t, langDelta, options[3].Value, "specs order")
 }
 
-// TestGroupBuildersConstruct exercises every page builder; the forms
-// themselves are not driven in tests.
+// TestGroupBuildersConstruct exercises every page builder; the interview
+// tests drive the form they make up.
 func TestGroupBuildersConstruct(t *testing.T) {
 	a := initcmd.Answers{Languages: []config.Language{langAlpha}}
 	det := detect.Detected{Truncated: true, Elapsed: time.Second,

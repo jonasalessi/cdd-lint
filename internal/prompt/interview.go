@@ -73,6 +73,12 @@ func (iv *interview) pages(det detect.Detected, specs []config.LanguageSpec) []*
 	return append(groups, excludesGroup(a, specs))
 }
 
+// form joins the pages into the one form the interview runs, with the
+// arrow keys of keyMap.
+func (iv *interview) form(det detect.Detected, specs []config.LanguageSpec) *huh.Form {
+	return huh.NewForm(iv.pages(det, specs)...).WithKeyMap(keyMap())
+}
+
 // languagePage hides page while lang is not among the selected languages.
 func (iv *interview) languagePage(lang config.Language, page *huh.Group) *huh.Group {
 	return page.WithHideFunc(func() bool { return hideLanguagePage(lang, iv.answers.Languages) })
