@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -102,15 +103,26 @@ func TestEmitRefusesASymlinkedOutputFile(t *testing.T) {
 }
 
 func TestEmitRefusesASymlinkedOutputDirectory(t *testing.T) {
-	root := t.TempDir()
-	outside := t.TempDir()
-	require.NoError(t, os.Symlink(outside, filepath.Join(root, "reports")))
+	tests := map[string]func(t *testing.T, root string) string{
+		"an absolute root": func(_ *testing.T, root string) string { return root },
+		"a root relative to the working directory": func(t *testing.T, root string) string {
+			t.Chdir(root)
+			return "."
+		},
+	}
+	for name, runRoot := range tests {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			outside := t.TempDir()
+			require.NoError(t, os.Symlink(outside, filepath.Join(root, "reports")))
 
-	_, err := emitInto(t, root, filepath.Join("reports", "cdd.json"), config.FormatJSON)
+			_, err := emitInto(t, runRoot(t, root), filepath.Join("reports", "cdd.json"), config.FormatJSON)
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "symlink")
-	assert.NoFileExists(t, filepath.Join(outside, "cdd.json"))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "symlink")
+			assert.NoFileExists(t, filepath.Join(outside, "cdd.json"))
+		})
+	}
 }
 
 func TestEmitTruncatesAnExistingFile(t *testing.T) {
@@ -147,6 +159,22 @@ func TestEmitParentIsNotADirectory(t *testing.T) {
 	_, err := emitInto(t, root, filepath.Join("not-a-dir", "cdd-report.xml"), config.FormatXML)
 
 	require.Error(t, err)
+}
+
+func TestEmitUnsearchableOutputDirectory(t *testing.T) {
+	testenv.SkipOnWindows(t, "a directory without the search bit is still entered")
+	root := t.TempDir()
+	reports := filepath.Join(root, "reports")
+	require.NoError(t, os.Mkdir(reports, 0o600))
+	t.Cleanup(func() { _ = os.Chmod(reports, 0o755) })
+	if _, err := os.Lstat(filepath.Join(reports, "cdd.json")); !errors.Is(err, os.ErrPermission) {
+		t.Skip("the test user searches any directory")
+	}
+
+	_, err := emitInto(t, root, filepath.Join("reports", "cdd.json"), config.FormatJSON)
+
+	require.ErrorIs(t, err, os.ErrPermission)
+	assert.Contains(t, err.Error(), "output file")
 }
 
 func TestEmitUnknownFormatWritesNothing(t *testing.T) {
