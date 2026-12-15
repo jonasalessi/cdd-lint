@@ -39,7 +39,8 @@ ignored and reported.
 git tag --sort=-v:refname | head -3
 ```
 
-With a hand-maintained changelog, read `## [Unreleased]` and classify it:
+With a hand-maintained changelog, read the Unreleased entries where the
+profile's changelog row puts them and classify them:
 entries under Fixed (or Security) only give a patch; any entry under
 Added, Changed or Removed gives a minor; any entry marked **Breaking**
 gives a major, or a minor while the major is still 0. Without one,
@@ -86,9 +87,12 @@ the last tag, tagged there, and the branch goes dormant.
 Skip this phase when a self-versioning release tool owns these files; it
 writes them itself in Phase 5. Otherwise:
 
-- Changelog, when the project keeps one: move the Unreleased entries under
-  `## [X.Y.Z] - YYYY-MM-DD`, leave `## [Unreleased]` empty above it, and
-  update the compare links.
+- Changelog, when the project keeps one: move the Unreleased entries to
+  the new version the way the profile's changelog row says. A single file
+  puts them under `## [X.Y.Z] - YYYY-MM-DD`, leaves `## [Unreleased]`
+  empty above it, and updates the compare links; one file per version
+  renames the Unreleased file after the new version and starts an empty
+  one.
 - Version manifest, when the project keeps one: bump it where it lives
   (`package.json`, `Cargo.toml`, `pyproject.toml`, a version file) with the
   project's own command when it has one, and the lockfile with it.
@@ -125,7 +129,8 @@ Follow the mechanism the project has:
   above, then run it as documented.
 - Nothing configured: tag and push as above, then
   `gh release create <tag> --title "<tag>"` with `--notes-file <the
-  changelog section>` when there is one and `--generate-notes` otherwise,
+  version's changelog section or file>` when there is one and
+  `--generate-notes` otherwise,
   attaching the artifacts the project's build produces. A library that
   belongs on a package registry is published with the stack's command
   (`npm publish`, `cargo publish`, `twine upload`) only when the

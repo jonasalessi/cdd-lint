@@ -104,7 +104,7 @@ macOS says it could not verify `cdd`? See the
 - [Language rules](docs/languages.md): supported constructs and analyzer limitations.
 - [CDD method](docs/cdd.md): units, points and limits.
 - [Editor integration](docs/editor-integration.md): JSON/XML report contract.
-- [Changelog](CHANGELOG.md)
+- [Release notes](releases/): one file per version.
 - [Bugs and feature requests](https://github.com/jonasalessi/cdd-lint/issues)
 
 ## Contributing

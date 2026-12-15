@@ -1,6 +1,6 @@
 ---
 name: pr-audit
-description: Audit open pull requests of cdd-lint before merge. Verifies contributor claims from the diff and tests, runs a hostile-change gate on every hunk before executing anything, checks the language-isolation rule (one internal/analyze/<id>/ directory plus one line in internal/languages/languages.go), the vocabulary-literal rule, the CHANGELOG Unreleased line, the editor contract in docs/editor-integration.md and the report golden files, runs make check in an isolated worktree, and reports findings by severity with a merge recommendation. Use when asked to review, audit or merge one or more PRs. Dependabot PRs go to the dependency-bump mode of the pipeline instead.
+description: Audit open pull requests of cdd-lint before merge. Verifies contributor claims from the diff and tests, runs a hostile-change gate on every hunk before executing anything, checks the language-isolation rule (one internal/analyze/<id>/ directory plus one line in internal/languages/languages.go), the vocabulary-literal rule, the releases/unreleased.md line, the editor contract in docs/editor-integration.md and the report golden files, runs make check in an isolated worktree, and reports findings by severity with a merge recommendation. Use when asked to review, audit or merge one or more PRs. Dependabot PRs go to the dependency-bump mode of the pipeline instead.
 metadata:
   author: Jonas Alessi
   reference: Entry point for the pr-audit mode of the pipeline skill from the same set

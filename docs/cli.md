@@ -58,7 +58,7 @@ and Java analyzers embed Tree-sitter through cgo, so you need
 
 Each [release](https://github.com/jonasalessi/cdd-lint/releases) also ships
 a prebuilt archive for Linux, macOS and Windows with a SHA-256 checksum
-file, and [CHANGELOG.md](../CHANGELOG.md) lists what changed in it. Archives
+file, and its [release notes](../releases/) list what changed in it. Archives
 are named `cdd_<version>_<os>_<arch>`, for example
 `cdd_0.3.0_linux_amd64.tar.gz`. The Linux binaries are statically linked,
 so they run on any distribution, glibc or musl. Each archive has a signed

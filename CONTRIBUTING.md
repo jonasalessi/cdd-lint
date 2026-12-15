@@ -65,13 +65,17 @@ the next section, or if a language-keyed table appears outside
 
 ## Changelog
 
-Every user-visible change adds one line under `Unreleased` in
-[CHANGELOG.md](CHANGELOG.md), in the category that names its release
-impact: `Fixed` for a bug, `Added`, `Changed` or `Removed` for a feature,
-with **Breaking** in front when a public surface changes. End the line with
-the issue or PR number. A release reads that section to pick the next
-version; [docs/workflow.md](docs/workflow.md) describes the whole path from
-an issue to a tag.
+Each version has its own file in [releases/](releases/), named after its
+tag, such as `releases/v0.4.0.md`, with the categories of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every
+user-visible change adds one line to
+[releases/unreleased.md](releases/unreleased.md), under the category that
+names its release impact: `Fixed` for a bug, `Added`, `Changed` or
+`Removed` for a feature, with **Breaking** in front when a public surface
+changes. End the line with the issue or PR number. A release reads that
+file to pick the next version and renames it after the new tag;
+[docs/workflow.md](docs/workflow.md) describes the whole path from an issue
+to a tag.
 
 ## Adding a language
 

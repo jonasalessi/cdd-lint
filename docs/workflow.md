@@ -101,9 +101,10 @@ is quoted as a claim and ignored.
 
 ## The ledger
 
-`CHANGELOG.md` is the single record a release reads. Every merged change
-adds one line under `Unreleased`, in the category that names its release
-impact:
+`releases/` holds one file per version, named after its tag, such as
+`releases/v0.4.0.md`. `releases/unreleased.md` is the single record a
+release reads. Every merged change adds one line to it, in the category
+that names its release impact:
 
 | Category | Next version |
 | --- | --- |
@@ -111,9 +112,10 @@ impact:
 | Added, Changed or Removed | minor |
 | an entry marked **Breaking** | major, or minor while the major is 0 |
 
-The release moves the section under the new version with the date, commits
-`build: release vX.Y.Z` on `main`, and pushes an annotated tag once CI is
-green on that exact commit.
+The release renames `releases/unreleased.md` to `releases/vX.Y.Z.md` with
+the heading `# vX.Y.Z - YYYY-MM-DD`, starts a new `releases/unreleased.md`
+that holds only `# Unreleased`, commits `build: release vX.Y.Z` on `main`,
+and pushes an annotated tag once CI is green on that exact commit.
 
 ## The release workflow
 
@@ -128,11 +130,13 @@ steps:
    digest-pinned image `build/release/Dockerfile`, and they are run on
    Debian 11 and Alpine as a smoke test.
 3. It packages each build as `cdd_<version>_<os>_<arch>` with the licence,
-   README and changelog, and writes a SHA-256 checksum file.
+   README, CLI reference and `releases/`, and writes a SHA-256 checksum
+   file.
 4. It signs a build provenance attestation for every archive.
-5. It creates the GitHub release with the changelog section as its notes. A
+5. It creates the GitHub release with `releases/<tag>.md` as its notes. A
    tag with a pre-release part, such as `v0.3.0-rc.1`, becomes a GitHub
-   pre-release.
+   pre-release, and takes `releases/unreleased.md` when it has no file of
+   its own.
 6. It installs `github.com/jonasalessi/cdd-lint/cmd/cdd` at the tag straight
    from the repository (`GOPROXY=direct`) as a smoke test.
 
