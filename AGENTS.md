@@ -56,8 +56,13 @@ Read only the document the task needs:
 
 ## Definition of done
 
-A change is done when `make check` passes and it is committed. Commit at
-each checkpoint you can describe in one sentence, with the message format
+A change is done when `make check` passes (build, tests, lint),
+`bin/cdd check` passes, and it is committed. Use `bin/cdd`, which
+`make check` builds from the current tree: an installed `cdd` may not read
+this branch's configuration. The pre-commit hook runs `cdd` from `PATH`, so
+commit with `bin/` first on it.
+
+Commit at each checkpoint you can describe in one sentence, with the message format
 `<type>: <description>` (types: feat, fix, refactor, perf, docs, test, build,
 ci). When a task is organised by `FR-n`, commit one FR at a time. When working on a GitHub issue always add in the commit message the issue code like `<type>: #<issue code> <description>`
 
