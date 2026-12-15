@@ -63,8 +63,11 @@ cdd check src/order.ts --explain   # focus on units in a file
 cdd check --all --format json      # include passing units; JSON output
 cdd check --staged                 # check staged paths' working-tree content
 cdd hook git                       # install the pre-commit check
-cdd hook claude                    # send violations to Claude Code after Edit/Write
 ```
+
+To have a coding agent check its own work, add the instruction in
+[Coding agents](docs/cli.md#coding-agents) to its project context, such as
+`CLAUDE.md` or `AGENTS.md`.
 
 Alternative initialization for an existing project, with report-only enforcement:
 

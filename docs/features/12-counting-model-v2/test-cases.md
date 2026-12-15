@@ -41,7 +41,6 @@ File: `cmd/acceptance_scope_test.go`.
 | `TestAcceptanceNarrowedRunCountsTheWholeUnit` | US-87, US-88 |
 | `TestAcceptanceNarrowedRunMatchesTheFullRun` | US-87 |
 | `TestAcceptanceNarrowedRunListsTheUncoveredConstructsOfItsUnitsOnly` | US-80, US-87 |
-| `TestAcceptanceAgentHookSeesTheWholeUnit` | US-89 |
 | `TestAcceptanceInitWritesTheTypeScriptTemplate` | US-72, US-75 |
 | `TestAcceptanceInitWritesTheJavaGoAndKotlinTemplates` | US-72, US-73, US-74, US-59 |
 | `TestAcceptanceInitConfigMeasuresItsOwnProject` | US-72 |

@@ -88,8 +88,7 @@
   list. (#55)
 - A run on some files reports every unit that has code in those files,
   counted whole, and lists the uncovered constructs of those units only,
-  so it gives the same verdict as a full run.
-  `cdd check --agent claude` gives the same verdict as CI. (#55)
+  so it gives the same verdict as a full run. (#55)
 - The release notes moved from `CHANGELOG.md` to one file per version in
   `releases/`, such as `releases/v0.4.0.md`, and each release archive ships
   that folder in place of `CHANGELOG.md`. (#55)
@@ -100,6 +99,12 @@
   `internal_coupling` and `external_coupling`. (#55)
 - **Breaking:** the minimum of three metrics per language. One item is
   enough. (#55)
+- **Breaking:** `cdd hook claude` and `cdd check --agent`. A coding agent
+  now runs `cdd check` because its project context asks it to; the
+  instruction to add is in `docs/cli.md`, section "Coding agents". Before
+  upgrading, run `cdd hook claude --remove`, or delete the
+  `cdd check --agent claude` entry from `.claude/settings.json`: the new
+  version rejects that flag on every edit. (#55)
 
 ## Fixed
 

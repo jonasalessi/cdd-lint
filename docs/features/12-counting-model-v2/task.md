@@ -57,14 +57,14 @@ version 1 configuration to version 2.
 - A unit name is qualified by package or module only when two units share
   a name.
 
-## FR-2 — Two-phase analysis and narrowed runs (US-87 to US-89)
+## FR-2 — Two-phase analysis and narrowed runs (US-87 and US-88)
 
 - The analyzer contract has two steps in the language package: `Collect`
   per file, in parallel, and `Resolve` per file with the project table.
 - The core builds the project table (scope, name, kind, file), attaches
   members across files, scores, applies limits, sets side and status, and
   aggregates the uncovered list. It knows no language.
-- With paths, `--staged` or `--agent`, the files in scope get a full
+- With paths or `--staged`, the files in scope get a full
   `Collect`. Every other claimed file gets a declaration-only `Collect`,
   also in a full run when `exclude` or `include` leaves it out: such a
   file is part of the project and its types are project types, but it is
@@ -74,7 +74,6 @@ version 1 configuration to version 2.
 - The report lists every unit with code in a file in scope, and only these
   units, each counted whole. The timeout applies to the whole run,
   `Resolve` included.
-- `cdd check --agent claude` gives the same verdict as CI.
 
 ## FR-3 — Coupling (US-48 to US-60)
 
@@ -195,8 +194,7 @@ uncovered list uses it too.
   question. It counts every unit. The summary counts at-limit units too.
 - Console and Markdown show violations, then at-limit units, worst first,
   then the uncovered list. JSON and XML carry all fields.
-- Exit codes do not change. `at_limit` never fails a run, and `--agent`
-  exits 2 only for a violation.
+- Exit codes do not change. `at_limit` never fails a run.
 
 ## Design decisions
 

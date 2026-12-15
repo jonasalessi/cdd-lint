@@ -59,17 +59,6 @@ func TestAcceptanceNarrowedRunListsTheUncoveredConstructsOfItsUnitsOnly(t *testi
 	assert.Equal(t, 2, full.Count)
 }
 
-func TestAcceptanceAgentHookSeesTheWholeUnit(t *testing.T) { // US-89
-	files := withFiles(goSplitType, map[string]string{
-		"pkg/a.go": "package pkg\n\ntype T struct{ n int }\n\nfunc (t T) A() int {\n" +
-			"\tif t.n > 0 {\n\t\treturn 1\n\t} else if t.n > 1 {\n\t\treturn 2\n\t} else {\n\t\treturn 3\n\t}\n}\n",
-	})
-	dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo, limit: 4}, files)
-	_, stderr, code := runCddIn(t, dir, claudeEvent(t, dir, "pkg/b.go"), "check", "--agent", "claude")
-	assert.Equal(t, 2, code, "T is 3 branches + 1 loop + 1 coupling = 5 > 4; stderr: %s", stderr)
-	assert.Contains(t, stderr, "T")
-}
-
 // initConfig runs `cdd init` for languages in a project made of files and
 // returns the written config as a generic YAML map.
 func initConfig(t *testing.T, languages string, files map[string]string) map[string]any {

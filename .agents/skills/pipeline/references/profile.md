@@ -45,7 +45,7 @@
 | --- | --- |
 | Behaviour docs | `docs/cdd.md` (what a metric counts, how a limit is judged); known limitations: `docs/languages.md` |
 | Specs | `docs/features/<nn>-<name>/task.md` (Goal, Current state, Scope, `FR-n` requirements) and `test-cases.md` (`TC-<letter><n>` cases grouped by `FR-n`, cited in test names or `// TC-..` comments) |
-| Contracts | editor plugins: `cdd check [paths] --all --explain --format json`, `docs/editor-integration.md`, golden files `internal/report/testdata/golden/` (`go test ./internal/report -update`); console/md/xml reports: same golden dir; git hook block `# >>> cdd hook git >>>` written by `cdd hook git`, `internal/githook`; Claude Code hook: `cdd hook claude` writes `cdd check --agent claude` into `.claude/settings.json`, which reads the event on stdin and exits `2` on a violation, `internal/agenthook`, `cmd/check_agent.go` |
+| Contracts | editor plugins: `cdd check [paths] --all --explain --format json`, `docs/editor-integration.md`, golden files `internal/report/testdata/golden/` (`go test ./internal/report -update`); console/md/xml reports: same golden dir; git hook block `# >>> cdd hook git >>>` written by `cdd hook git`, `internal/githook` |
 
 ## Security
 
@@ -55,8 +55,8 @@
 | Config parsing | `internal/config/config.go` (YAML, globs, `reporter.outputFile`, limits, timeout) |
 | Report output | `cmd/check.go` `emitReport`, `internal/report` (writes only inside the config's project) |
 | Process execution | `internal/git/git.go` (`exec.CommandContext(ctx, "git", args...)`, staged paths from `git diff --cached`) |
-| Installed into the user's tree | `internal/githook` (pre-commit block), `internal/agenthook/settings.go` (`.claude/settings.json`), `internal/initcmd/write.go` (`cdd.config.yaml`), all through `internal/atomicfile` |
-| Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang`; agent event JSON on stdin: `cmd/check_agent.go` |
+| Installed into the user's tree | `internal/githook` (pre-commit block), `internal/initcmd/write.go` (`cdd.config.yaml`), all through `internal/atomicfile` |
+| Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang` |
 | Network calls | none in the binary; CI Codecov upload and release `go install` |
 | Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
 | CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`) |
@@ -66,7 +66,6 @@
 | --- | --- |
 | Hostile repository under analysis | source files, symlinks, deep trees, huge files, `cdd.config.yaml` |
 | Hostile config author | include and exclude globs, `reporter.outputFile`, limits, timeout |
-| Hostile git checkout | `core.hooksPath`, an existing `pre-commit` file, `.claude/settings.json`, staged paths, planted symlinks at scratch paths |
-| Agent runtime | the hook event JSON on stdin of `cdd check --agent` |
+| Hostile git checkout | `core.hooksPath`, an existing `pre-commit` file, staged paths, planted symlinks at scratch paths |
 | Contributor | PR diffs, issue and PR text, workflow edits |
 | Dependency maintainer | Go modules, Tree-sitter grammars, GitHub Actions |

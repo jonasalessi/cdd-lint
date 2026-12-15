@@ -10,10 +10,10 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/languages"
 )
 
-// runTreeCheck implements cdd check outside hook mode: load the
-// configuration, analyze the tree it governs, or the paths under it, report
-// the outcome and turn it into an exit code. A staged run with nothing to
-// analyze ends silently.
+// runTreeCheck implements the run of cdd check: load the configuration,
+// analyze the tree it governs, or the paths under it, report the outcome
+// and turn it into an exit code. A staged run with nothing to analyze ends
+// silently.
 func runTreeCheck(c *cobra.Command, path string, in checkInput) error {
 	root := filepath.Dir(path)
 	paths, err := selectPaths(c.Context(), root, in)
