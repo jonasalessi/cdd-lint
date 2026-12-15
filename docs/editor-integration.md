@@ -198,4 +198,4 @@ units, then the uncovered list.
 ## Exit codes
 
 The exit codes did not change in version 2. A unit at its limit never fails
-a run. See the [README](../README.md#exit-codes).
+a run. See the [CLI reference](cli.md#exit-codes).

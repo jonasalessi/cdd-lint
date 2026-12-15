@@ -144,8 +144,8 @@ kept by hand; step 4 lists them.
    check fails if the id leaked outside `spec.go`.
 
 4. Update the two hand-maintained lists: the `--languages` row in the
-   README's flag table, and the language comments in
-   `internal/config/templates/cdd.config.yaml.tmpl`.
+   `cdd init` flag table of [docs/cli.md](docs/cli.md), and the language
+   comments in `internal/config/templates/cdd.config.yaml.tmpl`.
 
 ### Writing an analyzer
 

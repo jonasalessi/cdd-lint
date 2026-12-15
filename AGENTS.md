@@ -28,8 +28,8 @@ Read only the document the task needs:
 - The `go-tree-sitter` binding pinned in `go.mod` is not bumped without
   re-running every analyzer's tests.
 - Two lists are maintained by hand when a language changes: the
-  `--languages` row in the README flag table and the language comments in
-  `internal/config/templates/cdd.config.yaml.tmpl`.
+  `--languages` row in the `cdd init` flag table of `docs/cli.md` and the
+  language comments in `internal/config/templates/cdd.config.yaml.tmpl`.
 - Prefer integration tests at the CLI boundary (flags, stdin/stdout/stderr,
   exit codes, filesystem) over mocks; unit tests cover pure logic.
 - Every user-visible change adds one line under `Unreleased` in

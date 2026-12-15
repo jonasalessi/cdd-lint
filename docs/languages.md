@@ -2,7 +2,7 @@
 
 `cdd` has an analyzer for each language that `init` can configure:
 TypeScript, Java, Kotlin and Go. All four use the same
-[item vocabulary](../README.md#the-item-vocabulary), so a mixed project
+[item vocabulary](cli.md#the-item-vocabulary), so a mixed project
 reads as one report. This page gives, for each language, what each item
 counts, what it does not count, how units and coupling are found, which
 doubts the analyzer reports, and what it cannot see.

@@ -51,7 +51,7 @@ in the templates per language.
 | Infrastructure, framework and library code | 0 | no item: what is not an item costs nothing | |
 
 The templates add `optional_chaining` (`?.`, `??`, Kotlin `?:`) and, for
-Go, `error_check`. The [README](../README.md#the-item-vocabulary) lists
+Go, `error_check`. The [CLI reference](cli.md#the-item-vocabulary) lists
 every item with its default per language.
 
 ## 2. Units and counting rules

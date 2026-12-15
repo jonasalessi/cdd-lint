@@ -61,7 +61,7 @@
   <rect class="box" x="520" y="120" width="190" height="130" rx="6"/>
   <text class="t" x="615" y="145" font-size="14" font-weight="700" text-anchor="middle">3 · resolve</text>
   <text class="t" x="615" y="172" font-size="12" text-anchor="middle">branch from main</text>
-  <text class="t" x="615" y="190" font-size="12" text-anchor="middle">test first · CHANGELOG line</text>
+  <text class="t" x="615" y="190" font-size="12" text-anchor="middle">test first · typed commits</text>
   <text class="t" x="615" y="208" font-size="12" text-anchor="middle">PR → CI green → merge</text>
   <text class="m" x="615" y="232" font-size="11" text-anchor="middle">one ticket, one PR, issue closed</text>
 
@@ -71,13 +71,13 @@
   <text class="t" x="855" y="172" font-size="12" text-anchor="middle">main since last tag</text>
   <text class="t" x="855" y="190" font-size="12" text-anchor="middle">security sweep</text>
   <text class="m" x="855" y="214" font-size="11" text-anchor="middle">provenance, govulncheck,</text>
-  <text class="m" x="855" y="230" font-size="11" text-anchor="middle">docs and changelog ledger</text>
+  <text class="m" x="855" y="230" font-size="11" text-anchor="middle">docs and commit types</text>
 
   <!-- 4 release -->
   <rect class="box" x="980" y="120" width="120" height="130" rx="6"/>
   <text class="t" x="1040" y="145" font-size="14" font-weight="700" text-anchor="middle">5 · release</text>
   <text class="t" x="1040" y="172" font-size="12" text-anchor="middle">version from</text>
-  <text class="t" x="1040" y="190" font-size="12" text-anchor="middle">CHANGELOG.md</text>
+  <text class="t" x="1040" y="190" font-size="12" text-anchor="middle">commit types</text>
   <text class="t" x="1040" y="208" font-size="12" text-anchor="middle">tag vX.Y.Z</text>
   <text class="m" x="1040" y="232" font-size="11" text-anchor="middle">release.yml: 5 archives</text>
 
