@@ -73,7 +73,7 @@ regression net, which is why this lands *before* the first analyzer
 | Literal lint | Go test fed by the registry | Keeping the Makefile grep (hardcodes language ids — a hidden second file) |
 | Directory names | `dirname == string(spec.ID)`; `golang/` for `"go"` (`go` is a keyword) | Abbreviations (`ts/`, `kt/`) |
 | README language list | Exempt from the one-file rule | Generated from `cdd languages` |
-| Coverage gate | None (removed from CLAUDE.md) | — |
+| Coverage gate | None | — |
 
 ## Functional requirements
 

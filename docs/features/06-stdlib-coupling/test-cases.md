@@ -16,7 +16,7 @@ are checked-in tests that pass. Case ids are stable — reference them in test
 names or comments (`// TC-J4`) so a reviewer can map the suite back to this
 file.
 
-Levels follow CLAUDE.md: **unit** tests exercise one package through its
+Levels follow AGENTS.md: **unit** tests exercise one package through its
 exported or package-level contract, with fixtures on disk where the analyzer
 needs source; **integration** tests exercise the CLI boundary
 (`cmd/check_java_test.go`, `cmd/check_kotlin_test.go`, `cmd/init_test.go`:
