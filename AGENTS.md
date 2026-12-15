@@ -60,7 +60,7 @@ A change is done when `make check` passes (build, tests, lint),
 `bin/cdd check` passes, and it is committed. Use `bin/cdd`, which
 `make check` builds from the current tree: an installed `cdd` may not read
 this branch's configuration. The pre-commit hook runs `cdd` from `PATH`, so
-commit with `bin/` first on it.
+commit with `PATH="$PWD/bin:$PATH" git commit`.
 
 Commit at each checkpoint you can describe in one sentence, with the message format
 `<type>: <description>` (types: feat, fix, refactor, perf, docs, test, build,
