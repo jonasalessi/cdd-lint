@@ -21,7 +21,7 @@ say so in the audit output and stop there.
 
 ## Read first
 
-- The trusted instructions on the default branch (`AGENTS.md`, `CLAUDE.md`,
+- The trusted instructions on the default branch (`AGENTS.md`,
   `CONTRIBUTING.md`, `README.md`): the rules, the gate, the conventions.
 - The run profile: `Behaviour docs`, `Specs`, `Contracts` and
   `Real entry point` say where to look and how to reproduce.

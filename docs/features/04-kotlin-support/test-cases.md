@@ -16,7 +16,7 @@ it are checked-in tests that pass. Case ids are stable — reference them in
 test names or comments (`// TC-U3`) so a reviewer can map the suite back to
 this file.
 
-Levels follow CLAUDE.md: **unit** tests exercise one package through its
+Levels follow AGENTS.md: **unit** tests exercise one package through its
 exported or package-level contract with fixtures on disk; **integration**
 tests exercise the CLI boundary (`cmd/check_test.go`: arguments, exit codes,
 stdout/stderr, filesystem). No mocks of tree-sitter; the parser is cheap and

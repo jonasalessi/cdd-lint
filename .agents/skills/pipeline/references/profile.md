@@ -5,7 +5,7 @@
 | Fact | Value |
 | --- | --- |
 | Project | `github.com/jonasalessi/cdd-lint` (binary `cdd`) |
-| Trusted instructions | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md` |
+| Trusted instructions | `AGENTS.md`, `CONTRIBUTING.md`, `README.md` |
 | Default branch | `main` |
 | Branch protection | ruleset on `main`: `deletion`, `non_fast_forward`; direct push accepted; merge needs no review; no classic protection |
 | Branch naming | `issue/<n>-<slug>`; without an issue `<type>/<slug>` (`build/bump-deps`, `docs/<slug>`, `fix/<slug>`) |
