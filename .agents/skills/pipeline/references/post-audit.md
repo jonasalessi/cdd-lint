@@ -89,10 +89,11 @@ commands, flags, endpoints, config fields, formats, defaults, exit codes,
 install steps. For each one confirm the README, the reference docs and any
 contract doc still describe the current behaviour. With a hand-maintained
 changelog, confirm each surface has its line under `Unreleased` in the
-right category; an entry that landed under an already released heading is
-a finding. With a tool-generated changelog or none, confirm each commit
-subject classifies its impact when the convention carries one; with a
-free-form convention, note that the maintainer names the version.
+right category; an entry that landed under an already released heading,
+or in an already released version's file, is a finding. With a
+tool-generated changelog or none, confirm each commit subject classifies
+its impact when the convention carries one; with a free-form convention,
+note that the maintainer names the version.
 
 Recommend the version from the ledger: entries under Fixed (or Security)
 only give a patch; any entry under Added, Changed or Removed gives a

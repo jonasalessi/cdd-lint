@@ -1,4 +1,4 @@
-// Package config defines the cdd.config.yaml contract (schema v1): the Go
+// Package config defines the cdd.config.yaml contract (schema v2): the Go
 // types, the vocabulary of ids the file may use, and the three operations
 // every command needs on it: Render, Load and Validate.
 package config
@@ -8,33 +8,53 @@ import "time"
 // Language is a canonical language id, see LanguageSpec.
 type Language string
 
-// MetricID is a canonical ICP metric id, see Metrics.
-type MetricID string
+// ItemID is a canonical ICP item id, see Items.
+type ItemID string
+
+// ConstructID names a construct of the construct family table.
+type ConstructID string
+
+// Side says whether a unit is production or test code; as an applies_to
+// value, SideBoth means both.
+type Side string
+
+// UnitMode is what one unit of a language is: a top-level type or a file.
+type UnitMode string
 
 // Config mirrors cdd.config.yaml. Map keys are languages; the pattern lists
 // inside keep document order because the last matching pattern wins.
 type Config struct {
-	Version          int                         `yaml:"version"`
-	ProjectType      string                      `yaml:"project_type"`
-	Metrics          map[Language]PatternWeights `yaml:"metrics"`
-	ICPLimits        map[Language]PatternLimits  `yaml:"icp-limits"`
-	Enforcement      Enforcement                 `yaml:"enforcement"`
-	Timeout          time.Duration               `yaml:"timeout"`
-	Reporter         Reporter                    `yaml:"reporter"`
-	InternalCoupling InternalCoupling            `yaml:"internal_coupling"`
-	Include          []string                    `yaml:"include"`
-	Exclude          []string                    `yaml:"exclude"`
+	Version          int                        `yaml:"version"`
+	ProjectType      string                     `yaml:"project_type"`
+	Units            map[Language]UnitMode      `yaml:"units"`
+	Items            map[Language]PatternItems  `yaml:"items"`
+	ICPLimits        map[Language]PatternLimits `yaml:"icp-limits"`
+	TestICPLimits    map[Language]PatternLimits `yaml:"test-icp-limits"`
+	Tests            []string                   `yaml:"tests"`
+	Enforcement      Enforcement                `yaml:"enforcement"`
+	Timeout          time.Duration              `yaml:"timeout"`
+	Reporter         Reporter                   `yaml:"reporter"`
+	InternalCoupling InternalCoupling           `yaml:"internal_coupling"`
+	Include          []string                   `yaml:"include"`
+	Exclude          []string                   `yaml:"exclude"`
 }
 
-// PatternWeights is the ordered list of file patterns and their metric
-// weights for one language.
-type PatternWeights []PatternWeight
+// PatternItems is the ordered list of file patterns and their item settings
+// for one language. The last match wins and merges over the earlier ones.
+type PatternItems []PatternItem
 
-// PatternWeight assigns weights to the files matching Pattern. A metric that
-// is absent from Weights is disabled for those files.
-type PatternWeight struct {
+// PatternItem configures the items of the files matching Pattern. An item
+// that is absent from Items is not configured for those files.
+type PatternItem struct {
 	Pattern string
-	Weights map[MetricID]float64
+	Items   map[ItemID]ItemSetting
+}
+
+// ItemSetting is the points and the side of one configured item. In YAML it
+// is `item_id: 1` or `item_id: {points: 1, applies_to: production}`.
+type ItemSetting struct {
+	Points    int
+	AppliesTo Side
 }
 
 // PatternLimits is the ordered list of file patterns and their ICP limit for

@@ -1,8 +1,8 @@
 name: release
 
 # A pushed v* tag builds the archives on every supported platform, then one
-# job publishes the GitHub release with the matching CHANGELOG section as its
-# notes and a signed build provenance for every archive. workflow_dispatch
+# job publishes the GitHub release with releases/<tag>.md as its notes and a
+# signed build provenance for every archive. workflow_dispatch
 # runs the build alone, to try the matrix without publishing anything.
 #
 # Actions are pinned to a commit SHA, so a moved tag cannot change what runs
@@ -127,7 +127,10 @@ jobs:
 
       - name: package
         run: |
-          cp LICENSE README.md CHANGELOG.md stage/
+          cp LICENSE README.md stage/
+          cp -R releases stage/
+          mkdir stage/docs
+          cp docs/cli.md stage/docs/
           mkdir dist
           name="cdd_${NUMBER}_${{ matrix.goos }}_${{ matrix.goarch }}"
           if [ "${{ matrix.goos }}" = windows ]; then
@@ -178,21 +181,18 @@ jobs:
         with:
           subject-checksums: dist/cdd_${{ needs.version.outputs.number }}_checksums.txt
 
-      # A pre-release without its own CHANGELOG section takes the Unreleased
-      # section, which lists what it previews.
-      - name: release notes from the changelog
+      # A pre-release without its own file takes releases/unreleased.md,
+      # which lists what it previews. The title line is dropped, because the
+      # release has its own title.
+      - name: release notes
         run: |
-          section() {
-            awk -v v="$1" '
-              /^## \[/ { printing = index($0, "## [" v "]") == 1 }
-              printing && !/^## \[/ { print }
-            ' CHANGELOG.md
-          }
-          section "$NUMBER" > notes.md
-          if [ ! -s notes.md ] && [ "$PRERELEASE" = true ]; then
-            section Unreleased > notes.md
+          file="releases/$GITHUB_REF_NAME.md"
+          if [ ! -f "$file" ] && [ "$PRERELEASE" = true ]; then
+            file=releases/unreleased.md
           fi
-          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $NUMBER" >&2; exit 1; }
+          [ -f "$file" ] || { echo "releases/ has no file for $GITHUB_REF_NAME" >&2; exit 1; }
+          sed '1{/^# /d;}' "$file" > notes.md
+          grep -q '^- ' notes.md || { echo "$file lists no change" >&2; exit 1; }
           cat notes.md
 
       - name: create the release

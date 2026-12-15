@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,58 +22,59 @@ const (
 	langBeta  config.Language = "beta"
 )
 
-// Unit kinds the fixtures report.
-const (
-	kindClass = "class"
-	kindFile  = "file"
-)
+// kindClass is the unit kind the fixtures report.
+const kindClass = "class"
 
-// fakeAnalyzer returns the same result for every file and records what it
-// saw, so a test can prove which files reached which analyzer.
+// fakeAnalyzer returns canned facts and results and records what it saw,
+// so a test can prove which files reached which analyzer and how.
 type fakeAnalyzer struct {
-	result       FileResult
-	err          error
-	blockPath    string
-	blockStarted chan<- struct{}
-	// block makes Analyze wait for the context instead of returning, which
-	// is how a test drives the timeout.
-	block  bool
-	closes *atomic.Int64
-	opts   Options
-
-	mu    sync.Mutex
-	paths []string
+	lang     *fakeLanguage
+	opts     Options
+	resolved bool
 }
 
-// Analyze records the path and returns the canned result.
-func (a *fakeAnalyzer) Analyze(ctx context.Context, path string, _ []byte) (FileResult, error) {
-	a.mu.Lock()
-	a.paths = append(a.paths, path)
-	a.mu.Unlock()
-	if a.block && (a.blockPath == "" || a.blockPath == path) {
-		if a.blockStarted != nil {
-			a.blockStarted <- struct{}{}
+// Collect records the path and returns the canned facts of the path.
+func (a *fakeAnalyzer) Collect(ctx context.Context, in CollectInput) (Facts, error) {
+	f := a.lang
+	f.record(in)
+	if f.block && (f.blockPath == "" || f.blockPath == in.Path) {
+		if f.blockStarted != nil {
+			f.blockStarted <- struct{}{}
 		}
 		<-ctx.Done()
-		return FileResult{}, ctx.Err()
+		return Facts{}, ctx.Err()
 	}
-	if a.err != nil {
-		return FileResult{}, a.err
+	if err := f.errorOf(in); err != nil {
+		return Facts{}, err
 	}
-	return a.result, nil
+	facts := f.facts[in.Path]
+	facts.Private = in.Path
+	return facts, nil
+}
+
+// Resolve returns the canned result of the path the facts came from.
+func (a *fakeAnalyzer) Resolve(facts Facts, rc ResolveContext) FileResult {
+	f := a.lang
+	a.resolved = true
+	f.mu.Lock()
+	f.contexts = append(f.contexts, rc)
+	f.mu.Unlock()
+	if f.onResolve != nil {
+		f.onResolve(facts.Private.(string))
+	}
+	if r, ok := f.results[facts.Private.(string)]; ok {
+		return r
+	}
+	return f.result
 }
 
 // Close counts the release, so a leaked analyzer shows up as a missing one.
 func (a *fakeAnalyzer) Close() error {
-	a.closes.Add(1)
+	a.lang.closes.Add(1)
+	if a.resolved {
+		return a.lang.resolveCloseErr
+	}
 	return nil
-}
-
-// analyzed returns the paths this analyzer saw.
-func (a *fakeAnalyzer) analyzed() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]string(nil), a.paths...)
 }
 
 // fakeLanguage is one synthetic language: the spec the walk needs and the
@@ -80,43 +82,67 @@ func (a *fakeAnalyzer) analyzed() []string {
 type fakeLanguage struct {
 	id     config.Language
 	ext    string
+	spec   config.LanguageSpec
 	result FileResult
-	err    error
-	block  bool
+	// results and facts override result and the empty facts per path.
+	results map[string]FileResult
+	facts   map[string]Facts
+	err     error
+	// errs overrides err per path.
+	errs map[string]error
+	// fullErrs fails only the full Collect of a path, so its declarations
+	// still reach the table.
+	fullErrs map[string]error
+	// resolveCloseErr is what Close returns once the analyzer resolved a
+	// file.
+	resolveCloseErr error
+	block           bool
 	// blockPath limits blocking to one path when set; otherwise every
 	// analyzed path blocks.
 	blockPath    string
 	blockStarted chan<- struct{}
+	// onResolve runs at the start of every Resolve with the path.
+	onResolve func(path string)
 
-	closes atomic.Int64
-	mu     sync.Mutex
-	built  []*fakeAnalyzer
+	closes   atomic.Int64
+	mu       sync.Mutex
+	built    []*fakeAnalyzer
+	inputs   []CollectInput
+	contexts []ResolveContext
 }
 
 // language is the registry entry the request carries.
 func (f *fakeLanguage) language() Language {
-	return Language{
-		Spec:        config.LanguageSpec{ID: f.id, Extensions: []string{f.ext}},
-		NewAnalyzer: f.newAnalyzer,
-	}
+	spec := f.spec
+	spec.ID, spec.Extensions = f.id, []string{f.ext}
+	return Language{Spec: spec, NewAnalyzer: f.newAnalyzer}
 }
 
 // newAnalyzer builds one analyzer and keeps it, together with the Options
 // the pipeline passed in.
 func (f *fakeLanguage) newAnalyzer(opts Options) Analyzer {
-	a := &fakeAnalyzer{
-		result:       f.result,
-		err:          f.err,
-		block:        f.block,
-		blockPath:    f.blockPath,
-		blockStarted: f.blockStarted,
-		closes:       &f.closes,
-		opts:         opts,
-	}
+	a := &fakeAnalyzer{lang: f, opts: opts}
 	f.mu.Lock()
 	f.built = append(f.built, a)
 	f.mu.Unlock()
 	return a
+}
+
+// errorOf is the error Collect returns for in, if any.
+func (f *fakeLanguage) errorOf(in CollectInput) error {
+	if err, ok := f.fullErrs[in.Path]; ok && in.Full {
+		return err
+	}
+	if err, ok := f.errs[in.Path]; ok {
+		return err
+	}
+	return f.err
+}
+
+func (f *fakeLanguage) record(in CollectInput) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.inputs = append(f.inputs, CollectInput{Path: in.Path, Full: in.Full})
 }
 
 // instances returns every analyzer built so far.
@@ -126,19 +152,47 @@ func (f *fakeLanguage) instances() []*fakeAnalyzer {
 	return append([]*fakeAnalyzer(nil), f.built...)
 }
 
-// paths returns every path this language analyzed, across workers.
+// paths returns every path this language collected, sorted, once each.
 func (f *fakeLanguage) paths() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var out []string
-	for _, a := range f.instances() {
-		out = append(out, a.analyzed()...)
+	for _, in := range f.inputs {
+		out = append(out, in.Path)
 	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// fullPaths returns the paths collected with Full set, sorted.
+func (f *fakeLanguage) fullPaths() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, in := range f.inputs {
+		if in.Full {
+			out = append(out, in.Path)
+		}
+	}
+	slices.Sort(out)
 	return out
 }
 
 // oneUnit is the result of an analyzer that reports a single unit with the
-// given counts.
-func oneUnit(name string, counts map[config.MetricID]int) FileResult {
-	return FileResult{Units: []Unit{{Name: name, Kind: kindClass, Line: 1, Col: 1, Counts: counts}}}
+// given counts, one occurrence per item.
+func oneUnit(name string, counts map[config.ItemID]int) FileResult {
+	return FileResult{Units: []Unit{unitWith(name, counts)}}
+}
+
+// unitWith is a class unit with one occurrence per item in counts.
+func unitWith(name string, counts map[config.ItemID]int) Unit {
+	u := Unit{Name: name, Kind: kindClass, Line: 1, Col: 1}
+	for _, id := range config.Items() {
+		if n, ok := counts[id]; ok {
+			u.Occurrences = append(u.Occurrences, Occurrence{Item: id, Line: 2, Col: 1, Count: n})
+		}
+	}
+	return u
 }
 
 // writeTree lays out files under a fresh directory and returns its path.
@@ -155,29 +209,36 @@ func writeTree(t *testing.T, files map[string]string) string {
 }
 
 // testConfig is a minimal valid configuration for the synthetic languages:
-// one weight and one limit per language, both under config.PatternAll.
+// three items and one limit per language, all under config.PatternAll.
 func testConfig(langs ...config.Language) *config.Config {
 	cfg := &config.Config{
 		Version:     config.SchemaVersion,
 		ProjectType: config.ProjectGreenfield,
-		Metrics:     make(map[config.Language]config.PatternWeights, len(langs)),
+		Units:       make(map[config.Language]config.UnitMode, len(langs)),
+		Items:       make(map[config.Language]config.PatternItems, len(langs)),
 		ICPLimits:   make(map[config.Language]config.PatternLimits, len(langs)),
 		Enforcement: config.Enforcement{BlockOnCI: true, LegacyMode: config.ModeStrictAll},
 		Timeout:     time.Minute,
 		Reporter:    config.Reporter{Format: config.FormatConsole},
 	}
 	for _, lang := range langs {
-		cfg.Metrics[lang] = config.PatternWeights{{
+		cfg.Units[lang] = config.UnitType
+		cfg.Items[lang] = config.PatternItems{{
 			Pattern: config.PatternAll,
-			Weights: map[config.MetricID]float64{
-				config.MetricCodeBranch:       1,
-				config.MetricCondition:        1,
-				config.MetricExternalCoupling: 0.5,
+			Items: map[config.ItemID]config.ItemSetting{
+				config.ItemConditionalBranch: points(1),
+				config.ItemLogicalOperator:   points(1),
+				config.ItemFrameworkCoupling: points(2),
 			},
 		}}
 		cfg.ICPLimits[lang] = config.PatternLimits{{Pattern: config.PatternAll, Limit: 10}}
 	}
 	return cfg
+}
+
+// points is an item setting for both sides.
+func points(n int) config.ItemSetting {
+	return config.ItemSetting{Points: n, AppliesTo: config.SideBoth}
 }
 
 // paths returns the path of every report, in order.

@@ -102,16 +102,8 @@ func TestSpecCompleteness(t *testing.T) {
 			assert.NotEmpty(t, s.Extensions, "Extensions")
 			assert.NotEmpty(t, s.PackageExample, "PackageExample")
 			assert.NotNil(t, s.DetectPackages, "DetectPackages")
-			assert.GreaterOrEqual(t, len(s.Applicable()), config.MinMetrics, "too few applicable metrics")
-			for _, m := range s.Applicable() {
-				assert.NotEmpty(t, s.Description(m), "no description for %s", m)
-			}
-			for _, m := range s.NotApplicable {
-				assert.True(t, config.IsMetric(m), "NotApplicable names unknown metric %q", m)
-			}
-			for m := range s.Descriptions {
-				assert.True(t, config.IsMetric(m), "Descriptions names unknown metric %q", m)
-			}
+			assertItems(t, s)
+			assertDefaults(t, s)
 			assert.False(t, ids[s.ID], "id %q registered twice", s.ID)
 			ids[s.ID] = true
 			for _, ext := range s.Extensions {
@@ -122,5 +114,36 @@ func TestSpecCompleteness(t *testing.T) {
 				exts[ext] = s.ID
 			}
 		})
+	}
+}
+
+// assertItems checks that every supported item is known, described and
+// covers constructs, and that no table names an unsupported item.
+func assertItems(t *testing.T, s config.LanguageSpec) {
+	t.Helper()
+	assert.NotEmpty(t, s.Items, "Items")
+	for _, id := range s.Items {
+		assert.True(t, config.IsItem(id), "Items names unknown item %q", id)
+		assert.NotEmpty(t, s.Description(id), "no description for %s", id)
+	}
+	for id := range s.Descriptions {
+		assert.True(t, s.Supports(id), "Descriptions names unsupported item %q", id)
+	}
+	for id := range s.Covers {
+		assert.True(t, s.Supports(id), "Covers names unsupported item %q", id)
+	}
+}
+
+// assertDefaults checks that what cdd init writes is a valid section.
+func assertDefaults(t *testing.T, s config.LanguageSpec) {
+	t.Helper()
+	d := s.Defaults
+	assert.True(t, config.IsUnitMode(d.Unit), "Defaults.Unit %q", d.Unit)
+	assert.Equal(t, 7, d.Limit, "Defaults.Limit")
+	assert.Equal(t, 10, d.TestLimit, "Defaults.TestLimit")
+	assert.NotEmpty(t, d.Tests, "Defaults.Tests")
+	assert.NotEmpty(t, d.Items, "Defaults.Items")
+	for id := range d.Items {
+		assert.True(t, s.Supports(id), "Defaults.Items names unsupported item %q", id)
 	}
 }

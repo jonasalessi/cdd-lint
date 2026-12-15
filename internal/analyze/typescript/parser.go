@@ -34,7 +34,20 @@ const kindOther kind = 0
 
 const (
 	kindProgram kind = iota + 1
+	kindComment
+	kindEmptyStatement
 	kindExportStatement
+	kindExportClause
+	kindExportSpecifier
+	kindNamespaceExport
+	kindImportStatement
+	kindImportClause
+	kindImportRequireClause
+	kindNamedImports
+	kindImportSpecifier
+	kindNamespaceImport
+	kindAmbientDeclaration
+	kindInternalModule
 	kindClassDeclaration
 	kindAbstractClassDeclaration
 	kindClass
@@ -43,14 +56,21 @@ const (
 	kindTypeAliasDeclaration
 	kindFunctionDeclaration
 	kindGeneratorFunctionDeclaration
-	kindGeneratorFunction
+	kindFunctionSignature
 	kindFunctionExpression
+	kindGeneratorFunction
 	kindArrowFunction
+	kindMethodDefinition
 	kindLexicalDeclaration
+	kindVariableDeclaration
 	kindVariableDeclarator
+	kindPublicFieldDefinition
+	kindStatementBlock
+	kindSwitchBody
 	kindIfStatement
 	kindElseClause
 	kindSwitchCase
+	kindSwitchDefault
 	kindTernaryExpression
 	kindForStatement
 	kindForInStatement
@@ -58,103 +78,171 @@ const (
 	kindDoStatement
 	kindBinaryExpression
 	kindAugmentedAssignmentExpression
-	kindUnaryExpression
-	kindParenthesizedExpression
 	kindTryStatement
 	kindCatchClause
 	kindFinallyClause
+	kindThrowStatement
 	kindExtendsClause
 	kindImplementsClause
 	kindExtendsTypeClause
-	kindPublicFieldDefinition
-	kindImportStatement
-	kindImportClause
-	kindImportRequireClause
-	kindNamedImports
-	kindImportSpecifier
-	kindNamespaceImport
+	kindCallExpression
+	kindNewExpression
+	kindArguments
+	kindMemberExpression
+	kindSubscriptExpression
+	kindOptionalChain
+	kindNestedTypeIdentifier
+	kindDecorator
+	kindJSXAttribute
+	kindJSXExpression
 	kindIdentifier
 	kindTypeIdentifier
 	kindShorthandPropertyIdentifier
+	kindShorthandPropertyIdentifierPattern
+	kindRequiredParameter
+	kindOptionalParameter
+	kindTypeParameters
+	kindTypeParameter
+	kindTypeAnnotation
+	kindFunctionType
+	kindPredefinedType
+	kindLiteralType
+	kindObjectType
+	kindArrayType
+	kindTupleType
+	kindObjectPattern
+	kindArrayPattern
+	kindPairPattern
+	kindRestPattern
+	kindAssignmentPattern
+	kindObjectAssignmentPattern
+	kindUndefined
+	kindNumber
+	kindString
+	kindTemplateString
+	kindTrue
+	kindFalse
+	kindNull
+	kindRegex
+	kindObject
+	kindArray
+	kindTokenOptionalChain
+	kindTokenAnd
+	kindTokenOr
+	kindTokenNullish
+	kindTokenAndAssign
+	kindTokenOrAssign
+	kindTokenNullishAssign
 	kindCount
 )
+
+// firstToken is the first kind that names an anonymous token rather than a
+// named node.
+const firstToken = kindTokenOptionalChain
 
 // kindNames maps each kind to its exact node name in the
 // tree-sitter-typescript v0.23.2 grammar; both grammars share the names.
 var kindNames = [kindCount]string{
-	kindProgram:                       "program",
-	kindExportStatement:               "export_statement",
-	kindClassDeclaration:              "class_declaration",
-	kindAbstractClassDeclaration:      "abstract_class_declaration",
-	kindClass:                         "class",
-	kindInterfaceDeclaration:          "interface_declaration",
-	kindEnumDeclaration:               "enum_declaration",
-	kindTypeAliasDeclaration:          "type_alias_declaration",
-	kindFunctionDeclaration:           "function_declaration",
-	kindGeneratorFunctionDeclaration:  "generator_function_declaration",
-	kindGeneratorFunction:             "generator_function",
-	kindFunctionExpression:            "function_expression",
-	kindArrowFunction:                 "arrow_function",
-	kindLexicalDeclaration:            "lexical_declaration",
-	kindVariableDeclarator:            "variable_declarator",
-	kindIfStatement:                   "if_statement",
-	kindElseClause:                    "else_clause",
-	kindSwitchCase:                    "switch_case",
-	kindTernaryExpression:             "ternary_expression",
-	kindForStatement:                  "for_statement",
-	kindForInStatement:                "for_in_statement",
-	kindWhileStatement:                "while_statement",
-	kindDoStatement:                   "do_statement",
-	kindBinaryExpression:              "binary_expression",
-	kindAugmentedAssignmentExpression: "augmented_assignment_expression",
-	kindUnaryExpression:               "unary_expression",
-	kindParenthesizedExpression:       "parenthesized_expression",
-	kindTryStatement:                  "try_statement",
-	kindCatchClause:                   "catch_clause",
-	kindFinallyClause:                 "finally_clause",
-	kindExtendsClause:                 "extends_clause",
-	kindImplementsClause:              "implements_clause",
-	kindExtendsTypeClause:             "extends_type_clause",
-	kindPublicFieldDefinition:         "public_field_definition",
-	kindImportStatement:               "import_statement",
-	kindImportClause:                  "import_clause",
-	kindImportRequireClause:           "import_require_clause",
-	kindNamedImports:                  "named_imports",
-	kindImportSpecifier:               "import_specifier",
-	kindNamespaceImport:               "namespace_import",
-	kindIdentifier:                    "identifier",
-	kindTypeIdentifier:                "type_identifier",
-	kindShorthandPropertyIdentifier:   "shorthand_property_identifier",
-}
-
-// Grammar field names the analyzer navigates by.
-const (
-	fieldOperator    = "operator"
-	fieldLeft        = "left"
-	fieldRight       = "right"
-	fieldArgument    = "argument"
-	fieldName        = "name"
-	fieldAlias       = "alias"
-	fieldValue       = "value"
-	fieldDeclaration = "declaration"
-	fieldSource      = "source"
-	fieldType        = "type"
-	// fieldBody holds the statement_block a `try` guards, which is where an
-	// exception-handling occurrence points: the try_statement's own range
-	// would swallow the catch and finally clauses charged beside it.
-	fieldBody = "body"
-	// fieldKind holds the `let`, `const` or `var` token of a `for…in` or
-	// `for…of` loop. The token is anonymous, so it never shows up in an
-	// s-expression, but the field is there and reaches it.
-	fieldKind = "kind"
-)
-
-// fields holds the numeric field ids of one grammar.
-type fields struct {
-	operator, left, right, argument uint16
-	name, alias, value              uint16
-	declaration, source, kind       uint16
-	body                            uint16
+	kindProgram:                            "program",
+	kindComment:                            "comment",
+	kindEmptyStatement:                     "empty_statement",
+	kindExportStatement:                    "export_statement",
+	kindExportClause:                       "export_clause",
+	kindExportSpecifier:                    "export_specifier",
+	kindNamespaceExport:                    "namespace_export",
+	kindImportStatement:                    "import_statement",
+	kindImportClause:                       "import_clause",
+	kindImportRequireClause:                "import_require_clause",
+	kindNamedImports:                       "named_imports",
+	kindImportSpecifier:                    "import_specifier",
+	kindNamespaceImport:                    "namespace_import",
+	kindAmbientDeclaration:                 "ambient_declaration",
+	kindInternalModule:                     "internal_module",
+	kindClassDeclaration:                   "class_declaration",
+	kindAbstractClassDeclaration:           "abstract_class_declaration",
+	kindClass:                              "class",
+	kindInterfaceDeclaration:               "interface_declaration",
+	kindEnumDeclaration:                    "enum_declaration",
+	kindTypeAliasDeclaration:               "type_alias_declaration",
+	kindFunctionDeclaration:                "function_declaration",
+	kindGeneratorFunctionDeclaration:       "generator_function_declaration",
+	kindFunctionSignature:                  "function_signature",
+	kindFunctionExpression:                 "function_expression",
+	kindGeneratorFunction:                  "generator_function",
+	kindArrowFunction:                      "arrow_function",
+	kindMethodDefinition:                   "method_definition",
+	kindLexicalDeclaration:                 "lexical_declaration",
+	kindVariableDeclaration:                "variable_declaration",
+	kindVariableDeclarator:                 "variable_declarator",
+	kindPublicFieldDefinition:              "public_field_definition",
+	kindStatementBlock:                     "statement_block",
+	kindSwitchBody:                         "switch_body",
+	kindIfStatement:                        "if_statement",
+	kindElseClause:                         "else_clause",
+	kindSwitchCase:                         "switch_case",
+	kindSwitchDefault:                      "switch_default",
+	kindTernaryExpression:                  "ternary_expression",
+	kindForStatement:                       "for_statement",
+	kindForInStatement:                     "for_in_statement",
+	kindWhileStatement:                     "while_statement",
+	kindDoStatement:                        "do_statement",
+	kindBinaryExpression:                   "binary_expression",
+	kindAugmentedAssignmentExpression:      "augmented_assignment_expression",
+	kindTryStatement:                       "try_statement",
+	kindCatchClause:                        "catch_clause",
+	kindFinallyClause:                      "finally_clause",
+	kindThrowStatement:                     "throw_statement",
+	kindExtendsClause:                      "extends_clause",
+	kindImplementsClause:                   "implements_clause",
+	kindExtendsTypeClause:                  "extends_type_clause",
+	kindCallExpression:                     "call_expression",
+	kindNewExpression:                      "new_expression",
+	kindArguments:                          "arguments",
+	kindMemberExpression:                   "member_expression",
+	kindSubscriptExpression:                "subscript_expression",
+	kindOptionalChain:                      "optional_chain",
+	kindNestedTypeIdentifier:               "nested_type_identifier",
+	kindDecorator:                          "decorator",
+	kindJSXAttribute:                       "jsx_attribute",
+	kindJSXExpression:                      "jsx_expression",
+	kindIdentifier:                         "identifier",
+	kindTypeIdentifier:                     "type_identifier",
+	kindShorthandPropertyIdentifier:        "shorthand_property_identifier",
+	kindShorthandPropertyIdentifierPattern: "shorthand_property_identifier_pattern",
+	kindRequiredParameter:                  "required_parameter",
+	kindOptionalParameter:                  "optional_parameter",
+	kindTypeParameters:                     "type_parameters",
+	kindTypeParameter:                      "type_parameter",
+	kindTypeAnnotation:                     "type_annotation",
+	kindFunctionType:                       "function_type",
+	kindPredefinedType:                     "predefined_type",
+	kindLiteralType:                        "literal_type",
+	kindObjectType:                         "object_type",
+	kindArrayType:                          "array_type",
+	kindTupleType:                          "tuple_type",
+	kindObjectPattern:                      "object_pattern",
+	kindArrayPattern:                       "array_pattern",
+	kindPairPattern:                        "pair_pattern",
+	kindRestPattern:                        "rest_pattern",
+	kindAssignmentPattern:                  "assignment_pattern",
+	kindObjectAssignmentPattern:            "object_assignment_pattern",
+	kindUndefined:                          "undefined",
+	kindNumber:                             "number",
+	kindString:                             "string",
+	kindTemplateString:                     "template_string",
+	kindTrue:                               "true",
+	kindFalse:                              "false",
+	kindNull:                               "null",
+	kindRegex:                              "regex",
+	kindObject:                             "object",
+	kindArray:                              "array",
+	kindTokenOptionalChain:                 "?.",
+	kindTokenAnd:                           "&&",
+	kindTokenOr:                            "||",
+	kindTokenNullish:                       "??",
+	kindTokenAndAssign:                     "&&=",
+	kindTokenOrAssign:                      "||=",
+	kindTokenNullishAssign:                 "??=",
 }
 
 // grammar is one parse table plus the symbol and field ids resolved from it.
@@ -165,32 +253,41 @@ type grammar struct {
 }
 
 // newGrammar resolves every kind and field the analyzer uses against lang.
+// It walks every symbol, because one node name can stand for several
+// symbol ids (aliases), and the traversal must recognize all of them.
 func newGrammar(lang *ts.Language) *grammar {
-	g := &grammar{lang: lang, byID: make([]kind, lang.NodeKindCount()+1)}
-	for k := kindOther + 1; k < kindCount; k++ {
-		if id := lang.IdForNodeKind(kindNames[k], true); id != 0 && int(id) < len(g.byID) {
-			g.byID[id] = k
-		}
-	}
-	g.fields = fields{
-		operator:    lang.FieldIdForName(fieldOperator),
-		left:        lang.FieldIdForName(fieldLeft),
-		right:       lang.FieldIdForName(fieldRight),
-		argument:    lang.FieldIdForName(fieldArgument),
-		name:        lang.FieldIdForName(fieldName),
-		alias:       lang.FieldIdForName(fieldAlias),
-		value:       lang.FieldIdForName(fieldValue),
-		declaration: lang.FieldIdForName(fieldDeclaration),
-		source:      lang.FieldIdForName(fieldSource),
-		kind:        lang.FieldIdForName(fieldKind),
-		body:        lang.FieldIdForName(fieldBody),
+	byName := kindsByName()
+	count := lang.NodeKindCount()
+	g := &grammar{lang: lang, byID: make([]kind, count+1), fields: newFields(lang)}
+	for id := range count {
+		symbol := uint16(id)
+		g.byID[id] = byName[symbolName{lang.NodeKindForId(symbol), lang.NodeKindIsNamed(symbol)}]
 	}
 	return g
+}
+
+// symbolName is a node name plus whether the node is named; a named node
+// and an anonymous token can share a name.
+type symbolName struct {
+	name  string
+	named bool
+}
+
+// kindsByName indexes kindNames by name and namedness.
+func kindsByName() map[symbolName]kind {
+	out := make(map[symbolName]kind, kindCount)
+	for k := kindOther + 1; k < kindCount; k++ {
+		out[symbolName{kindNames[k], k < firstToken}] = k
+	}
+	return out
 }
 
 // kindOf returns the analyzer's kind for n, kindOther when the node is not
 // one the analyzer reacts to.
 func (g *grammar) kindOf(n *ts.Node) kind {
+	if n == nil {
+		return kindOther
+	}
 	id := int(n.KindId())
 	if id < 0 || id >= len(g.byID) {
 		return kindOther

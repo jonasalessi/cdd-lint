@@ -11,8 +11,8 @@ const jsonIndent = "  "
 
 // renderJSON writes the document as indented JSON followed by a newline.
 // The schema is Report: object keys are fixed, numbers stay numbers, and a
-// unit's metrics are an ordered array rather than a map, so the reader sees
-// them in the canonical order of config.Metrics().
+// unit's items are an ordered array rather than a map, so the reader sees
+// them in the canonical order of config.Items().
 func renderJSON(w io.Writer, doc Report) error {
 	data, err := json.MarshalIndent(doc, "", jsonIndent)
 	if err != nil {

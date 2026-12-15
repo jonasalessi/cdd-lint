@@ -2,17 +2,32 @@
 
 Root: `/projects/shop`
 
-## `src/checkout.ts` (typescript)
+## Violations
 
-| Unit | Kind | Location | ICPs | Limit | Status |
-| --- | --- | --- | --- | --- | --- |
-| **`CheckoutService`** | class | 12:3 | **14.5** | 10 | **over limit** |
+| Unit | Kind | Location | Side | ICPs | Limit | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `CheckoutService` | class | `src/checkout.ts:12:1` | production | 9 | 7 | violation |
 
-Metrics:
+Items:
 
-- `CheckoutService` — code_branch 6×1=6, condition 3×1=3, external_coupling 11×0.5=5.5
+- `CheckoutService` — conditional_branch 4×1=4, logical_operator 1×1=1, optional_chaining 3×0=0, contextual_coupling 2×2=4
 
-Warnings:
+## At limit
+
+| Unit | Kind | Location | Side | ICPs | Limit | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| `src/checkout.ts (outside types)` | outside_types | `src/checkout.ts:3:1` | production | 7 | 7 | at_limit |
+
+Items:
+
+- `src/checkout.ts (outside types)` — conditional_expression 3×1=3, function_argument 4×1=4
+
+## Uncovered
+
+- not_covered: typescript decorator count=2 example=src/checkout.ts:11
+- doubt: typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"
+
+Warnings in `src/checkout.ts`:
 
 - unsupported syntax at 42:7, unit skipped
 
@@ -20,4 +35,4 @@ Warnings:
 
 Violations block this run.
 
-3 units analyzed, 1 over limit, elapsed 1.234s.
+4 units analyzed, 1 over limit, 1 at limit, elapsed 1.234s.

@@ -8,58 +8,97 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// ledger accumulates the raw ICP counts of one unit while its subtree is
-// walked. It counts every metric, enabled or not: the pipeline drops the
-// ones the configuration disables.
-//
-// Every count is charged through charge or chargeSpan, which record where
-// it came from, so a unit's Counts is always the sum of its Occurrences'
-// Count, metric by metric.
+// ledger records what the rules find in one file: the occurrences and the
+// names left to Resolve of the segment that is open, and the sightings and
+// doubts of the whole file. Collect and Resolve each keep one.
 type ledger struct {
-	counts map[config.MetricID]int
-	// occurrences locate every charge, in the order it was made. The walk
-	// is a pre-order traversal, so they come out in source order except for
-	// the coupling charges, which are added last; measure sorts them.
-	occurrences []analyze.Occurrence
+	path      string
+	seg       *segment
+	sightings []analyze.Sighting
+	doubts    []analyze.Doubt
 }
 
-// newLedger returns a ledger with every metric at zero.
-func newLedger() *ledger {
-	return &ledger{counts: zeroCounts()}
+// open makes seg the segment that receives the next occurrences.
+func (l *ledger) open(seg *segment) {
+	l.seg = seg
 }
 
-// zeroCounts returns a map holding every metric at zero.
-func zeroCounts() map[config.MetricID]int {
-	counts := make(map[config.MetricID]int, len(config.Metrics()))
-	for _, m := range config.Metrics() {
-		counts[m] = 0
+// count records one occurrence of item at n and a sighting of construct.
+func (l *ledger) count(item config.ItemID, construct config.ConstructID, n *ts.Node) {
+	l.occur(item, treesitter.SpanOf(n))
+	l.sight(construct, treesitter.SpanOf(n))
+}
+
+// occur records one occurrence of item in the open segment.
+func (l *ledger) occur(item config.ItemID, at treesitter.Span) {
+	l.seg.occurrences = append(l.seg.occurrences, occurrenceAt(item, l.path, at))
+}
+
+// keyed records one keyed occurrence; the pipeline counts distinct keys.
+func (l *ledger) keyed(item config.ItemID, key string, at treesitter.Span) {
+	o := occurrenceAt(item, l.path, at)
+	o.Key = key
+	l.seg.occurrences = append(l.seg.occurrences, o)
+}
+
+// sight records that construct appears in the file.
+func (l *ledger) sight(construct config.ConstructID, at treesitter.Span) {
+	l.sightings = append(l.sightings, sightingAt(construct, l.path, at))
+}
+
+// doubt records a construct the analyzer cannot classify for certain.
+func (l *ledger) doubt(q question, at treesitter.Span) {
+	l.doubts = append(l.doubts, doubtAt(q, l.path, at))
+}
+
+// judge applies a verdict to an argument at the given span.
+func (l *ledger) judge(at treesitter.Span, v verdict) {
+	switch v {
+	case verdictCount:
+		l.occur(config.ItemFunctionArgument, at)
+		l.sight(config.ConstructFunctionArgument, at)
+	case verdictDoubt:
+		l.doubt(unprovenFunctionArgument, at)
 	}
-	return counts
 }
 
-// charge adds count points of metric to the unit and records n's range as
-// where they come from.
-func (l *ledger) charge(metric config.MetricID, n *ts.Node, count int) {
-	l.chargeSpan(metric, treesitter.SpanOf(n), count)
+// keepRef leaves a mention of a module-level name to Resolve.
+func (l *ledger) keepRef(ref nameRef) {
+	l.seg.refs = append(l.seg.refs, ref)
 }
 
-// chargeSpan is charge for a range that is not a node the caller still
-// holds, which is how a coupling charge points at an import statement far
-// above the unit.
-func (l *ledger) chargeSpan(metric config.MetricID, s treesitter.Span, count int) {
-	l.counts[metric] += count
-	l.occurrences = append(l.occurrences, analyze.Occurrence{
-		Metric:  metric,
-		Line:    s.Line,
-		Col:     s.Col,
-		EndLine: s.EndLine,
-		EndCol:  s.EndCol,
-		Count:   count,
-	})
+// keepArgument leaves a module-level name passed as an argument to Resolve.
+func (l *ledger) keepArgument(a argRef) {
+	l.seg.args = append(l.seg.args, a)
 }
 
-// sortedOccurrences returns the unit's occurrences in source order.
-func (l *ledger) sortedOccurrences() []analyze.Occurrence {
-	treesitter.SortOccurrences(l.occurrences)
-	return l.occurrences
+// keepParent leaves a module-level name a class extends to Resolve.
+func (l *ledger) keepParent(ref nameRef) {
+	l.seg.parents = append(l.seg.parents, ref)
+}
+
+// occurrenceAt is one counted construct of item at the given span.
+func occurrenceAt(item config.ItemID, path string, at treesitter.Span) analyze.Occurrence {
+	return analyze.Occurrence{
+		Item: item, Path: path, Count: 1,
+		Line: at.Line, Col: at.Col, EndLine: at.EndLine, EndCol: at.EndCol,
+	}
+}
+
+// sightingAt is one sighting of construct at the given span.
+func sightingAt(construct config.ConstructID, path string, at treesitter.Span) analyze.Sighting {
+	return analyze.Sighting{Construct: construct, Path: path, Line: at.Line, Col: at.Col}
+}
+
+// doubtAt is one doubt of the kind q at the given span.
+func doubtAt(q question, path string, at treesitter.Span) analyze.Doubt {
+	return analyze.Doubt{
+		Construct: q.construct, Question: q.text, Path: path, Line: at.Line, Col: at.Col, Instead: q.instead,
+	}
+}
+
+// keyword returns the first child of n, the keyword a statement starts
+// with, which is where a branch, loop or handler occurrence points.
+func keyword(n *ts.Node) *ts.Node {
+	return n.Child(0)
 }

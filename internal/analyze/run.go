@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -17,228 +17,88 @@ import (
 // exit non-zero.
 var ErrTimeout = errors.New("analysis stopped before every file was analyzed")
 
-// Run analyzes every file under req.Root, or under req.Paths when given,
-// that a configured language claims and the include/exclude patterns keep,
-// and returns the weighed report.
+// Run measures the project under req.Root and returns the weighed report.
+//
+// Every file a configured language claims feeds the project table of its
+// language. The files in scope, every file the include/exclude patterns
+// keep without req.Paths, get a full Collect; the others are read for their
+// declarations only, except the measured files that hold members of a unit
+// in scope. A file the patterns leave out is never in scope. The report
+// lists every unit with code in a file in scope, counted whole.
 //
 // A configured language the registry does not know is rejected up front. An
-// unavailable analyzer is rejected only when the requested files select its
-// language, and is still rejected before any candidate is analyzed.
-//
-// Files are analyzed in parallel, one analyzer per worker and language, and
-// the reports come back in path order. When req.Config.Timeout elapses the
-// remaining files are dropped, RunResult.Partial is set and the error wraps
-// ErrTimeout; any other failure aborts the run naming the file.
+// unavailable analyzer is rejected only when the files in scope select its
+// language. When req.Config.Timeout elapses the result is partial and the
+// error wraps ErrTimeout; any other failure aborts the run naming the file.
 func Run(ctx context.Context, req Request) (RunResult, error) {
 	start := time.Now()
 	if req.Config == nil {
 		return RunResult{}, errors.New("analyze: no configuration")
 	}
-	if req.Config.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, req.Config.Timeout)
-		defer cancel()
+	ctx, cancel := withTimeout(ctx, req.Config.Timeout)
+	defer cancel()
+	root, err := filepath.Abs(req.Root)
+	if err != nil {
+		return RunResult{}, err
 	}
 	p, err := newPlan(req)
 	if err != nil {
 		return RunResult{}, err
 	}
-	found, err := p.collect(ctx, req.Root, req.Paths)
+	found, err := p.finder.find(ctx, req.Root, req.Paths)
 	if err != nil {
 		return RunResult{}, err
 	}
-	if err := p.initializeSelected(ctx, req.Config, req.Root, found); err != nil {
+	if err := p.initializeSelected(ctx, languageSetup{cfg: req.Config, root: root}, found); err != nil {
 		if stoppedEarly(err) {
-			return p.stoppedResult(start, req.Root, nil, len(found), false)
+			early := RunResult{Root: req.Root, Warnings: slices.Clone(p.warnings), Elapsed: time.Since(start)}
+			return p.stopped(early, 0, len(found.scope))
 		}
 		return RunResult{}, err
 	}
-	files, err := p.analyze(ctx, req.Root, found)
+	return p.measure(ctx, measureInput{root: req.Root, absRoot: root, found: found, start: start})
+}
+
+// withTimeout bounds ctx by timeout when it is positive.
+func withTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout > 0 {
+		return context.WithTimeout(ctx, timeout)
+	}
+	return context.WithCancel(ctx)
+}
+
+// measureInput is what the analysis phases of one run share.
+type measureInput struct {
+	root    string
+	absRoot string
+	found   found
+	start   time.Time
+}
+
+// measure collects, resolves and scores the files found, then turns the
+// outcome into the run result.
+func (p *plan) measure(ctx context.Context, in measureInput) (RunResult, error) {
+	pool := &workerPool{root: in.root, absRoot: in.absRoot, languages: p.languages}
+	analysis, err := p.fileAnalysis(pool).analyzeFiles(ctx, in.found)
 	if err != nil {
 		return RunResult{}, err
 	}
-	slices.SortFunc(files, func(a, b FileReport) int { return strings.Compare(a.Path, b.Path) })
-	result := RunResult{Root: req.Root, Files: files, Warnings: p.warnings, Elapsed: time.Since(start)}
-	result.Blocked = result.Violations() > 0 && req.Config.Enforcement.Blocks()
-	if ctx.Err() == nil {
+	result := p.resultBuilder().build(analysis, in.found)
+	result.Root = in.root
+	result.Warnings = append(slices.Clone(p.warnings), in.found.nested...)
+	result.Elapsed = time.Since(in.start)
+	if ctx.Err() == nil && analysis.missing == 0 {
 		return result, nil
 	}
-	return p.stoppedResult(start, req.Root, files, len(found)-len(files), result.Blocked)
+	return p.stopped(result, analysis.analyzed, analysis.missing)
 }
 
-// languagePlan is the analyzer-specific state a selected language shares
-// with every worker.
-type languagePlan struct {
-	newAnalyzer func(Options) Analyzer
-	resolver    *resolver
-	prefixes    []string
-}
-
-// plan is the read-only knowledge a run shares with every worker: which
-// configured language claims each extension, the state of the languages
-// selected by candidates, and which files the configuration keeps.
-type plan struct {
-	configured []Language
-	languages  map[config.Language]languagePlan
-	byExt      map[string]config.Language
-	matcher    *matcher
-	// skipUnclaimed is Request.SkipUnclaimed.
-	skipUnclaimed bool
-	timeout       time.Duration
-	warnings      []string
-}
-
-// newPlan indexes the configured registry metadata needed to collect
-// candidates. Analyzer-specific state is initialized after collection.
-func newPlan(req Request) (*plan, error) {
-	p := &plan{
-		languages: make(map[config.Language]languagePlan),
-		byExt:     make(map[string]config.Language),
-		timeout:   req.Config.Timeout,
-		warnings:  enforcementWarnings(req.Config.Enforcement),
-
-		skipUnclaimed: req.SkipUnclaimed,
-	}
-	if err := p.indexConfigured(req); err != nil {
-		return nil, err
-	}
-	matcher, err := newMatcher(req.Config.Include, req.Config.Exclude)
-	if err != nil {
-		return nil, fmt.Errorf("analyze: %w", err)
-	}
-	p.matcher = matcher
-	return p, nil
-}
-
-// indexConfigured records every configured language known to the registry,
-// regardless of whether its analyzer is available.
-func (p *plan) indexConfigured(req Request) error {
-	known := make(map[config.Language]bool, len(req.Languages))
-	for _, lang := range req.Languages {
-		id := lang.Spec.ID
-		known[id] = true
-		if _, configured := req.Config.Metrics[id]; !configured {
-			continue
-		}
-		p.configured = append(p.configured, lang)
-		for _, ext := range lang.Spec.Extensions {
-			p.byExt[strings.ToLower(ext)] = id
-		}
-	}
-	return checkUnknown(req.Config, known)
-}
-
-// checkUnknown reports a language the configuration names and the registry
-// does not know; config.Validate rejects the same file earlier.
-func checkUnknown(cfg *config.Config, known map[config.Language]bool) error {
-	var unknown []string
-	for id := range cfg.Metrics {
-		if !known[id] {
-			unknown = append(unknown, string(id))
-		}
-	}
-	if len(unknown) == 0 {
-		return nil
-	}
-	slices.Sort(unknown)
-	return fmt.Errorf("unknown language %s in metrics", strings.Join(unknown, ", "))
-}
-
-// initializeSelected validates every language candidates selected before it
-// constructs any analyzer-specific state. The two passes ensure an
-// unavailable language stops the run before another candidate is analyzed.
-func (p *plan) initializeSelected(
-	ctx context.Context,
-	cfg *config.Config,
-	root string,
-	found []candidate,
-) error {
-	selected := make(map[config.Language]bool)
-	for _, candidate := range found {
-		selected[candidate.lang] = true
-	}
-	for _, lang := range p.configured {
-		if selected[lang.Spec.ID] && lang.NewAnalyzer == nil {
-			return fmt.Errorf("no analyzer for %s yet", lang.Spec.ID)
-		}
-	}
-	for _, lang := range p.configured {
-		id := lang.Spec.ID
-		if !selected[id] {
-			continue
-		}
-		resolver, err := newResolver(cfg, id)
-		if err != nil {
-			return err
-		}
-		prefixes, err := internalPrefixes(ctx, cfg, lang.Spec, root)
-		if err != nil {
-			return err
-		}
-		p.languages[id] = languagePlan{
-			newAnalyzer: lang.NewAnalyzer,
-			resolver:    resolver,
-			prefixes:    prefixes,
-		}
-	}
-	return nil
-}
-
-// internalPrefixes merges the configured internal package prefixes with the
-// ones the language detects under root when auto_detect is on. The result
-// is sorted and deduplicated so two runs feed the analyzer the same list.
-func internalPrefixes(
-	ctx context.Context,
-	cfg *config.Config,
-	spec config.LanguageSpec,
-	root string,
-) ([]string, error) {
-	prefixes := slices.Clone(cfg.InternalCoupling.Packages)
-	if cfg.InternalCoupling.AutoDetect && spec.DetectPackages != nil {
-		detected, err := spec.DetectPackages(ctx, root)
-		if err != nil {
-			return nil, fmt.Errorf("detect %s packages: %w", spec.ID, err)
-		}
-		prefixes = append(prefixes, detected...)
-	}
-	slices.Sort(prefixes)
-	return slices.Compact(prefixes), nil
-}
-
-// enforcementWarnings reports an enforcement setting the pipeline cannot
-// honor yet, so the caller prints the report instead of blocking on it.
-func enforcementWarnings(e config.Enforcement) []string {
-	if !e.BlockOnCI || e.Blocks() {
-		return nil
-	}
-	return []string{fmt.Sprintf("legacy_mode %s is not enforced yet; reporting only", e.LegacyMode)}
-}
-
-// analyze runs the worker pool over found and returns the finished reports
-// in completion order.
-func (p *plan) analyze(ctx context.Context, root string, found []candidate) ([]FileReport, error) {
-	return (&pool{root: root, languages: p.languages}).run(ctx, found)
-}
-
-// stoppedResult builds the partial result returned when the shared run
-// context ends during setup, collection, or analysis.
-func (p *plan) stoppedResult(
-	start time.Time,
-	root string,
-	files []FileReport,
-	skipped int,
-	blocked bool,
-) (RunResult, error) {
-	stopped := stoppedMessage(p.timeout, len(files), skipped)
-	result := RunResult{
-		Root:     root,
-		Files:    files,
-		Warnings: append(slices.Clone(p.warnings), stopped),
-		Partial:  true,
-		Elapsed:  time.Since(start),
-	}
-	result.Blocked = blocked
-	return result, fmt.Errorf("%s: %w", stopped, ErrTimeout)
+// stopped marks result partial and returns it with the ErrTimeout error.
+func (p *plan) stopped(result RunResult, analyzed, skipped int) (RunResult, error) {
+	message := stoppedMessage(p.timeout, analyzed, skipped)
+	result.Warnings = append(result.Warnings, message)
+	result.Partial = true
+	return result, fmt.Errorf("%s: %w", message, ErrTimeout)
 }
 
 // stoppedEarly reports whether err is the run ending rather than failing.
@@ -252,4 +112,13 @@ func stoppedMessage(timeout time.Duration, analyzed, skipped int) string {
 		return fmt.Sprintf("timeout of %s elapsed; %d files analyzed, %d skipped", timeout, analyzed, skipped)
 	}
 	return fmt.Sprintf("run canceled; %d files analyzed, %d skipped", analyzed, skipped)
+}
+
+// enforcementWarnings reports an enforcement setting the pipeline cannot
+// honor yet, so the caller prints the report instead of blocking on it.
+func enforcementWarnings(e config.Enforcement) []string {
+	if !e.BlockOnCI || e.Blocks() {
+		return nil
+	}
+	return []string{fmt.Sprintf("legacy_mode %s is not enforced yet; reporting only", e.LegacyMode)}
 }

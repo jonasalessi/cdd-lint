@@ -1,89 +1,94 @@
 package report
 
 import (
+	"fmt"
 	"io"
 	"strings"
 )
 
-// The table header of a file section, and the status words of a unit.
-const (
-	tableHeader = "| Unit | Kind | Location | ICPs | Limit | Status |\n" +
-		"| --- | --- | --- | --- | --- | --- |\n"
-	statusOK   = "ok"
-	statusOver = "over limit"
-)
+// The table header of a unit section.
+const tableHeader = "| Unit | Kind | Location | Side | ICPs | Limit | Status |\n" +
+	"| --- | --- | --- | --- | --- | --- | --- |\n"
 
-// renderMarkdown writes the report as a GitHub-flavored document: one
-// table per file, the units over their limit in bold, warnings as bullet
-// lists and a closing summary paragraph.
+// renderMarkdown writes the report as a GitHub-flavored document: the
+// violations, the units at their limit and the other listed units, each as
+// a table with the breakdown under it, then the uncovered list, the
+// warnings and a closing summary.
 func renderMarkdown(w io.Writer, doc Report) error {
 	p := &printer{w: w}
 	p.printf("# cdd check\n\nRoot: `%s`\n", doc.Root)
-	for _, f := range doc.Files {
-		markdownFile(p, f)
-	}
+	violations, atLimit, within := groupedRecords(doc)
+	markdownSection(p, "Violations", violations)
+	markdownSection(p, "At limit", atLimit)
+	markdownSection(p, "Units", within)
+	markdownUncovered(p, doc.Uncovered)
 	markdownWarnings(p, "\n## Warnings\n", doc.Warnings)
+	markdownFileWarnings(p, doc.Files)
 	markdownSummary(p, doc)
 	return p.err
 }
 
-// markdownFile writes the section of one file: its table, the metrics that
-// produced the ICPs, and the analyzer's warnings.
-func markdownFile(p *printer, f File) {
-	p.printf("\n## `%s` (%s)\n\n", escapeCell(f.Path), escapeCell(f.Language))
-	if len(f.Units) == 0 {
-		p.printf("No unit was measured.\n")
-	} else {
-		p.printf("%s", tableHeader)
-		for _, u := range f.Units {
-			markdownUnit(p, u)
-		}
-		markdownMetrics(p, f.Units)
+// markdownSection writes one table of units and their breakdown; an empty
+// section is left out.
+func markdownSection(p *printer, title string, records []record) {
+	if len(records) == 0 {
+		return
 	}
-	markdownWarnings(p, "\nWarnings:\n", f.Warnings)
-}
-
-// markdownUnit writes one table row, bold when the unit is over its limit.
-func markdownUnit(p *printer, u Unit) {
-	name := "`" + escapeCell(u.Name) + "`"
-	total := formatNumber(u.Total)
-	status := statusOK
-	if u.Exceeds {
-		name = "**" + name + "**"
-		total = "**" + total + "**"
-		status = "**" + statusOver + "**"
+	p.printf("\n## %s\n\n%s", title, tableHeader)
+	for _, r := range records {
+		markdownUnit(p, r)
 	}
-	p.printf("| %s | %s | %d:%d | %s | %d | %s |\n",
-		name, escapeCell(u.Kind), u.Line, u.Col, total, u.Limit, status)
-}
-
-// markdownMetrics writes the per-unit breakdown under the table: one bullet
-// per unit, naming the metrics that earned its ICPs, and — when the report
-// explains itself — a sub-list of the constructs behind them.
-func markdownMetrics(p *printer, units []Unit) {
-	p.printf("\nMetrics:\n\n")
-	for _, u := range units {
-		p.printf("- `%s` — %s\n", escapeCell(u.Name), countedMetrics(u.Metrics))
-		for _, o := range u.constructs() {
-			p.printf("  - %s\n", occurrenceText(o))
-		}
+	p.printf("\nItems:\n\n")
+	for _, r := range records {
+		markdownBreakdown(p, r.unit)
 	}
 }
 
-// countedMetrics spells the metrics that actually occurred. A metric that is
-// enabled and never seen adds nothing to the total, so listing it would bury
-// the ones that do under a row of zeros.
-func countedMetrics(ms []Metric) string {
-	parts := make([]string, 0, len(ms))
-	for _, m := range ms {
-		if m.Count > 0 {
-			parts = append(parts, metricText(m))
-		}
+// markdownUnit writes one table row.
+func markdownUnit(p *printer, r record) {
+	u := r.unit
+	p.printf("| `%s` | %s | `%s:%d:%d` | %s | %d | %d | %s |\n",
+		escapeCell(u.Name), escapeCell(u.Kind), escapeCell(r.path), u.Line, u.Col, u.Side, u.Total, u.Limit, u.Status)
+}
+
+// markdownBreakdown writes one bullet per unit with the items that
+// occurred and, when the report explains itself, its occurrences.
+func markdownBreakdown(p *printer, u Unit) {
+	p.printf("- `%s` — %s\n", escapeCell(u.Name), breakdownText(u.Items))
+	for _, o := range u.constructs() {
+		p.printf("  - %s\n", occurrenceText(o))
 	}
-	if len(parts) == 0 {
-		return metricsNone
+}
+
+// breakdownText spells the items that occurred, "none" without any.
+func breakdownText(items []Item) string {
+	counted := countedItems(items)
+	if len(counted) == 0 {
+		return itemsNone
+	}
+	parts := make([]string, len(counted))
+	for i, item := range counted {
+		parts[i] = itemText(item)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// markdownUncovered lists the constructs no item covers and the doubts.
+func markdownUncovered(p *printer, list []Uncovered) {
+	if len(list) == 0 {
+		return
+	}
+	p.printf("\n## Uncovered\n\n")
+	for _, u := range list {
+		p.printf("- %s: %s\n", u.Reason, uncoveredText(u))
+	}
+}
+
+// markdownFileWarnings lists the analyzer's warnings per file.
+func markdownFileWarnings(p *printer, files []File) {
+	for _, f := range files {
+		markdownWarnings(p, fmt.Sprintf("\nWarnings in %#q:\n", escapeCell(f.Path)), f.Warnings)
+	}
 }
 
 // markdownWarnings writes heading followed by one bullet per warning, and
@@ -110,8 +115,8 @@ func markdownSummary(p *printer, doc Report) {
 	} else {
 		p.printf("Violations do not block this run.\n\n")
 	}
-	p.printf("%d units analyzed, %d over limit, elapsed %s.\n",
-		doc.Summary.Units, doc.Summary.Violations, formatElapsed(doc.ElapsedMS))
+	p.printf("%d units analyzed, %d over limit, %d at limit, elapsed %s.\n",
+		doc.Summary.Units, doc.Summary.Violations, doc.Summary.AtLimit, formatElapsed(doc.ElapsedMS))
 }
 
 // escapeCell keeps a value inside its table cell: a pipe would end the cell

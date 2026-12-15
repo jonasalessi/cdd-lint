@@ -23,21 +23,6 @@ func TestValidateLimit(t *testing.T) {
 	assert.NoError(t, validateLimit("  "))
 }
 
-func TestParseWeight(t *testing.T) {
-	w, err := parseWeight(" 0.5 ")
-	assert.NoError(t, err)
-	assert.Equal(t, 0.5, w)
-
-	_, err = parseWeight("0")
-	assert.Error(t, err)
-	_, err = parseWeight("-1")
-	assert.Error(t, err)
-	_, err = parseWeight("heavy")
-	assert.Error(t, err)
-	assert.Error(t, validateWeight("0"))
-	assert.NoError(t, validateWeight("2"))
-}
-
 func TestParseCSV(t *testing.T) {
 	assert.Equal(t, []string{"a", "b.c"}, parseCSV(" a , b.c ,, "))
 	assert.Nil(t, parseCSV(""))
@@ -49,11 +34,9 @@ func TestValidateLanguages(t *testing.T) {
 	assert.NoError(t, validateLanguages([]config.Language{langAlpha}))
 }
 
-func TestValidateMetrics(t *testing.T) {
-	assert.Error(t, validateMetrics([]config.MetricID{config.MetricCondition}))
-	assert.NoError(t, validateMetrics([]config.MetricID{
-		config.MetricCondition, config.MetricCodeBranch, config.MetricLambda,
-	}))
+func TestValidateItems(t *testing.T) {
+	assert.Error(t, validateItems(nil))
+	assert.NoError(t, validateItems([]config.ItemID{config.ItemLoop}), "one item is enough")
 }
 
 func TestLimitDescription(t *testing.T) {
@@ -90,39 +73,28 @@ func TestLanguageOptionsPreselection(t *testing.T) {
 	assert.Equal(t, langDelta, options[3].Value, "specs order")
 }
 
-// TestGroupBuildersConstruct exercises every page builder; the forms
-// themselves are not driven in tests.
+// TestGroupBuildersConstruct exercises every page builder; the interview
+// tests drive the form they make up.
 func TestGroupBuildersConstruct(t *testing.T) {
 	a := initcmd.Answers{Languages: []config.Language{langAlpha}}
 	det := detect.Detected{Truncated: true, Elapsed: time.Second,
 		Counts: map[config.Language]int{langAlpha: 2}}
 	raw := ""
-	sel := []config.MetricID{config.MetricCodeBranch}
-	customize := false
+	sel := []config.ItemID{config.ItemLoop}
 	assert.NotNil(t, languagesGroup(&a, det, testSpecs()))
 	assert.NotNil(t, projectTypeGroup(&a))
 	assert.NotNil(t, legacyModeGroup(&a))
 	assert.NotNil(t, limitGroup(&a, &raw))
-	assert.NotNil(t, metricsGroup(alphaSpec(), &sel))
-	assert.NotNil(t, weightsConfirmGroup(&customize))
+	assert.NotNil(t, itemsGroup(alphaSpec(), &sel))
 	assert.NotNil(t, packagesGroup(alphaSpec(), &raw))
 	assert.NotNil(t, excludesGroup(&a, testSpecs()))
 }
 
-func TestMetricOptionsOnlyApplicable(t *testing.T) {
-	options := metricOptionsFor(alphaSpec(), config.DefaultSelection())
-	assert.Len(t, options, len(alphaSpec().Applicable()))
-	assert.Equal(t, "code_branch: if/else, switch/select, for", options[0].Key,
-		"labels use the language's own wording")
-	assert.Equal(t, "condition: "+config.MetricDescription(config.MetricCondition), options[1].Key,
-		"and the generic wording otherwise")
-	for _, opt := range options {
-		assert.NotEqual(t, config.MetricInheritance, opt.Value)
-		assert.NotEqual(t, config.MetricExceptionHandling, opt.Value)
-	}
-
-	betaOptions := metricOptionsFor(betaSpec(), nil)
-	assert.Len(t, betaOptions, len(config.Metrics()))
+func TestItemOptionsListTheSupportedItems(t *testing.T) {
+	options := itemOptionsFor(alphaSpec(), []config.ItemID{config.ItemLoop})
+	assert.Len(t, options, 3)
+	assert.Equal(t, "conditional_branch: if, else if, else", options[0].Key, "labels carry the rule")
+	assert.Equal(t, config.ItemLoop, options[2].Value)
 }
 
 // TestKeyMapArrowKeys pins the arrow keys the interview adds on top of huh's
@@ -149,7 +121,7 @@ func TestHidePredicates(t *testing.T) {
 }
 
 func TestLimitPlaceholder(t *testing.T) {
-	assert.Equal(t, "10", limitPlaceholder(config.ProjectGreenfield))
+	assert.Equal(t, "7", limitPlaceholder(config.ProjectGreenfield))
 	assert.Equal(t, "25", limitPlaceholder(config.ProjectLegacy))
 }
 
@@ -164,49 +136,9 @@ func TestPackagesHintFor(t *testing.T) {
 
 func TestExcludesDescription(t *testing.T) {
 	desc := excludesDescription([]config.Language{langBeta, langGamma}, testSpecs())
-	assert.Contains(t, desc, "**/src/test/**")
+	assert.Contains(t, desc, "**/target/**")
 	assert.Equal(t, 1, strings.Count(desc, "**/build/**"), "shared globs listed once")
 	assert.NotContains(t, desc, "vendor/**")
 
 	assert.Empty(t, excludesDescription(nil, testSpecs()))
-}
-
-func TestMetricsUnion(t *testing.T) {
-	a := initcmd.Answers{
-		Languages: []config.Language{langAlpha, langBeta},
-		MetricsByLanguage: map[config.Language][]config.MetricID{
-			langAlpha: {config.MetricCondition, config.MetricCodeBranch},
-			langBeta:  {config.MetricInheritance, config.MetricCondition},
-		},
-	}
-	assert.Equal(t, []config.MetricID{
-		config.MetricCodeBranch, config.MetricCondition, config.MetricInheritance,
-	}, metricsUnion(a), "canonical order, no duplicates")
-}
-
-func TestWeightDescription(t *testing.T) {
-	a := initcmd.Answers{
-		Languages: []config.Language{langAlpha, langBeta},
-		MetricsByLanguage: map[config.Language][]config.MetricID{
-			langAlpha: {config.MetricCodeBranch, config.MetricCondition},
-			langBeta:  {config.MetricCodeBranch, config.MetricInheritance},
-		},
-	}
-	shared := weightDescription(a, config.MetricCodeBranch, testSpecs())
-	assert.NotContains(t, shared, "applies to", "metrics counted by every language carry no note")
-	assert.Equal(t, config.MetricDescription(config.MetricCodeBranch), shared,
-		"two owners get the generic wording, not alpha's")
-
-	partial := weightDescription(a, config.MetricInheritance, testSpecs())
-	assert.Contains(t, partial, "applies to: beta")
-
-	alphaOnly := weightDescription(a, config.MetricCondition, testSpecs())
-	assert.Equal(t, alphaSpec().Description(config.MetricCondition)+" — applies to: alpha", alphaOnly,
-		"a single owner gets its language's wording")
-
-	a.MetricsByLanguage[langAlpha] = []config.MetricID{config.MetricCodeBranch}
-	a.MetricsByLanguage[langBeta] = []config.MetricID{config.MetricCodeBranch, config.MetricCondition}
-	assert.Equal(t, config.MetricDescription(config.MetricCondition)+" — applies to: beta",
-		weightDescription(a, config.MetricCondition, testSpecs()),
-		"a single owner without its own wording gets the generic one")
 }

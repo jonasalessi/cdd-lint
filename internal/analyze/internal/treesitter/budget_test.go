@@ -77,3 +77,78 @@ func TestParseOutOfTime(t *testing.T) {
 	require.NoError(t, err)
 	tree.Close()
 }
+
+// parseCaller is a caller whose deadline is a millisecond away. Its Err is
+// nil when the parse starts and errAfterStart from then on, which stands for
+// a caller whose context ends while the parser runs.
+type parseCaller struct {
+	context.Context
+	deadline      time.Time
+	errAfterStart error
+	started       bool
+}
+
+func newParseCaller(errAfterStart error) *parseCaller {
+	return &parseCaller{
+		Context:       context.Background(),
+		deadline:      time.Now().Add(time.Millisecond),
+		errAfterStart: errAfterStart,
+	}
+}
+
+func (c *parseCaller) Deadline() (time.Time, bool) { return c.deadline, true }
+
+func (c *parseCaller) Err() error {
+	if !c.started {
+		c.started = true
+		return nil
+	}
+	return c.errAfterStart
+}
+
+// TestParseCutShortByTheCaller gives up on a file the caller's deadline cuts
+// short, resets the parser for the next file, and reports why the run
+// stopped: the context's own error once it has one, else the deadline.
+func TestParseCutShortByTheCaller(t *testing.T) {
+	tests := map[string]struct {
+		errAfterStart error
+		want          error
+	}{
+		"the deadline passes before the context's timer fires": {want: context.DeadlineExceeded},
+		"the caller cancels while the parser runs": {
+			errAfterStart: context.Canceled,
+			want:          context.Canceled,
+		},
+	}
+	src := []byte(strings.Repeat("function f(a: number) { return a > 1 && a < 3 ? a : 0; }\n", 20000))
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			p := newParser(t)
+
+			tree, err := Parse(newParseCaller(tt.errAfterStart), p, src)
+
+			require.ErrorIs(t, err, tt.want)
+			require.Nil(t, tree)
+			tree, err = Parse(context.Background(), p, []byte("class A {}\n"))
+			require.NoError(t, err)
+			tree.Close()
+		})
+	}
+}
+
+// TestParseStoppedByTheDeadlineEndsTheRun treats a parse that ran out of a
+// budget the deadline cut short as the end of the run, even before the
+// context reports it, so the run reports what it measured.
+func TestParseStoppedByTheDeadlineEndsTheRun(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Hour)
+	defer cancel()
+	require.ErrorIs(t, parseStopped(ctx, time.Millisecond), context.DeadlineExceeded)
+}
+
+// TestParseStoppedByItsOwnBudgetFails keeps a file that outlasts the whole
+// parse budget an error of that file.
+func TestParseStoppedByItsOwnBudgetFails(t *testing.T) {
+	err := parseStopped(context.Background(), ParseBudget)
+	require.Error(t, err)
+	require.NotErrorIs(t, err, context.DeadlineExceeded)
+}

@@ -1,10 +1,7 @@
 package kotlin
 
 import (
-	"context"
 	"io"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -13,41 +10,41 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
+// inlinePath is the file name every inline source is read as.
+const inlinePath = "src/Inline.kt"
+
 // newTestAnalyzer returns an analyzer that is closed when the test ends.
-func newTestAnalyzer(t *testing.T, prefixes ...string) analyze.Analyzer {
+func newTestAnalyzer(t *testing.T) analyze.Analyzer {
 	t.Helper()
-	a := NewAnalyzer(analyze.Options{InternalPrefixes: prefixes})
+	a := NewAnalyzer(analyze.Options{InternalPrefixes: []string{"com.acme"}})
 	closer, ok := a.(io.Closer)
 	require.True(t, ok, "the analyzer must implement io.Closer")
 	t.Cleanup(func() { require.NoError(t, closer.Close()) })
 	return a
 }
 
-// readFixture returns the content of a file under testdata.
-func readFixture(t *testing.T, name string) []byte {
+// collect runs a full Collect of src.
+func collect(t *testing.T, a analyze.Analyzer, src string) analyze.Facts {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("testdata", name))
+	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: inlinePath, Src: []byte(src), Full: true})
 	require.NoError(t, err)
-	return src
+	return facts
 }
 
-// analyzeFixture analyzes a file under testdata under its own name.
-func analyzeFixture(t *testing.T, name string, prefixes ...string) analyze.FileResult {
+// measureIn collects and resolves src in mode, with no project table: the
+// rules that need no table are what these tests pin.
+func measureIn(t *testing.T, mode config.UnitMode, src string) analyze.FileResult {
 	t.Helper()
-	a := newTestAnalyzer(t, prefixes...)
-	res, err := a.Analyze(context.Background(), name, readFixture(t, name))
-	require.NoError(t, err)
-	return res
+	a := newTestAnalyzer(t)
+	facts := collect(t, a, src)
+	require.Empty(t, facts.Warnings, "inline source must parse:\n%s", src)
+	return a.Resolve(facts, analyze.ResolveContext{Mode: mode})
 }
 
-// analyzeSource analyzes an inline source as a .kt file that must parse.
-func analyzeSource(t *testing.T, src string, prefixes ...string) analyze.FileResult {
+// measure is measureIn with one unit per type.
+func measure(t *testing.T, src string) analyze.FileResult {
 	t.Helper()
-	a := newTestAnalyzer(t, prefixes...)
-	res, err := a.Analyze(context.Background(), "inline.kt", []byte(src))
-	require.NoError(t, err)
-	require.Empty(t, res.Warnings, "inline source must parse:\n%s", src)
-	return res
+	return measureIn(t, config.UnitType, src)
 }
 
 // unitNamed returns the unit with the given name, failing when it is absent.
@@ -58,23 +55,34 @@ func unitNamed(t *testing.T, res analyze.FileResult, name string) analyze.Unit {
 			return u
 		}
 	}
-	t.Fatalf("no unit named %q in %v", name, unitNames(res))
+	t.Fatalf("no unit named %q in %+v", name, res.Units)
 	return analyze.Unit{}
 }
 
-// unitNames lists the names of the units of a result, for failure messages.
-func unitNames(res analyze.FileResult) []string {
-	out := make([]string, 0, len(res.Units))
-	for _, u := range res.Units {
-		out = append(out, u.Name)
-	}
-	return out
+// outside measures src and returns its unit of code outside types.
+func outside(t *testing.T, src string) analyze.Unit {
+	t.Helper()
+	return unitNamed(t, measure(t, src), inlinePath+" (outside types)")
 }
 
-// requireCount asserts one raw count of a unit and that the unit carries
-// every metric, enabled or not.
-func requireCount(t *testing.T, u analyze.Unit, metric config.MetricID, want int) {
-	t.Helper()
-	require.Len(t, u.Counts, len(config.Metrics()), "every metric must be counted")
-	require.Equal(t, want, u.Counts[metric], "unit %q, metric %q", u.Name, metric)
+// count sums the occurrences of item in u.
+func count(u analyze.Unit, item config.ItemID) int {
+	n := 0
+	for _, o := range u.Occurrences {
+		if o.Item == item {
+			n += o.Count
+		}
+	}
+	return n
+}
+
+// sighted counts the sightings of construct in res.
+func sighted(res analyze.FileResult, construct config.ConstructID) int {
+	n := 0
+	for _, s := range res.Sightings {
+		if s.Construct == construct {
+			n++
+		}
+	}
+	return n
 }

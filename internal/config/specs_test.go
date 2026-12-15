@@ -6,62 +6,80 @@ import "context"
 // synthetic languages below, so adding a real language changes no golden
 // here. The wording and defaults mirror what the golden files encode.
 const (
-	// langAlpha applies every metric and carries JVM-style wording.
+	// langAlpha supports every core item, JVM style.
 	langAlpha Language = "alpha"
-	// langBeta applies every metric with its own branch and lambda wording.
+	// langBeta supports the Kotlin-style items.
 	langBeta Language = "beta"
-	// langGamma cannot count exceptions or inheritance.
+	// langGamma supports the Go-style items: no exception handling, no
+	// inheritance.
 	langGamma Language = "gamma"
-	// langDelta applies every metric with module-style coupling wording.
+	// langDelta supports the TypeScript-style items.
 	langDelta Language = "delta"
 )
 
 func noPackages(context.Context, string) ([]string, error) { return nil, nil }
 
+// describe gives every item the same wording, prefixed by the language.
+func describe(prefix string, items []ItemID) map[ItemID]string {
+	out := make(map[ItemID]string, len(items))
+	for _, id := range items {
+		out[id] = prefix + " " + string(id)
+	}
+	return out
+}
+
+var alphaItems = []ItemID{
+	ItemConditionalBranch, ItemSwitchCase, ItemConditionalExpression, ItemLoop, ItemNestedLoop,
+	ItemLogicalOperator, ItemExceptionHandling, ItemContextualCoupling, ItemFunctionArgument, ItemInheritance,
+	ItemFrameworkCoupling, ItemStdlibCoupling, ItemLocalVariable,
+}
+
 func alphaSpec() LanguageSpec {
 	return LanguageSpec{
-		ID:              langAlpha,
-		DisplayName:     "Alpha",
-		Extensions:      []string{".alpha"},
-		DefaultExcludes: []string{"**/src/test/**", "**/build/**", "**/target/**"},
-		Descriptions: map[MetricID]string{
-			MetricInternalCoupling: "references to project classes",
-			MetricExternalCoupling: "framework / JDK types",
-		},
+		ID:             langAlpha,
+		DisplayName:    "Alpha",
+		Extensions:     []string{".alpha"},
+		Items:          alphaItems,
+		Descriptions:   describe("alpha", alphaItems),
 		PackageExample: "com.acme.app",
 		LimitExamples:  []string{`# ".*/adapters/.*": 8`, `# ".*Dto\\.java": 20`},
 		DetectPackages: noPackages,
 	}
 }
 
+var betaItems = []ItemID{
+	ItemConditionalBranch, ItemSwitchCase, ItemLoop, ItemNestedLoop, ItemLogicalOperator,
+	ItemOptionalChaining, ItemExceptionHandling, ItemContextualCoupling, ItemFunctionArgument, ItemInheritance,
+}
+
 func betaSpec() LanguageSpec {
 	return LanguageSpec{
-		ID:              langBeta,
-		DisplayName:     "Beta",
-		Extensions:      []string{".beta"},
-		DefaultExcludes: []string{"**/src/test/**", "**/build/**", "**/target/**"},
-		Descriptions: map[MetricID]string{
-			MetricCodeBranch:  "if/when, loops, safe calls (?.)",
-			MetricCondition:   "&&, || and ?: clauses",
-			MetricInheritance: ": Base() / : Iface, per level",
-			MetricLambda:      "lambdas and function refs",
-		},
+		ID:             langBeta,
+		DisplayName:    "Beta",
+		Extensions:     []string{".beta"},
+		Items:          betaItems,
+		Descriptions:   describe("beta", betaItems),
 		PackageExample: "com.acme.app",
 		LimitExamples:  []string{`# ".*/adapters/.*": 8`},
 		DetectPackages: noPackages,
 	}
 }
 
+var gammaItems = []ItemID{
+	ItemConditionalBranch, ItemErrorCheck, ItemSwitchCase, ItemLoop, ItemNestedLoop,
+	ItemLogicalOperator, ItemContextualCoupling, ItemFunctionArgument,
+}
+
 func gammaSpec() LanguageSpec {
 	return LanguageSpec{
-		ID:              langGamma,
-		DisplayName:     "Gamma",
-		Extensions:      []string{".gamma"},
-		NotApplicable:   []MetricID{MetricExceptionHandling, MetricInheritance},
-		DefaultExcludes: []string{"**/*_test.go", "vendor/**"},
-		Descriptions: map[MetricID]string{
-			MetricCodeBranch: "if/else, switch/select, for",
-			MetricLambda:     "func literals",
+		ID:           langGamma,
+		DisplayName:  "Gamma",
+		Extensions:   []string{".gamma"},
+		Items:        gammaItems,
+		Descriptions: describe("gamma", gammaItems),
+		Covers: map[ItemID][]ConstructID{
+			ItemConditionalBranch: {ConstructIf, ConstructElse},
+			ItemErrorCheck:        {ConstructErrorCheck},
 		},
 		PackageExample: "github.com/acme/api",
 		LimitExamples:  []string{`# ".*/adapters/.*": 8`},
@@ -69,21 +87,18 @@ func gammaSpec() LanguageSpec {
 	}
 }
 
+var deltaItems = []ItemID{
+	ItemConditionalBranch, ItemSwitchCase, ItemConditionalExpression, ItemLoop, ItemLogicalOperator,
+	ItemOptionalChaining, ItemExceptionHandling, ItemContextualCoupling, ItemFunctionArgument, ItemInheritance,
+}
+
 func deltaSpec() LanguageSpec {
 	return LanguageSpec{
-		ID:          langDelta,
-		DisplayName: "Delta",
-		Extensions:  []string{".delta"},
-		DefaultExcludes: []string{
-			"**/*.test.ts", "**/*.spec.ts", "**/*.d.ts", "**/node_modules/**", "**/dist/**",
-		},
-		Descriptions: map[MetricID]string{
-			MetricCodeBranch:       "if/else, switch, ternary, loops, ?. and ??",
-			MetricCondition:        "&&, || and ?? clauses",
-			MetricInternalCoupling: "references to project modules",
-			MetricExternalCoupling: "framework / node_modules types",
-			MetricLambda:           "arrow functions and callbacks",
-		},
+		ID:             langDelta,
+		DisplayName:    "Delta",
+		Extensions:     []string{".delta"},
+		Items:          deltaItems,
+		Descriptions:   describe("delta", deltaItems),
 		PackageExample: "@app/",
 		LimitExamples:  []string{`# ".*/adapters/.*": 8`},
 		DetectPackages: noPackages,

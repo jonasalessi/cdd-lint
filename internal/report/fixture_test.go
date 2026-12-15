@@ -58,18 +58,24 @@ func goldenCases() map[string]goldenCase {
 	}
 }
 
-// occurrence builds one weighed construct for the fixtures.
-func occurrence(id config.MetricID, line, col, endLine, endCol, count int, score float64) analyze.OccurrenceReport {
+// occurrence builds one scored construct for the fixtures.
+func occurrence(id config.ItemID, path string, line, col, points int) analyze.OccurrenceReport {
 	return analyze.OccurrenceReport{
 		Occurrence: analyze.Occurrence{
-			Metric: id, Line: line, Col: col, EndLine: endLine, EndCol: endCol, Count: count,
+			Item: id, Path: path, Line: line, Col: col, EndLine: line, EndCol: col + 4, Count: 1,
 		},
-		Score: score,
+		Points: points,
 	}
 }
 
-// fullRun is a finished blocking run over two files: three units, one of them
-// over its limit, and one file warning.
+// item is one breakdown line.
+func item(id config.ItemID, count, points int) analyze.ItemScore {
+	return analyze.ItemScore{Item: id, Count: count, Points: points, Subtotal: count * points}
+}
+
+// fullRun is a finished blocking run over three files: a violation that
+// spans two files, a unit at its limit, a unit within it, a test unit, one
+// file warning and the uncovered list.
 func fullRun() analyze.RunResult {
 	return analyze.RunResult{
 		Root:    "/projects/shop",
@@ -78,17 +84,18 @@ func fullRun() analyze.RunResult {
 			{
 				Path:     "src/checkout.ts",
 				Language: fixtureLanguage,
-				Units: []analyze.UnitReport{
-					greetUnit(),
-					checkoutServiceUnit(),
-				},
+				Units:    []analyze.UnitReport{outsideTypesUnit(), checkoutServiceUnit()},
 				Warnings: []string{"unsupported syntax at 42:7, unit skipped"},
 			},
-			{
-				Path:     "src/money.ts",
-				Language: fixtureLanguage,
-				Units:    []analyze.UnitReport{formatMoneyUnit()},
-			},
+			{Path: "src/money.test.ts", Language: fixtureLanguage, Units: []analyze.UnitReport{moneyTestUnit()}},
+			{Path: "src/money.ts", Language: fixtureLanguage, Units: []analyze.UnitReport{moneyUnit()}},
+		},
+		Uncovered: []analyze.Uncovered{
+			{Language: fixtureLanguage, Construct: config.ConstructDecorator, Count: 2,
+				Example: analyze.Location{Path: "src/checkout.ts", Line: 11}, Reason: analyze.ReasonNotCovered},
+			{Language: fixtureLanguage, Construct: config.ConstructLogicalAssignment, Count: 1,
+				Example: analyze.Location{Path: "src/money.ts", Line: 4}, Reason: analyze.ReasonDoubt,
+				Question: "Is &&= a logical operator?"},
 		},
 		Elapsed: fixtureElapsed,
 	}
@@ -103,66 +110,60 @@ func partialRun() analyze.RunResult {
 	}
 }
 
-// greetUnit stays within its limit and enables a metric it never uses.
-func greetUnit() analyze.UnitReport {
-	return analyze.UnitReport{
-		Name: "greet", Kind: "function", Line: 1, Col: 1,
-		Counts: map[config.MetricID]int{
-			config.MetricCodeBranch:       2,
-			config.MetricCondition:        0,
-			config.MetricExternalCoupling: 1,
-		},
-		Scores: map[config.MetricID]float64{
-			config.MetricCodeBranch:       2,
-			config.MetricCondition:        0,
-			config.MetricExternalCoupling: 0.5,
-		},
-		Total: 2.5, Limit: 10,
-		Occurrences: []analyze.OccurrenceReport{
-			occurrence(config.MetricCodeBranch, 2, 3, 4, 4, 1, 1),
-		},
-	}
-}
-
-// checkoutServiceUnit is the unit over its limit.
+// checkoutServiceUnit is the violation; a member lives in a second file.
 func checkoutServiceUnit() analyze.UnitReport {
 	return analyze.UnitReport{
-		Name: "CheckoutService", Kind: "class", Line: 12, Col: 3,
-		Counts: map[config.MetricID]int{
-			config.MetricCodeBranch:       6,
-			config.MetricCondition:        3,
-			config.MetricExternalCoupling: 11,
+		Name: "CheckoutService", Kind: "class", Line: 12, Col: 1,
+		Files: []string{"src/checkout.ts", "src/checkout.extra.ts"},
+		Side:  config.SideProduction, Limit: 7, Total: 9, Status: analyze.StatusViolation,
+		Items: []analyze.ItemScore{
+			item(config.ItemConditionalBranch, 4, 1),
+			item(config.ItemLogicalOperator, 1, 1),
+			item(config.ItemOptionalChaining, 3, 0),
+			item(config.ItemContextualCoupling, 2, 2),
+			item(config.ItemInheritance, 0, 1),
 		},
-		Scores: map[config.MetricID]float64{
-			config.MetricCodeBranch:       6,
-			config.MetricCondition:        3,
-			config.MetricExternalCoupling: 5.5,
-		},
-		Total: 14.5, Limit: 10, Exceeds: true,
-		// A handful of the constructs the unit counted, in source order:
-		// the import that couples the file, the branch, and the two clauses
-		// of the branch's condition.
 		Occurrences: []analyze.OccurrenceReport{
-			occurrence(config.MetricExternalCoupling, 1, 1, 1, 30, 1, 0.5),
-			occurrence(config.MetricCodeBranch, 12, 3, 14, 4, 1, 1),
-			occurrence(config.MetricCondition, 12, 7, 12, 15, 1, 1),
-			occurrence(config.MetricCondition, 12, 19, 12, 28, 1, 1),
+			occurrence(config.ItemConditionalBranch, "src/checkout.ts", 14, 5, 1),
+			occurrence(config.ItemContextualCoupling, "src/checkout.ts", 15, 9, 2),
+			occurrence(config.ItemConditionalBranch, "src/checkout.extra.ts", 3, 3, 1),
 		},
 	}
 }
 
-// formatMoneyUnit is the only unit of the second file.
-func formatMoneyUnit() analyze.UnitReport {
+// outsideTypesUnit is exactly at its limit.
+func outsideTypesUnit() analyze.UnitReport {
 	return analyze.UnitReport{
-		Name: "formatMoney", Kind: "function", Line: 3, Col: 1,
-		Counts: map[config.MetricID]int{
-			config.MetricCodeBranch: 1,
-			config.MetricCondition:  1,
+		Name:   "src/checkout.ts (outside types)",
+		Kind:   analyze.UnitKindOutsideTypes,
+		Line:   3,
+		Col:    1,
+		Files:  []string{"src/checkout.ts"},
+		Side:   config.SideProduction,
+		Limit:  7,
+		Total:  7,
+		Status: analyze.StatusAtLimit,
+		Items: []analyze.ItemScore{
+			item(config.ItemConditionalExpression, 3, 1),
+			item(config.ItemFunctionArgument, 4, 1),
 		},
-		Scores: map[config.MetricID]float64{
-			config.MetricCodeBranch: 1,
-			config.MetricCondition:  1,
-		},
-		Total: 2, Limit: 10,
+	}
+}
+
+// moneyUnit stays within its limit.
+func moneyUnit() analyze.UnitReport {
+	return analyze.UnitReport{
+		Name: "Money", Kind: "class", Line: 1, Col: 1, Files: []string{"src/money.ts"},
+		Side: config.SideProduction, Limit: 7, Total: 2, Status: analyze.StatusOK,
+		Items: []analyze.ItemScore{item(config.ItemConditionalBranch, 2, 1)},
+	}
+}
+
+// moneyTestUnit is a test unit with its own limit and nothing counted.
+func moneyTestUnit() analyze.UnitReport {
+	return analyze.UnitReport{
+		Name: "src/money.test.ts", Kind: analyze.UnitKindFile, Line: 1, Col: 1, Files: []string{"src/money.test.ts"},
+		Side: config.SideTest, Limit: 10, Total: 0, Status: analyze.StatusOK,
+		Items: []analyze.ItemScore{item(config.ItemConditionalBranch, 0, 1)},
 	}
 }

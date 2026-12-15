@@ -17,16 +17,16 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
-// checkMetrics is the metric set every fixture enables, so a fixture's ICPs
-// do not move when the default selection does.
-const checkMetrics = "code_branch,condition,exception_handling," +
-	"internal_coupling,external_coupling,stdlib_coupling,inheritance"
+// checkItems is the item set every fixture counts, so a fixture's ICPs do
+// not move when a language template does.
+const checkItems = "conditional_branch,logical_operator,exception_handling," +
+	"contextual_coupling,stdlib_coupling,inheritance"
 
 // violationLabel opens the console record of a unit above its limit, and
 // unitLabel the record of one within it.
 const (
 	violationLabel = "violation:"
-	unitLabel      = "unit:"
+	unitLabel      = "ok:"
 )
 
 // cleanSource is one class of 1 ICP: well inside the greenfield limit.
@@ -40,8 +40,8 @@ const cleanSource = `export class Greeter {
 }
 `
 
-// overLimitSource is one class of 18 ICPs — six branches and twelve
-// conditions — against the greenfield limit of 10.
+// overLimitSource is one class of 12 ICPs — six branches and six logical
+// operators — against the greenfield limit of 7.
 const overLimitSource = `export class OrderService {
   price(a: number, b: number, c: number): number {
     if (a > 0 && b > 0) { return a + b; }
@@ -57,15 +57,17 @@ const overLimitSource = `export class OrderService {
 
 // writeTSFixture lays out a TypeScript project in dir: a tsconfig.json with
 // one path alias and a configuration written by cdd init, so the file always
-// matches the schema the command reads today.
+// matches the schema the command reads today. The fixture measures one unit
+// per type, so a record names the class.
 func writeTSFixture(t *testing.T, dir string) {
 	t.Helper()
 	writeFixtureFile(t, dir, "tsconfig.json", `{"compilerOptions":{"paths":{"@app/*":["src/*"]}}}`+"\n")
 	_, stderr, code := runCdd(t, dir, "init", "--yes", "--force",
 		"--languages", "typescript",
-		"--metrics", checkMetrics,
+		"--items", checkItems,
 	)
 	require.Equal(t, 0, code, "stderr: %s", stderr)
+	editConfig(t, dir, "  typescript: file\n", "  typescript: type\n")
 }
 
 // writeFixtureFile writes one source file, creating its directories.
@@ -120,7 +122,7 @@ func TestCheckCleanProject(t *testing.T) {
 
 	stdout, stderr, code := runCdd(t, dir, "check")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "cdd check: PASS violations=0 units=1")
+	assert.Contains(t, stdout, "cdd check: PASS violations=0 at_limit=0 units=1")
 	assert.NotContains(t, stdout, unitLabel, "a unit within its limit is not listed")
 	assert.NotContains(t, stdout, violationLabel)
 	assert.Empty(t, stderr)
@@ -133,8 +135,8 @@ func TestCheckAllListsTheUnitsWithinTheirLimit(t *testing.T) {
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--all")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, unitLabel+" src/greeter.ts:1:8 class Greeter icp=1 limit=10\n")
-	assert.Contains(t, stdout, "  metrics: ")
+	assert.Contains(t, stdout, unitLabel+" src/greeter.ts:1:8 class Greeter icp=1 limit=7 side=production\n")
+	assert.Contains(t, stdout, "  items: conditional_branch=1x1=1\n")
 	assert.NotContains(t, stdout, violationLabel)
 }
 
@@ -148,10 +150,10 @@ func TestCheckExplainIsAccepted(t *testing.T) {
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--all", "--explain")
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, unitLabel+" src/greeter.ts:1:8 class Greeter icp=1 limit=10\n")
+	assert.Contains(t, stdout, unitLabel+" src/greeter.ts:1:8 class Greeter icp=1 limit=7 side=production\n")
 	for line := range strings.SplitSeq(stdout, "\n") {
 		if after, ok := strings.CutPrefix(line, "  icp: "); ok {
-			assert.Regexp(t, `^\d+:\d+-\d+:\d+ \w+ \+[0-9.]+$`, after)
+			assert.Regexp(t, `^\S+:\d+:\d+-\d+:\d+ \w+ \+\d+$`, after)
 		}
 	}
 }
@@ -204,9 +206,10 @@ func TestCheckOverLimitUnitBlocks(t *testing.T) {
 
 	stdout, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stdout, "cdd check: FAIL violations=1 units=1")
-	assert.Contains(t, stdout, violationLabel+" src/order-service.ts:1:8 class OrderService icp=18 limit=10 over=8\n")
-	assert.Contains(t, stdout, "  metrics: condition=12 code_branch=6\n")
+	assert.Contains(t, stdout, "cdd check: FAIL violations=1 at_limit=0 units=1")
+	assert.Contains(t, stdout,
+		violationLabel+" src/order-service.ts:1:8 class OrderService icp=12 limit=7 over=5 side=production\n")
+	assert.Contains(t, stdout, "  items: conditional_branch=6x1=6 logical_operator=6x1=6\n")
 	assert.Empty(t, stderr, "the report already names the violation")
 }
 
@@ -221,7 +224,7 @@ func TestCheckEnforcementVariants(t *testing.T) {
 		require.Equal(t, 0, code, "stderr: %s", stderr)
 		assert.Contains(t, stdout, "OrderService")
 		assert.Contains(t, stdout, "violations=1")
-		assert.Contains(t, stderr, "warning:", "a limit of 10 is outside the legacy band")
+		assert.Contains(t, stderr, "warning:", "a limit of 7 is outside the legacy band")
 	})
 	t.Run("strict_on_new_only says it is not enforced", func(t *testing.T) {
 		dir := t.TempDir()
@@ -381,7 +384,7 @@ func TestCheckMixedConfiguredLanguagesAllowsSupportedPath(t *testing.T) {
 	writeFixtureFile(t, dir, "tsconfig.json", `{"compilerOptions":{"paths":{"@app/*":["src/*"]}}}`+"\n")
 	_, initStderr, code := runCdd(t, dir, "init", "--yes", "--force",
 		"--languages", "go,typescript",
-		"--metrics", checkMetrics,
+		"--items", checkItems,
 		"--packages", "@app/",
 	)
 	require.Equal(t, 0, code, "stderr: %s", initStderr)
@@ -390,7 +393,7 @@ func TestCheckMixedConfiguredLanguagesAllowsSupportedPath(t *testing.T) {
 	stdout, stderr, code := runCdd(t, dir, "check", filepath.Join("src", "app.ts"), "--all")
 
 	require.Equal(t, 0, code, "stderr: %s", stderr)
-	assert.Contains(t, stdout, "Greeter")
+	assert.Contains(t, stdout, "file src/app.ts icp=1")
 	assert.NotContains(t, stderr, "no analyzer for go yet")
 }
 
@@ -515,12 +518,12 @@ func TestCheckMissingConfig(t *testing.T) {
 func TestCheckInvalidConfig(t *testing.T) {
 	dir := t.TempDir()
 	writeTSFixture(t, dir)
-	editConfig(t, dir, "version: 1", "version: 2")
+	editConfig(t, dir, "version: 2", "version: 1")
 
 	_, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "is invalid")
 	assert.Contains(t, stderr, "version")
+	assert.Contains(t, stderr, "run `cdd init --force`")
 }
 
 func TestCheckUnwritableReport(t *testing.T) {
@@ -550,4 +553,30 @@ func TestCheckSyntaxErrorIsAWarning(t *testing.T) {
 	assert.Contains(t, stdout, "warning: src/broken.ts: ")
 	assert.Contains(t, stdout, "syntax error")
 	assert.Contains(t, stdout, "violations=0")
+}
+
+func TestCheckTypeScriptTemplateMeasuresOneUnitPerFile(t *testing.T) {
+	dir := t.TempDir()
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "typescript")
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	writeFixtureFile(t, dir, "src/order-service.ts", overLimitSource)
+
+	stdout, _, code := runCdd(t, dir, "check")
+
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stdout,
+		violationLabel+" src/order-service.ts:1:1 file src/order-service.ts icp=12 limit=7 over=5 side=production\n")
+}
+
+func TestCheckListsAUnitAtItsLimit(t *testing.T) {
+	dir := t.TempDir()
+	writeTSFixture(t, dir)
+	writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)
+	editConfig(t, dir, "    \".*\": 7\n", "    \".*\": 1\n")
+
+	stdout, stderr, code := runCdd(t, dir, "check")
+
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Contains(t, stdout, "cdd check: PASS violations=0 at_limit=1 units=1")
+	assert.Contains(t, stdout, "at_limit: src/greeter.ts:1:8 class Greeter icp=1 limit=1 side=production\n")
 }

@@ -1,5 +1,11 @@
 # Feature 10 — `?.` is not a branch: Test Cases
 
+> **Still true after [feature 12](../12-counting-model-v2/task.md):**
+> `?.` is never a branch. Feature 12 removed `code_branch` and `condition`.
+> `?.` now counts in its own item, `optional_chaining` (0 points in the
+> TypeScript template, off in Kotlin), and `?:` and `??` count there too,
+> not in `logical_operator`. Some tests named here no longer exist.
+
 Companion to [task.md](task.md). Every case is a checked-in test that
 passes. **Unit** tests run the analyzer in-process on a probe or a fixture.
 

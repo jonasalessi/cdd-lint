@@ -46,7 +46,7 @@ func TestValidateNil(t *testing.T) {
 
 func TestValidateAggregates(t *testing.T) {
 	cfg := valid()
-	cfg.Version = 2
+	cfg.Version = 1
 	cfg.ProjectType = "brownfield"
 	cfg.Reporter.Format = "html"
 	issues := Validate(cfg, testSpecs())
@@ -57,9 +57,9 @@ func TestValidateAggregates(t *testing.T) {
 
 func TestV1Version(t *testing.T) {
 	cfg := valid()
-	cfg.Version = 2
-	assertOnly(t, cfg, RuleVersion, SeverityError, "version: got 2, want 1")
 	cfg.Version = 1
+	assertOnly(t, cfg, RuleVersion, SeverityError, "version: got 1, want 2; run `cdd init --force`")
+	cfg.Version = 2
 	assert.Empty(t, rules(t, cfg, RuleVersion))
 }
 
@@ -81,52 +81,50 @@ func TestV2ProjectType(t *testing.T) {
 
 func TestV3Languages(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics = nil
-	cfg.ICPLimits = nil
+	cfg.Items, cfg.ICPLimits, cfg.Units, cfg.TestICPLimits = nil, nil, nil, nil
 	assertOnly(t, cfg, RuleLanguages, SeverityError, "at least one language")
 
 	cfg = valid()
-	cfg.Metrics["rust"] = PatternWeights{
-		{Pattern: PatternAll, Weights: map[MetricID]float64{MetricCodeBranch: 1, MetricCondition: 1, MetricLambda: 1}},
-	}
+	cfg.Items["rust"] = PatternItems{{Pattern: PatternAll, Items: map[ItemID]ItemSetting{ItemLoop: both(1)}}}
 	cfg.ICPLimits["rust"] = PatternLimits{{Pattern: PatternAll, Limit: 10}}
+	cfg.Units["rust"] = UnitType
 	issues := rules(t, cfg, RuleLanguages)
-	require.Len(t, issues, 2, "metrics and icp-limits both name the language")
-	assert.Contains(t, issues[0].Message, `metrics: "rust"`)
-	assert.Contains(t, issues[1].Message, `icp-limits: "rust"`)
+	require.Len(t, issues, 3, "items, units and icp-limits all name the language")
+	assert.Contains(t, issues.String(), `items: "rust"`)
+	assert.Contains(t, issues.String(), `units: "rust"`)
+	assert.Contains(t, issues.String(), `icp-limits: "rust"`)
 
 	assert.Empty(t, rules(t, valid(), RuleLanguages))
-
-	cfg = valid()
-	issues = rules(t, cfg, RuleLanguages)
-	assert.Empty(t, issues)
-	issues = Validate(cfg, nil)
-	assert.Contains(t, issues.String(), `metrics: "gamma" is not one of`, "a language absent from specs is unknown")
+	assert.Contains(t, Validate(valid(), nil).String(), `items: "gamma" is not one of`,
+		"a language absent from specs is unknown")
 }
 
-func TestV4MetricIDs(t *testing.T) {
+func TestV4ItemIDs(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics[langGamma][0].Weights["nesting"] = 1
-	assertOnly(t, cfg, RuleMetricIDs, SeverityError, `"nesting" is not one of`)
+	cfg.Items[langGamma][0].Items["code_branch"] = both(1)
+	assertOnly(t, cfg, RuleItemIDs, SeverityError, `"code_branch" is not one of`)
 
 	cfg = valid()
-	cfg.Metrics[langGamma][0].Weights[MetricExceptionHandling] = 1
-	assertOnly(t, cfg, RuleMetricIDs, SeverityError, "exception_handling does not apply to gamma")
+	cfg.Items[langGamma][0].Items[ItemExceptionHandling] = both(1)
+	assertOnly(t, cfg, RuleItemIDs, SeverityError, "exception_handling is not supported by gamma")
 
 	cfg = valid()
-	cfg.Metrics[langGamma][0].Weights[MetricLambda] = 1
-	assert.Empty(t, rules(t, cfg, RuleMetricIDs))
+	cfg.Items[langGamma][0].Items[ItemLoop] = ItemSetting{Points: 1, AppliesTo: "everywhere"}
+	assertOnly(t, cfg, RuleItemIDs, SeverityError, `applies_to "everywhere" is not one of production, test, both`)
+
+	cfg = valid()
+	cfg.Items[langGamma][0].Items[ItemLoop] = ItemSetting{Points: 1, AppliesTo: SideTest}
+	assert.Empty(t, Validate(cfg, testSpecs()), "a side-only item is fine with tests")
 }
 
-func TestV5Weights(t *testing.T) {
-	for _, w := range []float64{0, -1} {
-		cfg := valid()
-		cfg.Metrics[langGamma][0].Weights[MetricCodeBranch] = w
-		assertOnly(t, cfg, RuleWeights, SeverityError, "metrics.gamma.\".*\".code_branch: weight")
-	}
+func TestV5Points(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics[langGamma][0].Weights[MetricCodeBranch] = 0.1
-	assert.Empty(t, rules(t, cfg, RuleWeights))
+	cfg.Items[langGamma][0].Items[ItemLoop] = both(-1)
+	assertOnly(t, cfg, RulePoints, SeverityError, `items.gamma.".*".loop: points -1 must be >= 0`)
+
+	cfg = valid()
+	cfg.Items[langGamma][0].Items[ItemLoop] = both(0)
+	assert.Empty(t, Validate(cfg, testSpecs()), "0 points is allowed")
 }
 
 func TestV6Limits(t *testing.T) {
@@ -135,6 +133,9 @@ func TestV6Limits(t *testing.T) {
 		cfg.ICPLimits[langGamma][0].Limit = limit
 		assertOnly(t, cfg, RuleLimits, SeverityError, "must be >= 1")
 	}
+	cfg := valid()
+	cfg.TestICPLimits[langGamma][0].Limit = 0
+	assertOnly(t, cfg, RuleLimits, SeverityError, `test-icp-limits.gamma.".*": limit 0 must be >= 1`)
 
 	for _, limit := range []int{6, 15} {
 		cfg := valid()
@@ -149,18 +150,16 @@ func TestV6Limits(t *testing.T) {
 		assert.Empty(t, rules(t, cfg, RuleLimits), limit)
 	}
 
-	cfg := legacyGammaDelta()
+	cfg = legacyGammaDelta()
 	cfg.ICPLimits[langGamma][0].Limit = 41
 	assertOnly(t, cfg, RuleLimits, SeverityWarning, "outside the legacy band 20-40")
 }
 
 func TestV7Patterns(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics[langGamma] = append(
-		cfg.Metrics[langGamma],
-		PatternWeight{Pattern: "(", Weights: map[MetricID]float64{MetricCodeBranch: 1}},
-	)
-	assertOnly(t, cfg, RulePatterns, SeverityError, `metrics.gamma."(": invalid regex`)
+	cfg.Items[langGamma] = append(cfg.Items[langGamma],
+		PatternItem{Pattern: "(", Items: map[ItemID]ItemSetting{ItemLoop: both(1)}})
+	assertOnly(t, cfg, RulePatterns, SeverityError, `items.gamma."(": invalid regex`)
 
 	cfg = valid()
 	cfg.ICPLimits[langGamma] = append(cfg.ICPLimits[langGamma], PatternLimit{Pattern: "[", Limit: 10})
@@ -172,44 +171,43 @@ func TestV7Patterns(t *testing.T) {
 
 	cfg = valid()
 	cfg.Exclude = append(cfg.Exclude, " ")
-	assertOnly(t, cfg, RulePatterns, SeverityError, "exclude[2]: empty pattern")
+	assertOnly(t, cfg, RulePatterns, SeverityError, "exclude[1]: empty pattern")
+
+	cfg = valid()
+	cfg.Tests = append(cfg.Tests, "")
+	assertOnly(t, cfg, RulePatterns, SeverityError, "tests[1]: empty pattern")
 
 	cfg = valid()
 	cfg.Include = []string{GlobPrefix + "src/**", RegexPrefix + `^src/.*\.go$`, "(unbalanced glob is fine"}
-	cfg.Metrics[langGamma] = append(
-		cfg.Metrics[langGamma],
-		PatternWeight{Pattern: `.*/adapters/.*`, Weights: map[MetricID]float64{MetricCodeBranch: 1}},
-	)
 	assert.Empty(t, rules(t, cfg, RulePatterns))
 }
 
 func TestV8DefaultEntry(t *testing.T) {
 	cfg := valid()
-	cfg.Metrics[langGamma] = PatternWeights{}
-	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `metrics.gamma: no patterns`)
+	cfg.Items[langGamma] = PatternItems{}
+	issues := Validate(cfg, testSpecs())
+	assert.Contains(t, issues.String(), `items.gamma: no patterns`)
+	assert.Contains(t, issues.String(), `items.gamma: at least one item is required`)
 
 	cfg = valid()
-	cfg.Metrics[langGamma][0].Pattern = ".*/adapters/.*"
-	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `metrics.gamma: first pattern is ".*/adapters/.*"`)
+	cfg.Items[langGamma][0].Pattern = ".*/adapters/.*"
+	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `items.gamma: first pattern is ".*/adapters/.*"`)
 
 	cfg = valid()
-	cfg.Metrics[langGamma][0].Weights = map[MetricID]float64{MetricCodeBranch: 1, MetricCondition: 1}
-	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, "2 metrics configured, at least 3 are required")
+	cfg.Items[langGamma][0].Items = map[ItemID]ItemSetting{}
+	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, "items.gamma: at least one item is required")
+
+	cfg = valid()
+	cfg.Items[langGamma][0].Items = map[ItemID]ItemSetting{ItemLoop: both(1)}
+	assert.Empty(t, Validate(cfg, testSpecs()), "one item is enough")
 
 	cfg = valid()
 	cfg.ICPLimits[langGamma] = nil
 	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `icp-limits.gamma: no patterns`)
 
 	cfg = valid()
-	cfg.ICPLimits[langGamma][0].Pattern = ".*/adapters/.*"
-	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `icp-limits.gamma: first pattern is`)
-
-	cfg = valid()
-	cfg.Metrics[langGamma] = append(
-		cfg.Metrics[langGamma],
-		PatternWeight{Pattern: ".*/adapters/.*", Weights: map[MetricID]float64{MetricCodeBranch: 1}},
-	)
-	assert.Empty(t, rules(t, cfg, RuleDefaultEntry), "later patterns may have fewer metrics")
+	cfg.TestICPLimits[langGamma][0].Pattern = ".*/adapters/.*"
+	assertOnly(t, cfg, RuleDefaultEntry, SeverityError, `test-icp-limits.gamma: first pattern is`)
 }
 
 func TestV9LegacyMode(t *testing.T) {
@@ -263,10 +261,20 @@ func TestV11LanguageSets(t *testing.T) {
 	assertOnly(t, cfg, RuleLanguageSets, SeverityError, "icp-limits: missing entry for gamma")
 
 	cfg = valid()
-	cfg.ICPLimits[langAlpha] = PatternLimits{{Pattern: PatternAll, Limit: 10}}
-	assertOnly(t, cfg, RuleLanguageSets, SeverityError, "metrics: missing entry for alpha")
+	cfg.Units = nil
+	assertOnly(t, cfg, RuleLanguageSets, SeverityError, "units: missing entry for gamma")
 
-	assert.Empty(t, rules(t, legacyGammaDelta(), RuleLanguageSets))
+	cfg = valid()
+	cfg.ICPLimits[langAlpha] = PatternLimits{{Pattern: PatternAll, Limit: 10}}
+	assertOnly(t, cfg, RuleLanguageSets, SeverityError, "items: missing entry for alpha")
+
+	cfg = valid()
+	cfg.TestICPLimits[langAlpha] = PatternLimits{{Pattern: PatternAll, Limit: 10}}
+	assertOnly(t, cfg, RuleLanguageSets, SeverityError, "items: missing entry for alpha")
+
+	cfg = valid()
+	cfg.TestICPLimits = nil
+	assert.Empty(t, Validate(cfg, testSpecs()), "test-icp-limits is optional")
 }
 
 func TestV12Timeout(t *testing.T) {
@@ -279,6 +287,33 @@ func TestV12Timeout(t *testing.T) {
 		cfg.Timeout = d
 		assert.Empty(t, rules(t, cfg, RuleTimeout), d)
 	}
+}
+
+func TestV13Units(t *testing.T) {
+	cfg := valid()
+	cfg.Units[langGamma] = "function"
+	assertOnly(t, cfg, RuleUnits, SeverityError, `units.gamma: "function" is not one of type, file`)
+
+	for _, mode := range UnitModes() {
+		cfg := valid()
+		cfg.Units[langGamma] = mode
+		assert.Empty(t, Validate(cfg, testSpecs()), mode)
+	}
+}
+
+func TestV14SettingsThatNeedTests(t *testing.T) {
+	cfg := valid()
+	cfg.Tests = nil
+	assertOnly(t, cfg, RuleTests, SeverityError, "test-icp-limits.gamma: needs the tests globs")
+
+	cfg = valid()
+	cfg.Tests, cfg.TestICPLimits = nil, nil
+	cfg.Items[langGamma][0].Items[ItemLoop] = ItemSetting{Points: 1, AppliesTo: SideProduction}
+	assertOnly(t, cfg, RuleTests, SeverityError, `items.gamma.".*".loop: applies_to production needs the tests globs`)
+
+	cfg = valid()
+	cfg.Tests, cfg.TestICPLimits = nil, nil
+	assert.Empty(t, Validate(cfg, testSpecs()), "without tests, both-sided items and icp-limits are fine")
 }
 
 func TestIssues(t *testing.T) {
@@ -295,7 +330,7 @@ func TestIssues(t *testing.T) {
 func TestRoundTrip(t *testing.T) {
 	for name, cfg := range goldenConfigs() {
 		t.Run(name, func(t *testing.T) {
-			for _, patterns := range cfg.Metrics {
+			for _, patterns := range cfg.Items {
 				require.Len(t, patterns, 3)
 			}
 			out, err := Render(cfg, testSpecs())

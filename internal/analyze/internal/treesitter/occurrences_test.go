@@ -12,15 +12,15 @@ import (
 // two occurrences that start at the same place.
 func TestSortOccurrences(t *testing.T) {
 	occ := []analyze.Occurrence{
-		{Metric: "c", Line: 3, Col: 5},
-		{Metric: "a", Line: 1, Col: 9},
-		{Metric: "b", Line: 3, Col: 5},
-		{Metric: "d", Line: 3, Col: 1},
+		{Item: "c", Line: 3, Col: 5},
+		{Item: "a", Line: 1, Col: 9},
+		{Item: "b", Line: 3, Col: 5},
+		{Item: "d", Line: 3, Col: 1},
 	}
 	SortOccurrences(occ)
 	var order []string
 	for _, o := range occ {
-		order = append(order, string(o.Metric))
+		order = append(order, string(o.Item))
 	}
 	require.Equal(t, []string{"a", "d", "c", "b"}, order)
 }

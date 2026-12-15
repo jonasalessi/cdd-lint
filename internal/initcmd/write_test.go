@@ -72,7 +72,7 @@ func TestWriteForceOverwrites(t *testing.T) {
 	require.NoError(t, Write(builtConfig(t), testSpecs(), path, true))
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	assert.Contains(t, string(data), "version: 1")
+	assert.Contains(t, string(data), "version: 2")
 }
 
 func TestWriteStatErrorOtherThanMissing(t *testing.T) {

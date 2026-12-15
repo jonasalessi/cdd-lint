@@ -59,19 +59,23 @@ file is not gofmt-clean. The four targets it chains (`build`, `test`, `lint`,
 `fmt`) also run on their own.
 
 `make lint` also runs `make check-literals`, which fails if a language id,
-metric id or mode is spelled out as a string outside the places listed in
+item id or mode is spelled out as a string outside the places listed in
 the next section, or if a language-keyed table appears outside
 `internal/analyze/` and `internal/languages/`.
 
 ## Changelog
 
-Every user-visible change adds one line under `Unreleased` in
-[CHANGELOG.md](CHANGELOG.md), in the category that names its release
-impact: `Fixed` for a bug, `Added`, `Changed` or `Removed` for a feature,
-with **Breaking** in front when a public surface changes. End the line with
-the issue or PR number. A release reads that section to pick the next
-version; [docs/workflow.md](docs/workflow.md) describes the whole path from
-an issue to a tag.
+Each version has its own file in [releases/](releases/), named after its
+tag, such as `releases/v0.4.0.md`, with the categories of
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Every
+user-visible change adds one line to
+[releases/unreleased.md](releases/unreleased.md), under the category that
+names its release impact: `Fixed` for a bug, `Added`, `Changed` or
+`Removed` for a feature, with **Breaking** in front when a public surface
+changes. End the line with the issue or PR number. A release reads that
+file to pick the next version and renames it after the new tag;
+[docs/workflow.md](docs/workflow.md) describes the whole path from an issue
+to a tag.
 
 ## Adding a language
 
@@ -95,20 +99,36 @@ kept by hand; step 4 lists them.
            ID:              "rust",
            DisplayName:     "Rust",
            Extensions:      []string{".rs"},
-           NotApplicable:   []config.MetricID{config.MetricInheritance},
-           DefaultExcludes: []string{"target/**"},
-           Descriptions:    map[config.MetricID]string{config.MetricLambda: "closures"},
-           PackageExample:  "acme_billing",
-           LimitExamples:   []string{`# ".*/adapters/.*": 8`},
-           DetectPackages:  detectPackages, // guesses internal prefixes from Cargo.toml
+           Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemLoop},
+           Covers:         map[config.ItemID][]config.ConstructID{
+               config.ItemLoop: {config.ConstructLoop},
+           },
+           Descriptions:   map[config.ItemID]string{config.ItemLoop: "each loop, for and while"},
+           Defaults:       config.Defaults{
+               Unit:      config.UnitType,
+               Limit:     7,
+               TestLimit: 10,
+               Tests:     []string{"tests/**"},
+               Exclude:   []string{"target/**"},
+               Items:     map[config.ItemID]config.ItemSetting{
+                   config.ItemLoop: {Points: 1, AppliesTo: config.SideBoth},
+               },
+           },
+           PackageExample: "acme_billing",
+           LimitExamples:  []string{`# ".*/adapters/.*": 8`},
+           DetectPackages: detectPackages, // guesses internal prefixes from Cargo.toml
        }
    }
    ```
 
-   `NotApplicable` hides the metrics the analyzer cannot count, and at least
-   three must remain. `Descriptions` only lists the metrics whose constructs
-   have a language-specific name; the rest use the generic wording. Ids may
-   be spelled out as string literals in this file and nowhere else.
+   `Items` are the items the analyzer counts; any other item in the
+   configuration is a validation error. `Covers` tells, per item, the
+   constructs the item counts or excludes: a sighting that no configured item
+   covers goes to the uncovered list. `Descriptions` gives the one-line rule
+   of each item for the `cdd init` template. `Defaults` is what `cdd init`
+   writes for the language: the unit, the limits, the test and ignore globs
+   and the items. Ids may be spelled out as string literals in this file and
+   nowhere else.
 
 2. Add one line to `All()` in `internal/languages/languages.go`:
 
@@ -128,8 +148,8 @@ kept by hand; step 4 lists them.
    check fails if the id leaked outside `spec.go`.
 
 4. Update the two hand-maintained lists: the `--languages` row in the
-   README's flag table, and the language comments in
-   `internal/config/templates/cdd.config.yaml.tmpl`.
+   `cdd init` flag table of [docs/cli.md](docs/cli.md), and the language
+   comments in `internal/config/templates/cdd.config.yaml.tmpl`.
 
 ### Writing an analyzer
 

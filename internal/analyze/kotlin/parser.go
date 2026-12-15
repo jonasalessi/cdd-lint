@@ -20,10 +20,14 @@ const kindOther kind = 0
 
 const (
 	kindSourceFile kind = iota + 1
+	kindPackageHeader
 	kindImport
+	kindFileAnnotation
 	kindQualifiedIdentifier
 	kindClassDeclaration
 	kindObjectDeclaration
+	kindCompanionObject
+	kindObjectLiteral
 	kindFunctionDeclaration
 	kindTypeAlias
 	kindPropertyDeclaration
@@ -36,24 +40,34 @@ const (
 	kindSetter
 	kindFunctionBody
 	kindClassBody
+	kindEnumClassBody
 	kindClassParameter
+	kindParameter
+	kindTypeParameter
 	kindDelegationSpecifier
+	kindConstructorInvocation
+	kindExplicitDelegation
 	kindUserType
 	kindLambdaLiteral
+	kindAnnotatedLambda
 	kindAnonymousFunction
+	kindAnonymousInitializer
+	kindSecondaryConstructor
 	kindCallableReference
+	kindCallExpression
+	kindValueArguments
+	kindValueArgument
+	kindNavigationExpression
 	kindIfExpression
 	kindWhenEntry
 	kindForStatement
 	kindWhileStatement
 	kindDoWhileStatement
 	kindBinaryExpression
-	kindUnaryExpression
-	kindParenthesizedExpression
 	kindTryExpression
 	kindCatchBlock
 	kindFinallyBlock
-	kindBlock
+	kindThrowExpression
 	kindIdentifier
 	kindLineComment
 	kindBlockComment
@@ -64,10 +78,14 @@ const (
 // tree-sitter-grammars/tree-sitter-kotlin v1.1.0 grammar.
 var kindNames = [kindCount]string{
 	kindSourceFile:               "source_file",
+	kindPackageHeader:            "package_header",
 	kindImport:                   "import",
+	kindFileAnnotation:           "file_annotation",
 	kindQualifiedIdentifier:      "qualified_identifier",
 	kindClassDeclaration:         "class_declaration",
 	kindObjectDeclaration:        "object_declaration",
+	kindCompanionObject:          "companion_object",
+	kindObjectLiteral:            "object_literal",
 	kindFunctionDeclaration:      "function_declaration",
 	kindTypeAlias:                "type_alias",
 	kindPropertyDeclaration:      "property_declaration",
@@ -80,41 +98,47 @@ var kindNames = [kindCount]string{
 	kindSetter:                   "setter",
 	kindFunctionBody:             "function_body",
 	kindClassBody:                "class_body",
+	kindEnumClassBody:            "enum_class_body",
 	kindClassParameter:           "class_parameter",
+	kindParameter:                "parameter",
+	kindTypeParameter:            "type_parameter",
 	kindDelegationSpecifier:      "delegation_specifier",
+	kindConstructorInvocation:    "constructor_invocation",
+	kindExplicitDelegation:       "explicit_delegation",
 	kindUserType:                 "user_type",
 	kindLambdaLiteral:            "lambda_literal",
+	kindAnnotatedLambda:          "annotated_lambda",
 	kindAnonymousFunction:        "anonymous_function",
+	kindAnonymousInitializer:     "anonymous_initializer",
+	kindSecondaryConstructor:     "secondary_constructor",
 	kindCallableReference:        "callable_reference",
+	kindCallExpression:           "call_expression",
+	kindValueArguments:           "value_arguments",
+	kindValueArgument:            "value_argument",
+	kindNavigationExpression:     "navigation_expression",
 	kindIfExpression:             "if_expression",
 	kindWhenEntry:                "when_entry",
 	kindForStatement:             "for_statement",
 	kindWhileStatement:           "while_statement",
 	kindDoWhileStatement:         "do_while_statement",
 	kindBinaryExpression:         "binary_expression",
-	kindUnaryExpression:          "unary_expression",
-	kindParenthesizedExpression:  "parenthesized_expression",
 	kindTryExpression:            "try_expression",
 	kindCatchBlock:               "catch_block",
 	kindFinallyBlock:             "finally_block",
-	kindBlock:                    "block",
+	kindThrowExpression:          "throw_expression",
 	kindIdentifier:               "identifier",
 	kindLineComment:              "line_comment",
 	kindBlockComment:             "block_comment",
 }
 
 // Grammar field names the analyzer navigates by. The grammar has no
-// `alternative`, `consequence`, `body`, `receiver` or `delegate` field, so
-// the branches of an `if`, the block of a `try` and the parent of a
-// specifier are all reached by child position instead.
+// `alternative`, `consequence`, `body` or `receiver` field, so the branches
+// of an `if` and the parts of a navigation are reached by position instead.
 const (
 	fieldCondition = "condition"
 	fieldName      = "name"
 	fieldType      = "type"
 	fieldOperator  = "operator"
-	fieldLeft      = "left"
-	fieldRight     = "right"
-	fieldArgument  = "argument"
 )
 
 // Anonymous tokens the analyzer looks for among a node's direct children.
@@ -122,28 +146,27 @@ const (
 // IdForNodeKind(name, false) resolves them.
 const (
 	tokenStar      = "*"
-	tokenElse      = "else"
 	tokenVal       = "val"
 	tokenVar       = "var"
 	tokenInterface = "interface"
 	tokenEnum      = "enum"
 	tokenAssign    = "="
+	tokenSafeCall  = "?."
+	tokenMemberRef = "::"
+	tokenRBrace    = "}"
 )
 
 // fields holds the numeric field ids of the grammar.
 type fields struct {
-	condition, name, kindType uint16
-	operator, left, right     uint16
-	argument                  uint16
+	condition, name, kindType, operator uint16
 }
 
 // tokens holds the symbol ids of the anonymous tokens, which have no entry
 // in byID because that table only holds named kinds.
 type tokens struct {
-	star, elseKeyword      uint16
-	val, variable          uint16
-	interfaceKeyword, enum uint16
-	assign                 uint16
+	star, val, variable, interfaceKeyword uint16
+	enum, assign, safeCall, memberRef     uint16
+	rBrace                                uint16
 }
 
 // grammar is the Kotlin parse table plus the symbol, field and token ids
@@ -164,30 +187,42 @@ func newGrammar(lang *ts.Language) *grammar {
 			g.byID[id] = k
 		}
 	}
-	g.fields = fields{
+	g.fields = newFields(lang)
+	g.tokens = newTokens(lang)
+	return g
+}
+
+// newFields resolves the field ids the rules navigate by.
+func newFields(lang *ts.Language) fields {
+	return fields{
 		condition: lang.FieldIdForName(fieldCondition),
 		name:      lang.FieldIdForName(fieldName),
 		kindType:  lang.FieldIdForName(fieldType),
 		operator:  lang.FieldIdForName(fieldOperator),
-		left:      lang.FieldIdForName(fieldLeft),
-		right:     lang.FieldIdForName(fieldRight),
-		argument:  lang.FieldIdForName(fieldArgument),
 	}
-	g.tokens = tokens{
+}
+
+// newTokens resolves the anonymous tokens the rules look for.
+func newTokens(lang *ts.Language) tokens {
+	return tokens{
 		star:             lang.IdForNodeKind(tokenStar, false),
-		elseKeyword:      lang.IdForNodeKind(tokenElse, false),
 		val:              lang.IdForNodeKind(tokenVal, false),
 		variable:         lang.IdForNodeKind(tokenVar, false),
 		interfaceKeyword: lang.IdForNodeKind(tokenInterface, false),
 		enum:             lang.IdForNodeKind(tokenEnum, false),
 		assign:           lang.IdForNodeKind(tokenAssign, false),
+		safeCall:         lang.IdForNodeKind(tokenSafeCall, false),
+		memberRef:        lang.IdForNodeKind(tokenMemberRef, false),
+		rBrace:           lang.IdForNodeKind(tokenRBrace, false),
 	}
-	return g
 }
 
 // kindOf returns the analyzer's kind for n, kindOther when the node is not
 // one the analyzer reacts to.
 func (g *grammar) kindOf(n *ts.Node) kind {
+	if n == nil {
+		return kindOther
+	}
 	id := int(n.KindId())
 	if id < 0 || id >= len(g.byID) {
 		return kindOther
@@ -207,25 +242,33 @@ func (g *grammar) childOfKind(n *ts.Node, k kind) *ts.Node {
 	return nil
 }
 
-// nodeOr returns n when the grammar gave one and fallback otherwise, so a
-// charge always has a range to point at, even on a shape the grammar spells
-// without the node the rule reads.
-func nodeOr(n, fallback *ts.Node) *ts.Node {
-	if n == nil {
-		return fallback
+// isComment reports whether n is a comment of either form.
+func (g *grammar) isComment(n *ts.Node) bool {
+	k := g.kindOf(n)
+	return k == kindLineComment || k == kindBlockComment
+}
+
+// code returns the named children of n that are not comments.
+func (g *grammar) code(n *ts.Node) []ts.Node {
+	var out []ts.Node
+	for _, child := range treesitter.NamedChildren(n) {
+		c := child
+		if !g.isComment(&c) {
+			out = append(out, c)
+		}
 	}
-	return n
+	return out
 }
 
 // hasToken reports whether one of n's direct children is the anonymous
 // token with the given symbol id.
 func hasToken(n *ts.Node, token uint16) bool {
-	return findToken(n, token) != nil
+	return tokenChild(n, token) != nil
 }
 
-// findToken returns the first direct child of n that is the anonymous token
-// with the given symbol id, nil when there is none.
-func findToken(n *ts.Node, token uint16) *ts.Node {
+// tokenChild returns the direct child of n that is the anonymous token, nil
+// when there is none.
+func tokenChild(n *ts.Node, token uint16) *ts.Node {
 	for i := uint(0); i < n.ChildCount(); i++ {
 		if child := n.Child(i); child != nil && !child.IsNamed() && child.KindId() == token {
 			return child

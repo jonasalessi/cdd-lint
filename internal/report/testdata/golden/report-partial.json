@@ -6,8 +6,10 @@
   "partial": true,
   "elapsed_ms": 1234,
   "files": [],
+  "uncovered": [],
   "summary": {
     "units": 0,
-    "violations": 0
+    "violations": 0,
+    "at_limit": 0
   }
 }

@@ -3,10 +3,27 @@
   <files>
     <file path="src/checkout.ts" language="typescript">
       <units>
-        <unit name="CheckoutService" kind="class" line="12" col="3" total="14.5" limit="10" exceeds="true">
-          <metric id="code_branch" count="6" score="6"></metric>
-          <metric id="condition" count="3" score="3"></metric>
-          <metric id="external_coupling" count="11" score="5.5"></metric>
+        <unit name="src/checkout.ts (outside types)" kind="outside_types" line="3" col="1" side="production" limit="7" total="7" status="at_limit">
+          <files>
+            <file>src/checkout.ts</file>
+          </files>
+          <items>
+            <item id="conditional_expression" count="3" points="1" subtotal="3"></item>
+            <item id="function_argument" count="4" points="1" subtotal="4"></item>
+          </items>
+        </unit>
+        <unit name="CheckoutService" kind="class" line="12" col="1" side="production" limit="7" total="9" status="violation">
+          <files>
+            <file>src/checkout.ts</file>
+            <file>src/checkout.extra.ts</file>
+          </files>
+          <items>
+            <item id="conditional_branch" count="4" points="1" subtotal="4"></item>
+            <item id="logical_operator" count="1" points="1" subtotal="1"></item>
+            <item id="optional_chaining" count="3" points="0" subtotal="0"></item>
+            <item id="contextual_coupling" count="2" points="2" subtotal="4"></item>
+            <item id="inheritance" count="0" points="1" subtotal="0"></item>
+          </items>
         </unit>
       </units>
       <warnings>
@@ -14,6 +31,14 @@
       </warnings>
     </file>
   </files>
+  <uncovered>
+    <construct language="typescript" construct="decorator" count="2" reason="not_covered">
+      <example path="src/checkout.ts" line="11"></example>
+    </construct>
+    <construct language="typescript" construct="logical_assignment" count="1" reason="doubt" question="Is &amp;&amp;= a logical operator?">
+      <example path="src/money.ts" line="4"></example>
+    </construct>
+  </uncovered>
   <warnings></warnings>
-  <summary units="3" violations="1"></summary>
+  <summary units="4" violations="1" at_limit="1"></summary>
 </report>

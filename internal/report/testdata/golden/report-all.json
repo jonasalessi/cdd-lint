@@ -11,54 +11,75 @@
       "language": "typescript",
       "units": [
         {
-          "name": "greet",
-          "kind": "function",
-          "line": 1,
+          "name": "src/checkout.ts (outside types)",
+          "kind": "outside_types",
+          "files": [
+            "src/checkout.ts"
+          ],
+          "line": 3,
           "col": 1,
-          "total": 2.5,
-          "limit": 10,
-          "exceeds": false,
-          "metrics": [
+          "side": "production",
+          "limit": 7,
+          "total": 7,
+          "status": "at_limit",
+          "items": [
             {
-              "metric": "code_branch",
-              "count": 2,
-              "score": 2
+              "id": "conditional_expression",
+              "count": 3,
+              "points": 1,
+              "subtotal": 3
             },
             {
-              "metric": "condition",
-              "count": 0,
-              "score": 0
-            },
-            {
-              "metric": "external_coupling",
-              "count": 1,
-              "score": 0.5
+              "id": "function_argument",
+              "count": 4,
+              "points": 1,
+              "subtotal": 4
             }
           ]
         },
         {
           "name": "CheckoutService",
           "kind": "class",
+          "files": [
+            "src/checkout.ts",
+            "src/checkout.extra.ts"
+          ],
           "line": 12,
-          "col": 3,
-          "total": 14.5,
-          "limit": 10,
-          "exceeds": true,
-          "metrics": [
+          "col": 1,
+          "side": "production",
+          "limit": 7,
+          "total": 9,
+          "status": "violation",
+          "items": [
             {
-              "metric": "code_branch",
-              "count": 6,
-              "score": 6
+              "id": "conditional_branch",
+              "count": 4,
+              "points": 1,
+              "subtotal": 4
             },
             {
-              "metric": "condition",
+              "id": "logical_operator",
+              "count": 1,
+              "points": 1,
+              "subtotal": 1
+            },
+            {
+              "id": "optional_chaining",
               "count": 3,
-              "score": 3
+              "points": 0,
+              "subtotal": 0
             },
             {
-              "metric": "external_coupling",
-              "count": 11,
-              "score": 5.5
+              "id": "contextual_coupling",
+              "count": 2,
+              "points": 2,
+              "subtotal": 4
+            },
+            {
+              "id": "inheritance",
+              "count": 0,
+              "points": 1,
+              "subtotal": 0
             }
           ]
         }
@@ -68,35 +89,86 @@
       ]
     },
     {
+      "path": "src/money.test.ts",
+      "language": "typescript",
+      "units": [
+        {
+          "name": "src/money.test.ts",
+          "kind": "file",
+          "files": [
+            "src/money.test.ts"
+          ],
+          "line": 1,
+          "col": 1,
+          "side": "test",
+          "limit": 10,
+          "total": 0,
+          "status": "ok",
+          "items": [
+            {
+              "id": "conditional_branch",
+              "count": 0,
+              "points": 1,
+              "subtotal": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
       "path": "src/money.ts",
       "language": "typescript",
       "units": [
         {
-          "name": "formatMoney",
-          "kind": "function",
-          "line": 3,
+          "name": "Money",
+          "kind": "class",
+          "files": [
+            "src/money.ts"
+          ],
+          "line": 1,
           "col": 1,
+          "side": "production",
+          "limit": 7,
           "total": 2,
-          "limit": 10,
-          "exceeds": false,
-          "metrics": [
+          "status": "ok",
+          "items": [
             {
-              "metric": "code_branch",
-              "count": 1,
-              "score": 1
-            },
-            {
-              "metric": "condition",
-              "count": 1,
-              "score": 1
+              "id": "conditional_branch",
+              "count": 2,
+              "points": 1,
+              "subtotal": 2
             }
           ]
         }
       ]
     }
   ],
+  "uncovered": [
+    {
+      "language": "typescript",
+      "construct": "decorator",
+      "count": 2,
+      "example": {
+        "path": "src/checkout.ts",
+        "line": 11
+      },
+      "reason": "not_covered"
+    },
+    {
+      "language": "typescript",
+      "construct": "logical_assignment",
+      "count": 1,
+      "example": {
+        "path": "src/money.ts",
+        "line": 4
+      },
+      "reason": "doubt",
+      "question": "Is \u0026\u0026= a logical operator?"
+    }
+  ],
   "summary": {
-    "units": 3,
-    "violations": 1
+    "units": 4,
+    "violations": 1,
+    "at_limit": 1
   }
 }

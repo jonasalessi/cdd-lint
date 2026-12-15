@@ -47,3 +47,35 @@ func IsJDK(path string) bool {
 	}
 	return false
 }
+
+// javaLang is the package every Java file imports by default.
+const javaLang = "java.lang"
+
+// javaLangTypes are the public types of java.lang, which a Java file names
+// without an import. Kotlin imports the same package by default.
+var javaLangTypes = []string{
+	"AbstractMethodError", "Appendable", "ArithmeticException", "ArrayIndexOutOfBoundsException",
+	"ArrayStoreException", "AssertionError", "AutoCloseable", "Boolean", "Byte", "CharSequence",
+	"Character", "Class", "ClassCastException", "ClassLoader", "ClassNotFoundException",
+	"CloneNotSupportedException", "Cloneable", "Comparable", "Deprecated", "Double", "Enum",
+	"Error", "Exception", "Float", "FunctionalInterface", "IllegalAccessException",
+	"IllegalArgumentException", "IllegalStateException", "IndexOutOfBoundsException",
+	"InstantiationException", "Integer", "InterruptedException", "Iterable", "LinkageError",
+	"Long", "Math", "NegativeArraySizeException", "NoSuchFieldException", "NoSuchMethodException",
+	"NullPointerException", "Number", "NumberFormatException", "Object", "OutOfMemoryError",
+	"Override", "Process", "ProcessBuilder", "Record", "ReflectiveOperationException", "Runnable",
+	"Runtime", "RuntimeException", "SafeVarargs", "SecurityException", "Short",
+	"StackOverflowError", "StrictMath", "String", "StringBuffer", "StringBuilder",
+	"StringIndexOutOfBoundsException", "SuppressWarnings", "System", "Thread", "ThreadLocal",
+	"Throwable", "UnsupportedOperationException", "Void", "VirtualMachineError",
+}
+
+// JavaLangDefaults returns the default imports of a Java file: every
+// java.lang type, by simple name.
+func JavaLangDefaults() map[string]string {
+	out := make(map[string]string, len(javaLangTypes))
+	for _, name := range javaLangTypes {
+		out[name] = javaLang
+	}
+	return out
+}

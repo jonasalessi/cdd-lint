@@ -7,10 +7,10 @@ import (
 
 // LanguageSpec is everything the configuration side of cdd knows about one
 // language: its id, how it is presented, which files belong to it, which
-// metrics its analyzer cannot count, and the wording and defaults cdd init
-// writes for it. Every language ships one under internal/analyze/<id>/, and
-// consumers receive the registered specs as a slice; there is no global
-// table.
+// items its analyzer counts and which constructs each item covers, and the
+// wording and defaults cdd init writes for it. Every language ships one
+// under internal/analyze/<id>/, and consumers receive the registered specs
+// as a slice; there is no global table.
 //
 // The struct is plain data plus one function, so config stays free of any
 // analyzer dependency.
@@ -21,14 +21,18 @@ type LanguageSpec struct {
 	DisplayName string
 	// Extensions are the file extensions, dot included, the analyzer reads.
 	Extensions []string
-	// NotApplicable lists the metrics the analyzer cannot count.
-	NotApplicable []MetricID
-	// DefaultExcludes are the globs cdd init writes to "exclude": tests and
-	// generated code.
-	DefaultExcludes []string
-	// Descriptions overrides the generic MetricDescription wording for the
-	// metrics whose constructs have a language-specific name.
-	Descriptions map[MetricID]string
+	// Items are the items the analyzer counts, in the order cdd init writes
+	// them. Any other item is a validation error.
+	Items []ItemID
+	// Covers lists, per item, the constructs the item counts or explicitly
+	// excludes. A sighting of a construct no configured item covers is
+	// reported as uncovered.
+	Covers map[ItemID][]ConstructID
+	// Descriptions is the one-line rule of each item, written into the init
+	// template comments.
+	Descriptions map[ItemID]string
+	// Defaults is what cdd init writes for the language.
+	Defaults Defaults
 	// PackageExample shows the shape of an internal package prefix.
 	PackageExample string
 	// LimitExamples are the commented layer overrides rendered under the
@@ -38,31 +42,42 @@ type LanguageSpec struct {
 	// root. A missing manifest is not an error; the result is whatever was
 	// found.
 	DetectPackages func(ctx context.Context, root string) ([]string, error)
+	// SharedTable names the project table the language shares with every
+	// language that names the same table, because their code compiles
+	// together and names each other's types. Empty gives the language a
+	// table of its own.
+	SharedTable string
 }
 
-// Applicable returns the metrics the analyzer can count, in Metrics order.
-func (s LanguageSpec) Applicable() []MetricID {
-	var out []MetricID
-	for _, m := range metrics {
-		if !slices.Contains(s.NotApplicable, m) {
-			out = append(out, m)
+// Defaults is the section cdd init writes for one language.
+type Defaults struct {
+	Unit      UnitMode
+	Limit     int
+	TestLimit int
+	Tests     []string
+	Exclude   []string
+	Items     map[ItemID]ItemSetting
+}
+
+// Supports reports whether the analyzer of the language counts id.
+func (s LanguageSpec) Supports(id ItemID) bool {
+	return slices.Contains(s.Items, id)
+}
+
+// Description returns the one-line rule of id for this language.
+func (s LanguageSpec) Description(id ItemID) string {
+	return s.Descriptions[id]
+}
+
+// Covered returns the constructs that the given items cover together.
+func (s LanguageSpec) Covered(configured []ItemID) map[ConstructID]bool {
+	out := map[ConstructID]bool{}
+	for _, id := range configured {
+		for _, c := range s.Covers[id] {
+			out[c] = true
 		}
 	}
 	return out
-}
-
-// IsApplicable reports whether m is a known metric the analyzer can count.
-func (s LanguageSpec) IsApplicable(m MetricID) bool {
-	return IsMetric(m) && !slices.Contains(s.NotApplicable, m)
-}
-
-// Description returns the inline comment written next to m: the language's
-// own wording when it has one, else the generic MetricDescription.
-func (s LanguageSpec) Description(m MetricID) string {
-	if d, ok := s.Descriptions[m]; ok {
-		return d
-	}
-	return MetricDescription(m)
 }
 
 // FindSpec returns the spec with id, if specs holds one.

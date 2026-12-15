@@ -3,23 +3,32 @@
   <files>
     <file path="src/checkout.ts" language="typescript">
       <units>
-        <unit name="greet" kind="function" line="1" col="1" total="2.5" limit="10" exceeds="false">
-          <metric id="code_branch" count="2" score="2"></metric>
-          <metric id="condition" count="0" score="0"></metric>
-          <metric id="external_coupling" count="1" score="0.5"></metric>
-          <occurrences>
-            <occurrence unit="greet" metric="code_branch" line="2" col="3" end_line="4" end_col="4" count="1" score="1"></occurrence>
-          </occurrences>
+        <unit name="src/checkout.ts (outside types)" kind="outside_types" line="3" col="1" side="production" limit="7" total="7" status="at_limit">
+          <files>
+            <file>src/checkout.ts</file>
+          </files>
+          <items>
+            <item id="conditional_expression" count="3" points="1" subtotal="3"></item>
+            <item id="function_argument" count="4" points="1" subtotal="4"></item>
+          </items>
+          <occurrences></occurrences>
         </unit>
-        <unit name="CheckoutService" kind="class" line="12" col="3" total="14.5" limit="10" exceeds="true">
-          <metric id="code_branch" count="6" score="6"></metric>
-          <metric id="condition" count="3" score="3"></metric>
-          <metric id="external_coupling" count="11" score="5.5"></metric>
+        <unit name="CheckoutService" kind="class" line="12" col="1" side="production" limit="7" total="9" status="violation">
+          <files>
+            <file>src/checkout.ts</file>
+            <file>src/checkout.extra.ts</file>
+          </files>
+          <items>
+            <item id="conditional_branch" count="4" points="1" subtotal="4"></item>
+            <item id="logical_operator" count="1" points="1" subtotal="1"></item>
+            <item id="optional_chaining" count="3" points="0" subtotal="0"></item>
+            <item id="contextual_coupling" count="2" points="2" subtotal="4"></item>
+            <item id="inheritance" count="0" points="1" subtotal="0"></item>
+          </items>
           <occurrences>
-            <occurrence unit="CheckoutService" metric="external_coupling" line="1" col="1" end_line="1" end_col="30" count="1" score="0.5"></occurrence>
-            <occurrence unit="CheckoutService" metric="code_branch" line="12" col="3" end_line="14" end_col="4" count="1" score="1"></occurrence>
-            <occurrence unit="CheckoutService" metric="condition" line="12" col="7" end_line="12" end_col="15" count="1" score="1"></occurrence>
-            <occurrence unit="CheckoutService" metric="condition" line="12" col="19" end_line="12" end_col="28" count="1" score="1"></occurrence>
+            <occurrence item="conditional_branch" path="src/checkout.ts" line="14" col="5" end_line="14" end_col="9" count="1" points="1"></occurrence>
+            <occurrence item="contextual_coupling" path="src/checkout.ts" line="15" col="9" end_line="15" end_col="13" count="1" points="2"></occurrence>
+            <occurrence item="conditional_branch" path="src/checkout.extra.ts" line="3" col="3" end_line="3" end_col="7" count="1" points="1"></occurrence>
           </occurrences>
         </unit>
       </units>
@@ -27,17 +36,43 @@
         <warning>unsupported syntax at 42:7, unit skipped</warning>
       </warnings>
     </file>
+    <file path="src/money.test.ts" language="typescript">
+      <units>
+        <unit name="src/money.test.ts" kind="file" line="1" col="1" side="test" limit="10" total="0" status="ok">
+          <files>
+            <file>src/money.test.ts</file>
+          </files>
+          <items>
+            <item id="conditional_branch" count="0" points="1" subtotal="0"></item>
+          </items>
+          <occurrences></occurrences>
+        </unit>
+      </units>
+      <warnings></warnings>
+    </file>
     <file path="src/money.ts" language="typescript">
       <units>
-        <unit name="formatMoney" kind="function" line="3" col="1" total="2" limit="10" exceeds="false">
-          <metric id="code_branch" count="1" score="1"></metric>
-          <metric id="condition" count="1" score="1"></metric>
+        <unit name="Money" kind="class" line="1" col="1" side="production" limit="7" total="2" status="ok">
+          <files>
+            <file>src/money.ts</file>
+          </files>
+          <items>
+            <item id="conditional_branch" count="2" points="1" subtotal="2"></item>
+          </items>
           <occurrences></occurrences>
         </unit>
       </units>
       <warnings></warnings>
     </file>
   </files>
+  <uncovered>
+    <construct language="typescript" construct="decorator" count="2" reason="not_covered">
+      <example path="src/checkout.ts" line="11"></example>
+    </construct>
+    <construct language="typescript" construct="logical_assignment" count="1" reason="doubt" question="Is &amp;&amp;= a logical operator?">
+      <example path="src/money.ts" line="4"></example>
+    </construct>
+  </uncovered>
   <warnings></warnings>
-  <summary units="3" violations="1"></summary>
+  <summary units="4" violations="1" at_limit="1"></summary>
 </report>

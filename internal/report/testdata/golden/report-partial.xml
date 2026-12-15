@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <report root="/projects/shop" blocked="false" filter="violations" explain="false" partial="true" elapsed_ms="1234">
   <files></files>
+  <uncovered></uncovered>
   <warnings></warnings>
-  <summary units="0" violations="0"></summary>
+  <summary units="0" violations="0" at_limit="0"></summary>
 </report>

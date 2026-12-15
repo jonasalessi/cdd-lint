@@ -11,27 +11,28 @@ import (
 const SyntaxError = "syntax error"
 
 // FirstErrorNode returns the first ERROR or MISSING node in n's subtree in
-// document order, nil when the subtree is clean.
+// document order, nil when the subtree is clean. A grammar can miss a token
+// it keeps hidden, such as an automatic semicolon, which has no node of its
+// own: the innermost node that holds it stands in for it.
 func FirstErrorNode(n *ts.Node) *ts.Node {
+	if !n.HasError() {
+		return nil
+	}
 	if n.IsError() || n.IsMissing() {
 		return n
 	}
 	for i := uint(0); i < n.ChildCount(); i++ {
-		c := n.Child(i)
-		if c == nil || !c.HasError() {
-			continue
-		}
-		if found := FirstErrorNode(c); found != nil {
-			return found
+		if c := n.Child(i); c != nil && c.HasError() {
+			return FirstErrorNode(c)
 		}
 	}
-	return nil
+	return n
 }
 
 // SyntaxWarning names the position of the first error or missing node,
-// 1-based, falling back to 1:1 when the root is flagged but no such node
-// exists. The path stays out of it: every caller already attaches the
-// warning to the file it came from.
+// 1-based, falling back to 1:1 when the tree is clean. The path stays out
+// of it: every caller already attaches the warning to the file it came
+// from.
 func SyntaxWarning(root *ts.Node) string {
 	line, col := 1, 1
 	if n := FirstErrorNode(root); n != nil {

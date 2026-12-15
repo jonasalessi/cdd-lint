@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -21,7 +22,7 @@ func (s settingRules) check(cfg *Config) {
 
 func (s *settingRules) version(cfg *Config) {
 	if cfg.Version != SchemaVersion {
-		s.v.errorf(RuleVersion, "version: got %d, want %d", cfg.Version, SchemaVersion)
+		s.v.errorf(RuleVersion, "%s", versionMessage(cfg.Version))
 	}
 }
 
@@ -73,6 +74,7 @@ func (s *settingRules) enforcement(cfg *Config) {
 func (s *settingRules) filters(cfg *Config) {
 	s.filterList("include", cfg.Include)
 	s.filterList("exclude", cfg.Exclude)
+	s.filterList("tests", cfg.Tests)
 }
 
 func (s *settingRules) filterList(section string, list []string) {
@@ -88,3 +90,14 @@ func (s *settingRules) filterList(section string, list []string) {
 		}
 	}
 }
+
+// versionMessage explains a version other than SchemaVersion. Nobody keeps
+// an old file: cdd init writes the current schema.
+func versionMessage(version int) string {
+	return fmt.Sprintf("version: got %d, want %d; run `cdd init --force` to replace the file with a "+
+		"configuration of version %d. It keeps none of the old settings: %s maps them",
+		version, SchemaVersion, SchemaVersion, upgradeGuide)
+}
+
+// upgradeGuide is where the mapping from an old configuration is written.
+const upgradeGuide = "https://github.com/jonasalessi/cdd-lint/blob/main/docs/upgrading.md"

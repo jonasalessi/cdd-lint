@@ -1,214 +1,309 @@
 package golang
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
+	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// unitHead is the identity of a unit, without its counts.
-type unitHead struct {
-	Name string
-	Kind string
-	Line int
-	Col  int
+func TestTypeWithAMethodInASecondFileIsOneUnit(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("type T struct{}\n\nfunc (T) A(x int) {\n\tif x > 0 {\n\t}\n}\n"),
+		"app/b.go": pkg("func (t *T) B(x int) {\n\tif x > 0 {\n\t}\n}\n"),
+	})
+
+	u := unitNamed(t, res, "T")
+	assert.Equal(t, unitStruct, u.Kind)
+	assert.Equal(t, []string{"app/a.go", "app/b.go"}, u.Files)
+	requireCounts(t, u, map[config.ItemID]int{
+		config.ItemConditionalBranch:  2,
+		config.ItemContextualCoupling: 0,
+	})
+	assert.Equal(t, []string{"T"}, unitNames(res), "b.go has no unit of its own")
 }
 
-// heads projects a result onto the unit identities, in source order.
-func heads(res analyze.FileResult) []unitHead {
-	out := make([]unitHead, 0, len(res.Units))
-	for _, u := range res.Units {
-		out = append(out, unitHead{Name: u.Name, Kind: u.Kind, Line: u.Line, Col: u.Col})
-	}
-	return out
-}
-
-// declsOf parses a source and returns its extracted units, so a test can
-// read back the declarations each unit was billed.
-func declsOf(t *testing.T, src string) []unitDecl {
-	t.Helper()
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "inline"+extGo, src, parser.ParseComments)
+func TestMethodFileReportsItsReceiverAndTheMethod(t *testing.T) {
+	a := NewAnalyzer(analyze.Options{Root: writeProject(t, map[string]string{})})
+	facts, err := a.Collect(
+		t.Context(),
+		analyze.CollectInput{Path: "app/b.go", Src: []byte(pkg("func (T) B() {}\n")), Full: true},
+	)
 	require.NoError(t, err)
-	return units(fset, file)
+	assert.Equal(t, []analyze.UnitKey{{Scope: testModule + "/app", Name: "T"}}, facts.MemberOwners)
+	assert.Contains(t, facts.Declarations, analyze.Declaration{
+		Scope: testModule + "/app", Name: "T.B", Kind: analyze.DeclFunction,
+	})
 }
 
-// declNamed returns the extracted unit with the given name.
-func declNamed(t *testing.T, decls []unitDecl, name string) unitDecl {
-	t.Helper()
-	for _, d := range decls {
-		if d.name == name {
-			return d
-		}
+func TestMethodInATestFileOnAProductionTypeIsOutsideTypesWithCoupling(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go":      pkg("type T struct{}\n"),
+		"app/a_test.go": pkg("func (T) helper(x int) {\n\tif x > 0 {\n\t}\n}\n"),
+	})
+
+	u := unitNamed(t, res, outsideTypes("app/a_test.go"))
+	assert.Equal(t, analyze.UnitKindOutsideTypes, u.Kind)
+	assert.Equal(t, config.SideTest, u.Side)
+	requireCounts(t, u, map[config.ItemID]int{
+		config.ItemConditionalBranch:  1,
+		config.ItemContextualCoupling: 1,
+	})
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemConditionalBranch: 0})
+}
+
+func TestPackageLevelVarWithAFuncLiteralIsMeasuredOutsideTypes(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`type T struct{}
+
+var handlers = map[string]func(int) bool{
+	"pos": func(x int) bool { return x > 0 && x < 9 },
+}
+`)})
+
+	u := unitNamed(t, res, outsideTypes("app/a.go"))
+	assert.Equal(t, 5, u.Line, "the unit starts at the first code outside types")
+	requireCounts(t, u, map[config.ItemID]int{config.ItemLogicalOperator: 1})
+}
+
+func TestFreeFunctionsAndInitShareTheOutsideTypesUnit(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func init() {
+	if true {
 	}
-	t.Fatalf("no unit named %q", name)
-	return unitDecl{}
 }
 
-// billedNames names the declarations a unit counts over, in the order they
-// were billed to it.
-func billedNames(d unitDecl) []string {
-	out := make([]string, 0, len(d.nodes))
-	for _, n := range d.nodes {
-		switch node := n.(type) {
-		case *ast.TypeSpec:
-			out = append(out, node.Name.Name)
-		case *ast.FuncDecl:
-			out = append(out, node.Name.Name)
-		}
+func f() {
+	for {
 	}
-	return out
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemConditionalBranch: 1,
+		config.ItemLoop:              1,
+	})
 }
 
-// TestUnits pins FR-3 against units.go: names, kinds and positions in
-// declaration order (TC-U1, TC-U2, TC-U3).
-func TestUnits(t *testing.T) {
-	res := analyzeFixture(t, "units"+extGo)
-	require.Empty(t, res.Warnings)
-	require.Equal(t, []unitHead{
-		{"A", unitStruct, 5, 6},    // TC-U3: at the name, not at `type`
-		{"B", unitInterface, 7, 6}, // TC-U2: an interface is told from a struct
-		{"C", unitType, 9, 6},      // TC-U2: a named basic type
-		{"D", unitType, 11, 6},     // TC-U2: an alias
-		{"E", unitType, 13, 6},     // TC-U2: a func type
-		{"F", unitStruct, 18, 2},   // TC-U3: its own name inside the group
-		{"G", unitType, 19, 2},     // TC-U3: a different line from F
-		{"H", unitMethods, 26, 1},  // TC-U5: at the `func` of its first method
-		{"Free", unitFunc, 30, 1},  // TC-U3: at the `func` keyword
-		{"init", unitFunc, 32, 1},  // TC-U2: init is an ordinary func unit
-	}, heads(res))
+func TestFileWithOnlyTypesHasNoOutsideTypesUnit(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg("import \"fmt\"\n\ntype T struct{ s fmt.Stringer }\n")})
+
+	assert.Equal(t, []string{"T"}, unitNames(res))
 }
 
-// TestUnitsBillEveryMethodToItsType (TC-U4, TC-U5): a method bills to the
-// unit of its receiver wherever it sits — `Early` is written above the
-// `type ( F; G )` group and still belongs to G, whose position stays the
-// group's name.
-func TestUnitsBillEveryMethodToItsType(t *testing.T) {
-	decls := declsOf(t, string(readFixture(t, "units"+extGo)))
-	for name, billed := range map[string][]string{
-		"A": {"A", "M"},
-		"B": {"B"},
-		"C": {"C", "M"},
-		"G": {"G", "Early"},
-		"H": {"M", "N"},
+func TestNestedTypeBelongsToTheFunctionThatDeclaresIt(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`func f() {
+	type local struct{}
+	_ = local{}
+}
+`)})
+
+	assert.Equal(t, []string{outsideTypes("app/a.go")}, unitNames(res))
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+		config.ItemContextualCoupling: 0,
+	})
+}
+
+func TestFileModeIsOneUnitPerFile(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`type T struct{}
+
+type U struct{ t T }
+
+func f(x int) {
+	if x > 0 {
+	}
+}
+`)}, withFileUnits)
+
+	u := unitNamed(t, res, "app/a.go")
+	assert.Equal(t, analyze.UnitKindFile, u.Kind)
+	assert.Equal(t, 1, u.Line)
+	requireCounts(t, u, map[config.ItemID]int{
+		config.ItemConditionalBranch:  1,
+		config.ItemContextualCoupling: 0,
+	})
+}
+
+func TestGeneratedFileHasNoUnits(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": "// Code generated by hand. DO NOT EDIT.\n\n" + pkg("type T struct{}\n"),
+	})
+
+	assert.Empty(t, unitNames(res))
+}
+
+func TestSyntaxErrorIsAWarningAndNoUnits(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg("func f( {\n")})
+
+	require.Len(t, res.Files, 1)
+	assert.Empty(t, res.Files[0].Units)
+	require.Len(t, res.Files[0].Warnings, 1)
+	assert.Contains(t, res.Files[0].Warnings[0], "syntax error at 3:")
+}
+
+func TestEmptyFileHasNoUnits(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": "  \n"})
+
+	assert.Empty(t, unitNames(res))
+}
+
+func TestCollectRejectsAnotherExtension(t *testing.T) {
+	a := NewAnalyzer(analyze.Options{})
+
+	_, err := a.Collect(t.Context(), analyze.CollectInput{Path: "a.txt", Src: []byte("package a\n")})
+
+	require.Error(t, err)
+}
+
+func TestNarrowedRunOnTheMethodFileCountsTheWholeType(t *testing.T) {
+	res := runGoOn(t, map[string]string{
+		"app/a.go": pkg("type T struct{}\n\nfunc (T) A(x int) {\n\tif x > 0 {\n\t}\n}\n"),
+		"app/b.go": pkg("func (T) B(x int) {\n\tif x > 0 {\n\t}\n}\n"),
+		"app/c.go": pkg("type U struct{}\n"),
+	}, []string{"app/b.go"})
+
+	assert.Equal(t, []string{"T"}, unitNames(res))
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemConditionalBranch: 2})
+}
+
+func TestExternalTestPackageIsAScopeOfItsOwn(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go":      pkg("type T struct{}\n"),
+		"app/a_test.go": "package app_test\n\nimport \"" + testModule + "/app\"\n\nvar _ app.T\n\ntype T struct{ inner app.T }\n",
+	})
+
+	requireCounts(t, unitNamed(t, res, outsideTypes("app/a_test.go")), map[config.ItemID]int{
+		config.ItemContextualCoupling: 1,
+	})
+	requireCounts(t, typeUnitIn(t, res, "app/a_test.go"), map[config.ItemID]int{
+		config.ItemContextualCoupling: 1,
+	})
+}
+
+func TestNestedModuleStartsItsOwnImportPaths(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"tools/go.mod":       "module example.com/tools\n",
+		"tools/lib/money.go": "package lib\n\ntype Money struct{}\n",
+		"tools/cmd/a.go":     "package cmd\n\nimport \"example.com/tools/lib\"\n\ntype T struct{ m lib.Money }\n",
+	})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 1})
+}
+
+func TestLocalVariablesCountEachDeclaredName(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`type T struct{ a, b int }
+
+func (T) f(xs []int) {
+	x, y := 1, 2
+	x, z := 3, 4
+	for i, v := range xs {
+		_, _, _, _, _ = i, v, x, y, z
+	}
+	switch v := any(x).(type) {
+	default:
+		_ = v
+	}
+}
+`)})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemLocalVariable: 7})
+}
+
+func TestMethodsOfGenericAndParenthesizedReceiversJoinTheirType(t *testing.T) {
+	res := runGo(t, map[string]string{"app/a.go": pkg(`type Box[T any] struct{ v T }
+
+func (b Box[T]) Get(ok bool) {
+	if ok {
+	}
+}
+
+type Pair[K comparable, V any] struct{}
+
+func (p *Pair[K, V]) Put(ok bool) {
+	if ok {
+	}
+}
+
+type Plain struct{}
+
+func (p (*Plain)) Run(ok bool) {
+	if ok {
+	}
+}
+`)})
+
+	assert.Equal(t, []string{"Box", "Pair", "Plain"}, unitNames(res))
+	for _, name := range unitNames(res) {
+		requireCounts(t, unitNamed(t, res, name), map[config.ItemID]int{config.ItemConditionalBranch: 1})
+	}
+}
+
+// Go rejects a method whose receiver names no type, but go/parser reads it,
+// so a file being edited may hold one.
+func TestMethodWhoseReceiverNamesNoTypeIsMeasuredOutsideTypes(t *testing.T) {
+	for name, receiver := range map[string]string{
+		"no receiver":         "()",
+		"receiver of a slice": "(s []int)",
 	} {
-		require.Equal(t, billed, billedNames(declNamed(t, decls, name)), "unit %q", name)
+		t.Run(name, func(t *testing.T) {
+			method := "func " + receiver + " M(ok bool) {\n\tif ok {\n\t}\n}\n"
+			res := runGo(t, map[string]string{"app/a.go": pkg(method)})
+
+			assert.Equal(t, []string{outsideTypes("app/a.go")}, unitNames(res))
+			requireCounts(t, unitNamed(t, res, outsideTypes("app/a.go")), map[config.ItemID]int{
+				config.ItemConditionalBranch: 1,
+			})
+		})
 	}
 }
 
-// TestMethodsUnitOnlyWithoutATypeSpec (TC-U5): methods of a type this file
-// does not declare form one `methods` unit at the first of them; the same
-// methods next to their own `type H struct{}` produce a single struct unit
-// instead, never both.
-func TestMethodsUnitOnlyWithoutATypeSpec(t *testing.T) {
-	const methodsOnly = "package p\n\nfunc (H) M() {}\n\nfunc (h H) N() {}\n"
-	require.Equal(t, []unitHead{{"H", unitMethods, 3, 1}}, heads(analyzeSource(t, methodsOnly)))
+func TestTwoMethodsInASecondFileJoinTheirType(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go": pkg("type T struct{}\n"),
+		"app/b.go": pkg("func (T) A(ok bool) {\n\tif ok {\n\t}\n}\n\nfunc (T) B(ok bool) {\n\tif ok {\n\t}\n}\n"),
+	})
 
-	const withType = "package p\n\nfunc (H) M() {}\n\ntype H struct{}\n\nfunc (h H) N() {}\n"
-	require.Equal(t, []unitHead{{"H", unitStruct, 5, 6}}, heads(analyzeSource(t, withType)))
-	require.Equal(t, []string{"H", "M", "N"}, billedNames(declNamed(t, declsOf(t, withType), "H")))
+	assert.Equal(t, []string{"T"}, unitNames(res))
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemConditionalBranch: 2})
 }
 
-// TestNestedDeclarationsAreNotUnits (TC-U6): a type declared in a function
-// body, a struct nested in a struct and a func literal bound to a local are
-// billed to the unit that holds them and are never units themselves.
-func TestNestedDeclarationsAreNotUnits(t *testing.T) {
-	const src = "package p\n\ntype Outer struct {\n\tInner struct {\n\t\tX int\n\t}\n}\n\n" +
-		"func Body() {\n\ttype Local struct{}\n\tf := func() {}\n\t_, _ = f, Local{}\n}\n"
-	res := analyzeSource(t, src)
-	require.Equal(t, []string{"Outer", "Body"}, unitNames(res))
+func TestFileModeGivesAFileWithOnlyImportsNoUnit(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"app/a.go":     pkg("func f() {}\n"),
+		"app/embed.go": pkg("import _ \"embed\"\n"),
+	}, withFileUnits)
+
+	assert.Equal(t, []string{"app/a.go"}, unitNames(res))
 }
 
-// TestTopLevelVarAndConstAreNotUnits (TC-U7): a top-level `var`, `const` or
-// func literal is invisible — it is no unit, and it charges nothing to the
-// units the file does hold.
-func TestTopLevelVarAndConstAreNotUnits(t *testing.T) {
-	const src = "package p\n\nimport \"sync\"\n\nvar v sync.Mutex\n\nconst k = 1\n\n" +
-		"var f = func() {\n\tif k == 1 {\n\t}\n}\n\ntype Only struct{}\n"
-	res := analyzeSource(t, src)
-	require.Equal(t, []string{"Only"}, unitNames(res))
-	requireCount(t, unitNamed(t, res, "Only"), config.MetricLambda, 0)
-	for _, m := range config.Metrics() {
-		require.Equal(t, 0, totalCount(res, m), "metric %q", m)
-	}
+func TestPackageAtTheModuleRootIsImportedByTheModulePath(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"money.go": "package m\n\ntype Money struct{}\n",
+		"app/a.go": pkg("import \"" + testModule + "\"\n\ntype T struct{ price m.Money }\n"),
+	})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 1})
 }
 
-// TestInitFunctionsAreOneUnitEach (TC-U2): Go allows several `init`
-// functions in a file and each one is measured on its own.
-func TestInitFunctionsAreOneUnitEach(t *testing.T) {
-	res := analyzeSource(t, "package p\n\nfunc init() {}\n\nfunc init() {}\n")
-	require.Equal(t, []unitHead{
-		{"init", unitFunc, 3, 1},
-		{"init", unitFunc, 5, 1},
-	}, heads(res))
+func TestGoModWithoutAModuleLineLeavesItsDirectoryInTheModuleAbove(t *testing.T) {
+	res := runGo(t, map[string]string{
+		"lib/go.mod":   "go 1.23\n",
+		"lib/money.go": "package lib\n\ntype Money struct{}\n",
+		"app/a.go":     pkg("import \"" + testModule + "/lib\"\n\ntype T struct{ price lib.Money }\n"),
+	})
+
+	requireCounts(t, unitNamed(t, res, "T"), map[config.ItemID]int{config.ItemContextualCoupling: 1})
 }
 
-// TestReceiverUnwrapping (TC-U8): a pointer, a parenthesized type and the
-// type arguments of a generic receiver all unwrap to the base identifier; a
-// receiver that names no type bills nowhere and warns nothing.
-func TestReceiverUnwrapping(t *testing.T) {
-	const src = "package p\n\ntype Stack[T any] struct{}\n\nfunc (s Stack[T]) Push() {}\n\n" +
-		"func (s *Stack[T]) Pop() {}\n\nfunc (s (*Stack)) Peek() {}\n\n" +
-		"func (p *Pair[K, V]) Key() {}\n\nfunc (*[]int) Orphan() {}\n"
-	res := analyzeSource(t, src)
-	require.Equal(t, []unitHead{
-		{"Stack", unitStruct, 3, 6},
-		{"Pair", unitMethods, 11, 1},
-	}, heads(res))
+func TestCollectStopsOnACanceledRun(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
 
-	decls := declsOf(t, src)
-	require.Equal(t, []string{"Stack", "Push", "Pop", "Peek"}, billedNames(declNamed(t, decls, "Stack")))
-	require.Equal(t, []string{"Key"}, billedNames(declNamed(t, decls, "Pair")))
-}
+	a := NewAnalyzer(analyze.Options{})
 
-// TestUnitsAreInSourceOrder (TC-U9): units are reported in declaration
-// order, so (Line, Col) strictly increases even in units.go, where `Early`
-// precedes the declaration of the type it bills to.
-func TestUnitsAreInSourceOrder(t *testing.T) {
-	res := analyzeFixture(t, "units"+extGo)
-	require.NotEmpty(t, res.Units)
-	for i := 1; i < len(res.Units); i++ {
-		previous, current := res.Units[i-1], res.Units[i]
-		require.True(t,
-			current.Line > previous.Line || (current.Line == previous.Line && current.Col > previous.Col),
-			"unit %q at %d:%d follows %q at %d:%d",
-			current.Name, current.Line, current.Col, previous.Name, previous.Line, previous.Col)
-	}
-}
+	_, err := a.Collect(ctx, analyze.CollectInput{Path: "a.go", Src: []byte("package a\n")})
 
-// TestUnitsCarryEveryMetric (FR-4): every unit is reported with a key for
-// every metric, enabled or not, and units.go declares nothing to charge —
-// the counters land with the tasks that follow.
-func TestUnitsCarryEveryMetric(t *testing.T) {
-	res := analyzeFixture(t, "units"+extGo)
-	require.Len(t, res.Units, 10)
-	for _, u := range res.Units {
-		require.Empty(t, u.Occurrences, "unit %q", u.Name)
-		for _, m := range config.Metrics() {
-			requireCount(t, u, m, 0)
-		}
-	}
-}
-
-// totalCount sums one raw count over every unit of a result.
-func totalCount(res analyze.FileResult, metric config.MetricID) int {
-	total := 0
-	for _, u := range res.Units {
-		total += u.Counts[metric]
-	}
-	return total
-}
-
-// TestReceiverWithoutAnEntryNamesNoType covers the guard the parser makes
-// unreachable: a hand-built method whose receiver list is empty bills to no
-// type instead of indexing past the list.
-func TestReceiverWithoutAnEntryNamesNoType(t *testing.T) {
-	fn := &ast.FuncDecl{Recv: &ast.FieldList{}, Name: ast.NewIdent("M")}
-	require.Empty(t, receiverName(fn))
+	require.ErrorIs(t, err, context.Canceled)
 }

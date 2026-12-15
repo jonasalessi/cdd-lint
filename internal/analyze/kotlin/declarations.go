@@ -1,117 +1,77 @@
 package kotlin
 
 import (
+	"slices"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
-	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// declarations charges the inheritance, local-variable and lambda metrics,
-// and records the identifiers the unit mentions.
-//
-// A local variable is one property declaration wherever it sits -- a local
-// in a block, a member in a class body, a member of a companion -- so
-// `val (a, b) = p` is one, like `const {a, b} = x` in TypeScript. A
-// constructor parameter is one only when `val` or `var` turns it into a
-// property; a plain parameter declares nothing the body did not already
-// receive. An enum entry is a constant, not a variable. A property of an
-// interface with no initializer, no delegate and no accessor body describes
-// a shape rather than declaring a variable, like an interface's property
-// signature in TypeScript, and does not count; the same property in an
-// abstract class does, because the class may still hold it.
-//
-// A lambda is a lambda literal, trailing or not, an anonymous function or
-// a callable reference. Scope functions (`let`, `apply`, `run`, …) are not
-// exempted: telling them apart from any other receiver's `apply` needs
-// type resolution, and `lambda` is opt-in for the teams that weigh it. A
-// property unit's own body is the unit, not one of its lambdas (FR-11).
-// `String::trim` parses as a navigation expression in this grammar and is
-// not counted.
-type declarations struct {
+// companionName is the name of a companion object declared without one.
+const companionName = "Companion"
+
+// declarer builds the table entries of the types one file declares.
+type declarer struct {
 	g   *grammar
 	src []byte
-	l   *ledger
-	// refs are the identifiers the unit mentions, used to attribute the
-	// file's imports to the units that actually reference them. Types are
-	// `user_type > identifier` in this grammar, so one node kind covers
-	// values, types and annotations.
-	refs map[string]struct{}
-	// skipDeclaration is a property unit's own declaration, which is not
-	// one of its local variables; skipLambda is the unit's own body, which
-	// is not one of its lambdas (FR-11).
-	skipDeclaration uintptr
-	skipLambda      uintptr
+	pkg string
+	out []analyze.Declaration
 }
 
-// newDeclarations returns the declaration rules charging l for the unit
-// rooted at d.
-func newDeclarations(g *grammar, src []byte, l *ledger, d *unitDecl) *declarations {
-	decls := &declarations{g: g, src: src, l: l, refs: map[string]struct{}{}}
-	if d.kind == unitProperty {
-		decls.skipDeclaration = d.node.Id()
-	}
-	if d.body != nil {
-		decls.skipLambda = d.body.Id()
-	}
-	return decls
+// declareType returns the entries of the top-level type n, named name and
+// of kind unit, and of every class, object and companion nested in it.
+// Local and anonymous types have no name outside their code, so they have
+// no entry.
+func declareType(d declarer, n *ts.Node, name, unit string) []analyze.Declaration {
+	d.out = append(d.out, jvm.TypeDecl(d.pkg, name, unit))
+	d.nested(n, []string{name})
+	return d.out
 }
 
-// count charges n when k is a declaration construct.
-func (d *declarations) count(k kind, n *ts.Node) {
-	switch k {
-	case kindDelegationSpecifier:
-		d.l.charge(config.MetricInheritance, d.specifierType(n))
-	case kindPropertyDeclaration:
-		if n.Id() != d.skipDeclaration && !d.isShape(n) {
-			d.l.charge(config.MetricLocalVariable, n)
-		}
-	case kindClassParameter:
-		if hasToken(n, d.g.tokens.val) || hasToken(n, d.g.tokens.variable) {
-			d.l.charge(config.MetricLocalVariable, n)
-		}
-	case kindLambdaLiteral, kindAnonymousFunction, kindCallableReference:
-		if n.Id() != d.skipLambda {
-			d.l.charge(config.MetricLambda, n)
-		}
-	case kindIdentifier:
-		d.refs[n.Utf8Text(d.src)] = struct{}{}
+// nested adds an entry for each member type of the type n, whose path from
+// the top-level type is path, and for theirs in turn.
+func (d *declarer) nested(n *ts.Node, path []string) {
+	for _, member := range memberTypes(d.g, n) {
+		m := member
+		unit, name := memberType(d.g, &m, d.src)
+		inner := append(slices.Clip(path), name)
+		d.out = append(d.out, jvm.NestedDecl(d.pkg, inner, unit))
+		d.nested(&m, inner)
 	}
 }
 
-// specifierType returns the user_type a delegation specifier names, which
-// is where its inheritance occurrence points so that `: A, B` is two
-// occurrences a reader can tell apart. The type sits directly under the
-// specifier for `: Iface`, and one level down for `: Base()` and
-// `: Iface by d`, whose specifier wraps a constructor_invocation or an
-// explicit_delegation. A specifier of another shape is charged whole.
-func (d *declarations) specifierType(n *ts.Node) *ts.Node {
-	for _, child := range treesitter.NamedChildren(n) {
-		outer := child
-		if d.g.kindOf(&outer) == kindUserType {
-			return &outer
-		}
-		if inner := d.g.childOfKind(&outer, kindUserType); inner != nil {
-			return inner
-		}
+// memberTypes returns the type declarations among the members of the type
+// n, the companion object included.
+func memberTypes(g *grammar, n *ts.Node) []ts.Node {
+	body := g.childOfKind(n, kindClassBody)
+	if body == nil {
+		body = g.childOfKind(n, kindEnumClassBody)
 	}
-	return n
+	if body == nil {
+		return nil
+	}
+	return slices.DeleteFunc(treesitter.NamedChildren(body), func(m ts.Node) bool {
+		return !isMemberType(g, &m)
+	})
 }
 
-// isShape reports whether a property declaration is an interface member
-// with no value of its own: no initializer, no delegate, no accessor body.
-func (d *declarations) isShape(n *ts.Node) bool {
-	body := n.Parent()
-	if body == nil || d.g.kindOf(body) != kindClassBody {
-		return false
+// isMemberType reports whether a member declares a type.
+func isMemberType(g *grammar, n *ts.Node) bool {
+	unit, _ := typeOf(g, n)
+	return unit != "" || g.kindOf(n) == kindCompanionObject
+}
+
+// memberType returns the kind and name of a member type declaration.
+func memberType(g *grammar, n *ts.Node, src []byte) (unit, name string) {
+	if g.kindOf(n) != kindCompanionObject {
+		unit, nameNode := typeOf(g, n)
+		return unit, treesitter.Text(nameNode, src)
 	}
-	owner := body.Parent()
-	if owner == nil || d.g.kindOf(owner) != kindClassDeclaration || !hasToken(owner, d.g.tokens.interfaceKeyword) {
-		return false
+	if nameNode := n.ChildByFieldId(g.fields.name); nameNode != nil {
+		return unitObject, treesitter.Text(nameNode, src)
 	}
-	if hasToken(n, d.g.tokens.assign) {
-		return false
-	}
-	_, hasValue := propertyBody(d.g, n)
-	return !hasValue
+	return unitObject, companionName
 }

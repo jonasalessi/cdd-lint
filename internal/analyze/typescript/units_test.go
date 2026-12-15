@@ -1,106 +1,84 @@
 package typescript
 
 import (
-	"context"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// unitHead is the identity of a unit, without its counts.
-type unitHead struct {
-	Name string
-	Kind string
-	Line int
-	Col  int
+func TestModuleLevelLambdaTableIsMeasuredOutsideTypes(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/table.ts": "export const table: Record<string, (x?: string) => string> = {\n" +
+			"  a: (x) => (x ? \"yes\" : \"no\"),\n" +
+			"  b: (x) => x ?? (x === \"\" || x === \"z\" ? \"e\" : \"f\"),\n};\n" +
+			"if (Math.random() > 2) { void 0; }\n",
+	})
+	u := r.unit(t, outsideTypes("src/table.ts"))
+	assert.Equal(t, analyze.UnitKindOutsideTypes, u.Kind)
+	assert.Equal(t, 1, u.Line)
+	assert.Equal(t, 2, count(u, config.ItemConditionalExpression))
+	assert.Equal(t, 1, count(u, config.ItemLogicalOperator))
+	assert.Equal(t, 1, count(u, config.ItemOptionalChaining))
+	assert.Equal(t, 1, count(u, config.ItemConditionalBranch))
 }
 
-// heads projects a result onto the unit identities, in source order.
-func heads(res analyze.FileResult) []unitHead {
-	out := make([]unitHead, 0, len(res.Units))
-	for _, u := range res.Units {
-		out = append(out, unitHead{Name: u.Name, Kind: u.Kind, Line: u.Line, Col: u.Col})
+func TestFreeFunctionsShareTheOutsideTypesUnit(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/a.ts": "export class A { f(a: boolean) { if (a) { return 1; } return 0; } }\n" +
+			"export function g(b: boolean) { if (b) { return 2; } return 0; }\n" +
+			"function h(c: boolean) { if (c) { return 3; } return 0; }\n",
+	})
+	class := r.unit(t, "A")
+	assert.Equal(t, "class", class.Kind)
+	assert.Equal(t, 1, count(class, config.ItemConditionalBranch))
+	outside := r.unit(t, outsideTypes("src/a.ts"))
+	assert.Equal(t, 2, count(outside, config.ItemConditionalBranch))
+	assert.Equal(t, 2, outside.Line, "the first line of code outside types")
+	assert.False(t, r.hasUnit("g"))
+}
+
+func TestEveryTopLevelTypeIsAUnit(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/a.ts": "export interface Shape { area(): number }\ntype Id = string;\nexport enum Plan { Gold }\n" +
+			"export abstract class Base {}\n",
+	})
+	for name, kind := range map[string]string{"Shape": "interface", "Id": "type", "Plan": "enum", "Base": "class"} {
+		assert.Equal(t, kind, r.unit(t, name).Kind, name)
 	}
-	return out
+	assert.False(t, r.hasUnit(outsideTypes("src/a.ts")), "a file with only types has no outside unit")
 }
 
-// TestUnits pins FR-1 against a fixture holding every unit kind and every
-// declaration that must not become a unit.
-func TestUnits(t *testing.T) {
-	res := analyzeFixture(t, "units.ts")
-	require.Empty(t, res.Warnings)
-	require.Equal(t, []unitHead{
-		{"Exported", unitClass, 4, 8},
-		{"Internal", unitClass, 6, 1},
-		{"Abstract", unitClass, 8, 8},
-		{"Shape", unitInterface, 10, 8},
-		{"Color", unitEnum, 14, 8},
-		{"Alias", unitType, 18, 8},
-		{"exported", unitFunction, 20, 8},
-		{"plain", unitFunction, 26, 1},
-		{"generated", unitFunction, 28, 8},
-		{"arrow", unitFunction, 32, 14},
-		{"expr", unitFunction, 34, 14},
-		{"first", unitFunction, 36, 14},
-		{"second", unitFunction, 37, 3},
-		{"overloaded", unitFunction, 49, 1},
-		{defaultName, unitClass, 62, 16},
-	}, heads(res))
+func TestTypeInsideAFreeFunctionBillsToOutsideTypes(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/a.ts": "export function make() {\n" +
+			"  class Local { run(a: boolean) { if (a) { return 1; } return 0; } }\n" +
+			"  return new Local();\n}\n",
+	})
+	u := r.unit(t, outsideTypes("src/a.ts"))
+	assert.Equal(t, 1, count(u, config.ItemConditionalBranch))
+	assert.Equal(t, 0, count(u, config.ItemContextualCoupling), "Local is part of the unit")
+	assert.False(t, r.hasUnit("Local"))
 }
 
-// TestUnitsExcluded spells out, one by one, the declarations the fixture
-// contains that are not units, so a regression names the case it broke.
-func TestUnitsExcluded(t *testing.T) {
-	res := analyzeFixture(t, "units.ts")
-	for _, name := range []string{
-		"nested",       // a function nested in another unit
-		"notExported",  // a non-exported arrow constant
-		"value",        // an exported constant that is not a function
-		"ambient",      // declare function
-		"ambientConst", // declare const
-		"side",         // declare module
-		"helper",       // a re-export
-	} {
-		require.NotContains(t, unitNames(res), name)
-	}
+func TestFileModeMakesOneUnitPerFile(t *testing.T) {
+	r := measure(t, config.UnitFile, map[string]string{
+		"src/a.ts": "export class A { f(a: boolean) { if (a) { return 1; } return 0; } }\n" +
+			"export function g(b: boolean) { if (b) { return 2; } return 0; }\n",
+	})
+	u := r.unit(t, "src/a.ts")
+	assert.Equal(t, analyze.UnitKindFile, u.Kind)
+	assert.Equal(t, 1, u.Line)
+	assert.Equal(t, 2, count(u, config.ItemConditionalBranch))
+	assert.False(t, r.hasUnit("A"))
 }
 
-// TestExportForms covers the export shapes that are easier to read inline
-// than in a fixture.
-func TestExportForms(t *testing.T) {
-	cases := []struct {
-		name string
-		src  string
-		want []unitHead
-	}{
-		{"re-export", "export * from \"./x\";\n", []unitHead{}},
-		{"named re-export", "export { a } from \"./x\";\n", []unitHead{}},
-		{"default value", "export default 42;\n", []unitHead{}},
-		{"default arrow", "export default () => {};\n", []unitHead{{defaultName, unitFunction, 1, 16}}},
-		{
-			"default generator",
-			"export default function* () {}\n",
-			[]unitHead{{defaultName, unitFunction, 1, 16}},
-		},
-		{"exported let arrow", "export let h = () => {};\n", []unitHead{{"h", unitFunction, 1, 12}}},
-		{"destructured export", "export const [a, b] = f();\n", []unitHead{}},
-		{"import alias", "import x = require(\"y\");\n", []unitHead{}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			a := newTestAnalyzer(t)
-			res, err := a.Analyze(context.Background(), "inline.ts", []byte(c.src))
-			require.NoError(t, err)
-			require.Empty(t, res.Warnings)
-			require.Equal(t, c.want, heads(res))
-		})
-	}
-}
-
-// TestDefaultFunctionUnit covers the other anonymous default export.
-func TestDefaultFunctionUnit(t *testing.T) {
-	res := analyzeFixture(t, "default_function.ts")
-	require.Equal(t, []unitHead{{defaultName, unitFunction, 2, 16}}, heads(res))
+func TestSyntaxErrorGivesAWarningAndNoUnits(t *testing.T) {
+	r := measure(t, config.UnitFile, map[string]string{"src/a.ts": "export function f( {\n"})
+	require.Len(t, r.result.Files, 1)
+	assert.Empty(t, r.result.Files[0].Units)
+	assert.NotEmpty(t, r.result.Files[0].Warnings)
 }

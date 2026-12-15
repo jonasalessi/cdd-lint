@@ -1,5 +1,11 @@
 # Feature 10 — `?.` is not a branch
 
+> **Still true after [feature 12](../12-counting-model-v2/task.md):**
+> `?.` is never a branch. Feature 12 removed `code_branch` and `condition`.
+> `?.` now counts in its own item, `optional_chaining` (0 points in the
+> TypeScript template, off in Kotlin), and `?:` and `??` count there too,
+> not in `logical_operator`. Some tests named here no longer exist.
+
 ## Goal
 
 Stop charging the optional chain of TypeScript and the safe call of Kotlin

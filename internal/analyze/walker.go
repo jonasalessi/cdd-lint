@@ -4,27 +4,27 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"path"
 	"path/filepath"
 
+	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
 )
 
 // walker descends from start, which is root or a directory under it, and
-// keeps every file the plan analyzes, with paths relative to root.
-// Directories detect.SkipDir names, including version control and build
-// output, are never entered unless start itself is one: the caller asked for
-// it. A canceled context ends the walk with what it found so far, because Run
+// keeps every file the filter claims, measured or not, with paths relative
+// to root. Directories detect.SkipDirAt names, including version control,
+// dependencies and build output, are never entered unless start itself is
+// one: the caller asked for it. A canceled context ends the walk with what it found so far, because Run
 // turns that into a partial result rather than an error.
 type walker struct {
-	p     *plan
-	root  string
-	start string
-	found []candidate
-}
-
-// walk descends from start and returns every file the run analyzes.
-func (p *plan) walk(ctx context.Context, root, start string) ([]candidate, error) {
-	return (&walker{p: p, root: root, start: start}).run(ctx)
+	filter fileFilter
+	root   string
+	start  string
+	found  []candidate
+	// nestedConfigs records a configuration file below root as a warning.
+	nestedConfigs bool
+	nested        []string
 }
 
 // run performs the walk and returns what it kept.
@@ -48,28 +48,47 @@ func (w *walker) visit(ctx context.Context, path string, entry fs.DirEntry, err 
 		return err
 	}
 	if entry.IsDir() {
-		return w.enter(path, entry)
+		return w.enter(path)
 	}
 	return w.keep(path)
 }
 
 // enter skips a directory the run never descends into, unless it is the
 // start itself.
-func (w *walker) enter(path string, entry fs.DirEntry) error {
-	if path != w.start && detect.SkipDir(entry.Name()) {
+func (w *walker) enter(path string) error {
+	if path != w.start && detect.SkipDirAt(path) {
 		return filepath.SkipDir
 	}
 	return nil
 }
 
-// keep records path when the plan claims it and the configuration keeps it.
+// keep records path when the filter claims it.
 func (w *walker) keep(path string) error {
 	rel, err := filepath.Rel(w.root, path)
 	if err != nil {
 		return err
 	}
-	if c, err := w.p.file(filepath.ToSlash(rel)); err == nil {
+	slashed := filepath.ToSlash(rel)
+	w.noteNestedConfig(slashed)
+	if c, claimed := w.filter.claim(slashed); claimed {
 		w.found = append(w.found, c)
 	}
 	return nil
+}
+
+// noteNestedConfig warns about a configuration file in a subdirectory that
+// exclude does not cover: one run uses one configuration.
+func (w *walker) noteNestedConfig(rel string) {
+	if !w.nestedConfigs || path.Base(rel) != config.NestedConfigName || path.Dir(rel) == "." {
+		return
+	}
+	if !w.filter.excluded(rel) {
+		w.nested = append(w.nested, nestedConfigWarning(rel))
+	}
+}
+
+// nestedConfigWarning says that a nested configuration file has no effect.
+func nestedConfigWarning(rel string) string {
+	return fmt.Sprintf("%s is ignored: a run uses one configuration; "+
+		"use per-path patterns in this file or --config", rel)
 }
