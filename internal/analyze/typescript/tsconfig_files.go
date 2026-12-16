@@ -67,7 +67,7 @@ func readTSConfig(root string) (tsconfig, error) {
 		return tsconfig{}, err
 	}
 	chain := newChainReader()
-	own := chain.follow(file, func(string) (tsconfigDocument, string, error) { return doc, file, nil })
+	own := chain.follow(file, func(string) (tsconfigDocument, error) { return doc, nil })
 	return newTSConfig(root, own, chain.referenced(doc, root)), nil
 }
 
@@ -101,24 +101,20 @@ func requireRegular(file string) error {
 	return nil
 }
 
-// openExtended reads the file an extends names, adding .json when the name
-// without it is not a file, as the compiler does.
-func openExtended(file string) (tsconfigDocument, string, error) {
-	doc, err := readDocument(file)
-	if errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(file, ".json") {
-		file += ".json"
-		doc, err = readDocument(file)
+// extendedFile is the file an extends names: the name, or the name with
+// .json added when the name without it is not a file, as the compiler does.
+func extendedFile(name string) string {
+	if errors.Is(requireRegular(name), fs.ErrNotExist) && !strings.HasSuffix(name, ".json") {
+		return name + ".json"
 	}
-	return doc, file, err
+	return name
 }
 
-// openReferenced reads the configuration a project reference names: the
-// file itself, or tsconfig.json in the directory it names.
-func openReferenced(name string) (tsconfigDocument, string, error) {
-	file := name
+// referencedFile is the configuration a project reference names: the file
+// itself, or tsconfig.json in the directory it names.
+func referencedFile(name string) string {
 	if info, err := os.Stat(name); err == nil && info.IsDir() {
-		file = filepath.Join(name, tsconfigName)
+		return filepath.Join(name, tsconfigName)
 	}
-	doc, err := readDocument(file)
-	return doc, file, err
+	return name
 }

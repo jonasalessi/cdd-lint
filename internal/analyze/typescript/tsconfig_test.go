@@ -174,6 +174,23 @@ func TestTSConfigReadsAtMostMaxDocumentsFiles(t *testing.T) {
 	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliases, "the file past the cap is not read")
 }
 
+func TestTSConfigCountsAFileTwoNamesExtendOnce(t *testing.T) {
+	files := extendsChain(maxDocuments - 1)
+	files["pad.json"] = `{}`
+	files[tsconfigName] = `{"extends": ["./pad", "./pad.json", "./c1.json"]}`
+	assert.Equal(t, []string{"@far/"}, configOf(t, files).aliasPrefixes(), "./pad and ./pad.json are one file")
+}
+
+func TestTSConfigExtendsAndReferenceOfOneNameReadTheirOwnFiles(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"cfg.json":          `{"compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
+		"cfg/tsconfig.json": `{"compilerOptions": {"paths": {"@lib/*": ["./*"]}}}`,
+		"tsconfig.json":     `{"extends": "./cfg", "references": [{"path": "./cfg"}]}`,
+	})
+	assert.Equal(t, []string{"src/x"}, candidatesOf(t, cfg, "@app/x"))
+	assert.Equal(t, []string{"cfg/x"}, candidatesOf(t, cfg, "@lib/x"))
+}
+
 func TestTSConfigReadsAFileTwoExtendsShareOnce(t *testing.T) {
 	cfg := configOf(t, map[string]string{
 		"base.json":     `{"compilerOptions": {"paths": {"@base/*": ["base/*"]}}}`,
