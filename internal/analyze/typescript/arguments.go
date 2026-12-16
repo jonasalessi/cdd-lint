@@ -58,7 +58,7 @@ func (a *arguments) argument(arg *ts.Node, callback bool) {
 	case kindArrowFunction, kindFunctionExpression, kindGeneratorFunction:
 		a.ledger.count(config.ItemFunctionArgument, config.ConstructFunctionArgument, arg)
 	case kindIdentifier:
-		a.pending.hold(nameRef{name: a.text(arg), at: treesitter.SpanOf(arg)}, callback, arg)
+		a.pending.hold(nameRef{name: a.text(arg), at: treesitter.SpanOf(arg)}, callback)
 	case kindMemberExpression:
 		a.memberArgument(arg, callback)
 	}
@@ -75,7 +75,7 @@ func (a *arguments) memberArgument(arg *ts.Node, callback bool) {
 		return
 	}
 	ref := nameRef{name: a.text(object), member: a.text(field(arg, a.g.fields.property)), at: treesitter.SpanOf(arg)}
-	a.pending.hold(ref, callback, arg)
+	a.pending.hold(ref, callback)
 }
 
 // sightCallee sights `xs.map(...)` and its siblings, and `p.catch(...)`.

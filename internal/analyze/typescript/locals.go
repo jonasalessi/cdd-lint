@@ -14,6 +14,7 @@ type locals struct {
 	g      *grammar
 	src    []byte
 	scopes *localScopes
+	place  *place
 	// skip holds the ids of the name nodes that are not mentions.
 	skip   map[uintptr]bool
 	ledger *ledger
@@ -25,7 +26,7 @@ type locals struct {
 func (l *locals) variableDeclarator(n *ts.Node) {
 	l.ledger.occur(config.ItemLocalVariable, treesitter.SpanOf(n))
 	binding := bindingOfDeclarator(l.g, n, l.src)
-	l.declarePattern(field(n, l.g.fields.name), n.Parent(), binding)
+	l.declarePattern(field(n, l.g.fields.name), l.place.parent().scope, binding)
 }
 
 // fieldDefinition counts a class field as a local variable.
@@ -42,24 +43,24 @@ func (l *locals) forInBinding(n *ts.Node) {
 	}
 	binding := field(n, l.g.fields.left)
 	l.ledger.occur(config.ItemLocalVariable, treesitter.SpanOf(binding))
-	l.declarePattern(binding, n, bound(bindingUnknown))
+	l.declarePattern(binding, l.place.here.scope, bound(bindingUnknown))
 }
 
 // catchParameter binds the parameter of a `catch` block.
 func (l *locals) catchParameter(n *ts.Node) {
-	l.declarePattern(field(n, l.g.fields.parameter), n, bound(bindingUnknown))
+	l.declarePattern(field(n, l.g.fields.parameter), l.place.here.scope, bound(bindingUnknown))
 }
 
 // parameter binds the names of a function parameter, classified by its
 // type annotation.
 func (l *locals) parameter(n *ts.Node) {
 	binding := bindingOfAnnotation(l.g, field(n, l.g.fields.typ), l.src)
-	l.declarePattern(field(n, l.g.fields.pattern), n, binding)
+	l.declarePattern(field(n, l.g.fields.pattern), l.place.here.scope, binding)
 }
 
 // arrowFunction binds the lone parameter of `x => ...`.
 func (l *locals) arrowFunction(n *ts.Node) {
-	l.declarePattern(field(n, l.g.fields.parameter), n, bound(bindingUnknown))
+	l.declarePattern(field(n, l.g.fields.parameter), l.place.here.scope, bound(bindingUnknown))
 }
 
 // expressionName keeps the name of a named function or class expression
@@ -81,16 +82,17 @@ func (l *locals) typeDeclaration(n *ts.Node) {
 // typeOnlyDeclaration binds a nested interface or type alias as a type.
 func (l *locals) typeOnlyDeclaration(n *ts.Node) {
 	name := l.skipName(n)
-	if scope, ok := nearestScope(l.g, n.Parent()); ok && name != "" {
-		l.scopes.declareType(scope, name, isFunctionAliasOf(l.g, n))
+	if scope := l.place.parent().scope; scope != nil && name != "" {
+		l.scopes.declareType(scope.id, name, isFunctionAliasOf(l.g, n))
 	}
 }
 
-// typeParameter binds a type parameter on the declaration that owns it.
+// typeParameter binds a type parameter on the declaration that owns it,
+// the grandparent of the parameter.
 func (l *locals) typeParameter(n *ts.Node) {
 	name := l.skipName(n)
-	if owner := n.Parent(); owner != nil && owner.Parent() != nil && name != "" {
-		l.scopes.declareType(owner.Parent().Id(), name, false)
+	if owner, ok := l.place.grandparent(); ok && name != "" {
+		l.scopes.declareType(owner.node.Id(), name, false)
 	}
 }
 
@@ -98,13 +100,13 @@ func (l *locals) typeParameter(n *ts.Node) {
 // scope; asType binds it as a type too.
 func (l *locals) declareName(n *ts.Node, binding bindingKind, asType bool) {
 	name := l.skipName(n)
-	scope, ok := nearestScope(l.g, n.Parent())
-	if !ok || name == "" {
+	scope := l.place.parent().scope
+	if scope == nil || name == "" {
 		return
 	}
-	l.scopes.declareValue(scope, name, bound(binding))
+	l.scopes.declareValue(scope.id, name, bound(binding))
 	if asType {
-		l.scopes.declareType(scope, name, false)
+		l.scopes.declareType(scope.id, name, false)
 	}
 }
 
@@ -119,31 +121,20 @@ func (l *locals) skipName(n *ts.Node) string {
 	return treesitter.Text(name, l.src)
 }
 
-// declarePattern binds every name of pattern as binding, in the scope
-// nearest to from. The names are declarations, never mentions.
-func (l *locals) declarePattern(pattern, from *ts.Node, binding bindingInfo) {
+// declarePattern binds every name of pattern as binding, in scope; a nil
+// scope is the top level, whose names are module-level. The names are
+// declarations, never mentions.
+func (l *locals) declarePattern(pattern *ts.Node, scope *scopeLink, binding bindingInfo) {
 	names := bindingNames(l.g, pattern)
 	for i := range names {
 		l.skip[names[i].Id()] = true
 	}
-	scope, ok := nearestScope(l.g, from)
-	if !ok {
+	if scope == nil {
 		return
 	}
 	for i := range names {
-		l.scopes.declareValue(scope, treesitter.Text(&names[i], l.src), binding)
+		l.scopes.declareValue(scope.id, treesitter.Text(&names[i], l.src), binding)
 	}
-}
-
-// nearestScope returns the first scope node from n upwards. It reports
-// false at the top level, where names are module-level.
-func nearestScope(g *grammar, n *ts.Node) (uintptr, bool) {
-	for p := n; p != nil; p = p.Parent() {
-		if isScope(g.kindOf(p)) {
-			return p.Id(), true
-		}
-	}
-	return 0, false
 }
 
 // isScope reports whether a node of kind k opens a scope.

@@ -6,7 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestEnclosedTellsALoopAcrossALambdaApart(t *testing.T) {
-	assert.Equal(t, Nested, Enclosed(false))
-	assert.Equal(t, AcrossLambda, Enclosed(true))
+func TestInLambdaTellsALoopAcrossALambdaApart(t *testing.T) {
+	assert.Equal(t, NotNested, NotNested.InLambda())
+	assert.Equal(t, AcrossLambda, Nested.InLambda())
+	assert.Equal(t, AcrossLambda, AcrossLambda.InLambda())
 }

@@ -59,7 +59,9 @@ var rules = [kindCount]rule{
 // collector reads the subtree of one segment.
 type collector struct {
 	jvm.Recorder
-	g          *grammar
+	g *grammar
+	// up holds the ancestors of the node being visited.
+	up         ancestors
 	chain      jvm.Chain
 	qualifiers jvm.Chain
 	parts      nameParts
@@ -71,9 +73,11 @@ func newCollector(g *grammar, in analyze.CollectInput, file *jvm.File, seg *jvm.
 }
 
 // visit is the walk callback; it always descends.
-func (c *collector) visit(n *ts.Node) bool {
-	if r := rules[c.g.kindOf(n)]; r != nil {
+func (c *collector) visit(n *ts.Node, up ancestors) (frame, bool) {
+	c.up = up
+	k := c.g.kindOf(n)
+	if r := rules[k]; r != nil {
 		r(c, n)
 	}
-	return true
+	return newFrame(n, k, up.Up(1)), true
 }

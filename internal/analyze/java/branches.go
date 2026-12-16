@@ -3,6 +3,7 @@ package java
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -11,23 +12,26 @@ import (
 // is 2 and if / else if / else is 3.
 func ifStatement(c *collector, n *ts.Node) {
 	construct := config.ConstructIf
-	if isElseIf(c.g, n) {
+	if isElseIf(c.g, n, c.up.Up(1)) {
 		construct = config.ConstructElseIf
 	}
 	c.Count(config.ItemConditionalBranch, construct, n.Child(0))
 	alternative := n.ChildByFieldId(c.g.fields.alternative)
 	if alternative != nil && c.g.kindOf(alternative) != kindIfStatement {
-		c.Count(config.ItemConditionalBranch, config.ConstructElse, nodeOr(alternative.PrevSibling(), alternative))
+		c.Count(
+			config.ItemConditionalBranch,
+			config.ConstructElse,
+			nodeOr(treesitter.ChildBefore(n, alternative), alternative),
+		)
 	}
 }
 
 // isElseIf reports whether the `if` n is the alternative of its parent.
-func isElseIf(g *grammar, n *ts.Node) bool {
-	parent := n.Parent()
-	if g.kindOf(parent) != kindIfStatement {
+func isElseIf(g *grammar, n *ts.Node, parent *frame) bool {
+	if kindAt(parent) != kindIfStatement {
 		return false
 	}
-	alternative := parent.ChildByFieldId(g.fields.alternative)
+	alternative := parent.node.ChildByFieldId(g.fields.alternative)
 	return alternative != nil && alternative.Id() == n.Id()
 }
 

@@ -14,6 +14,7 @@ type references struct {
 	src    []byte
 	module *moduleScope
 	scopes *localScopes
+	place  *place
 	// skip holds the ids of the name nodes that are not mentions.
 	skip    map[uintptr]bool
 	ledger  *ledger
@@ -42,7 +43,7 @@ func (r *references) mention(n *ts.Node, typeSpace bool) {
 	if !r.module.has(name) {
 		return
 	}
-	r.hold(nameRef{name: name, at: treesitter.SpanOf(n)}, typeSpace, n)
+	r.hold(nameRef{name: name, at: treesitter.SpanOf(n)}, typeSpace)
 }
 
 // nestedTypeName records `ns.Order` in a type position as a mention of
@@ -62,7 +63,7 @@ func (r *references) memberName(n *ts.Node) {
 // qualified records a mention of member through the import qualifier.
 func (r *references) qualified(n, qualifier, member *ts.Node) {
 	if ref, ok := r.namespaceMember(n, qualifier, member); ok {
-		r.hold(ref, false, n)
+		r.hold(ref, false)
 	}
 }
 
@@ -81,18 +82,17 @@ func (r *references) namespaceMember(n, qualifier, member *ts.Node) (nameRef, bo
 	return nameRef{name: name, member: treesitter.Text(member, r.src), at: treesitter.SpanOf(n)}, true
 }
 
-// hold records a mention at n for settle.
-func (r *references) hold(ref nameRef, typeSpace bool, n *ts.Node) {
-	p := pendingAt(ref, n)
-	p.typeSpace = typeSpace
-	r.pending = append(r.pending, p)
+// hold records a mention at the node being visited for settle.
+func (r *references) hold(ref nameRef, typeSpace bool) {
+	r.pending = append(r.pending, pendingRef{ref: ref, typeSpace: typeSpace, chain: r.place.here.chain})
 }
 
 // settle keeps every mention of the statement that no local declaration
 // hides, and forgets them all.
 func (r *references) settle() {
+	view := r.scopes.sweep()
 	for i := range r.pending {
-		if !r.isLocal(&r.pending[i]) {
+		if !isLocal(view, &r.pending[i]) {
 			r.ledger.keepRef(r.pending[i].ref)
 		}
 	}
@@ -101,11 +101,11 @@ func (r *references) settle() {
 
 // isLocal reports whether a local declaration binds the mentioned name in
 // its namespace. A qualified mention is hidden when its qualifier is.
-func (r *references) isLocal(p *pendingRef) bool {
+func isLocal(view *scopeSweep, p *pendingRef) bool {
 	if p.typeSpace && p.ref.member == "" {
-		_, ok := r.scopes.localType(p.chain, p.ref.name)
+		_, ok := view.localType(p.chain, p.ref.name)
 		return ok
 	}
-	_, ok := r.scopes.value(p.chain, p.ref.name)
+	_, ok := view.value(p.chain, p.ref.name)
 	return ok
 }

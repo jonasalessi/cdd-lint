@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"context"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
@@ -12,8 +14,11 @@ import (
 // to its kind. It is rebuilt for every file.
 type collector struct {
 	g      *grammar
+	ctx    context.Context
 	cursor *ts.TreeCursor
 	ledger *ledger
+	// place is where the walk stands; the rules read it.
+	place *place
 	// scopes and skip are shared by the rules and reset for every
 	// statement: local scopes never cross a top-level statement.
 	scopes           *localScopes
@@ -33,9 +38,10 @@ type collector struct {
 // unit owns every construct nested inside it.
 type handler func(n *ts.Node)
 
-// collectFile walks every code statement of top into its segment.
-func collectFile(g *grammar, top *topLevel, cursor *ts.TreeCursor) *fileFacts {
-	c := newCollector(g, top, cursor)
+// collectFile walks every code statement of top into its segment. Once ctx
+// ends, the statements left are not walked.
+func collectFile(ctx context.Context, g *grammar, top *topLevel, cursor *ts.TreeCursor) *fileFacts {
+	c := newCollector(ctx, g, top, cursor)
 	facts := &fileFacts{path: top.path, module: top.module}
 	for i := range top.statements {
 		facts.segments = append(facts.segments, c.collect(&top.statements[i]))
@@ -46,18 +52,33 @@ func collectFile(g *grammar, top *topLevel, cursor *ts.TreeCursor) *fileFacts {
 
 // newCollector builds the rules of one file around one ledger and one set
 // of local scopes.
-func newCollector(g *grammar, top *topLevel, cursor *ts.TreeCursor) *collector {
+func newCollector(ctx context.Context, g *grammar, top *topLevel, cursor *ts.TreeCursor) *collector {
 	l, scopes, skip := &ledger{path: top.path}, newLocalScopes(), map[uintptr]bool{}
-	refs := &references{g: g, src: top.src, module: top.module, scopes: scopes, skip: skip, ledger: l}
-	pending := &pendingArguments{module: top.module, scopes: scopes, ledger: l}
+	at := &place{scopes: scopes}
+	refs := &references{g: g, src: top.src, module: top.module, scopes: scopes, place: at, skip: skip, ledger: l}
+	pending := &pendingArguments{module: top.module, scopes: scopes, place: at, ledger: l}
 	c := &collector{
-		g: g, cursor: cursor, ledger: l, scopes: scopes, skip: skip,
-		branches:         &branches{g: g, ledger: l},
-		loops:            &loops{g: g, ledger: l},
-		operators:        &operators{ledger: l},
-		locals:           &locals{g: g, src: top.src, scopes: scopes, skip: skip, ledger: l},
-		references:       refs,
-		inheritance:      &inheritance{g: g, src: top.src, module: top.module, refs: refs, scopes: scopes, ledger: l},
+		g:          g,
+		ctx:        ctx,
+		cursor:     cursor,
+		ledger:     l,
+		place:      at,
+		scopes:     scopes,
+		skip:       skip,
+		branches:   &branches{g: g, place: at, ledger: l},
+		loops:      &loops{place: at, ledger: l},
+		operators:  &operators{ledger: l},
+		locals:     &locals{g: g, src: top.src, scopes: scopes, place: at, skip: skip, ledger: l},
+		references: refs,
+		inheritance: &inheritance{
+			g:      g,
+			src:    top.src,
+			module: top.module,
+			refs:   refs,
+			scopes: scopes,
+			place:  at,
+			ledger: l,
+		},
 		arguments:        &arguments{g: g, src: top.src, pending: pending, ledger: l},
 		pendingArguments: pending,
 	}
@@ -71,19 +92,21 @@ func (c *collector) collect(st *statement) segment {
 	c.ledger.open(&seg)
 	c.scopes.reset()
 	clear(c.skip)
-	treesitter.Walk(c.cursor, &st.node, c.visit)
+	treesitter.Walk(c.ctx, c.cursor, &st.node, c.visit)
 	c.references.settle()
 	c.pendingArguments.settle()
 	c.inheritance.settle()
 	return seg
 }
 
-// visit is the walk callback.
-func (c *collector) visit(n *ts.Node) bool {
-	for _, h := range c.handlers[c.g.kindOf(n)] {
+// visit is the walk callback; it always descends.
+func (c *collector) visit(n *ts.Node, up treesitter.Path[frame]) (frame, bool) {
+	k := c.g.kindOf(n)
+	c.place.enter(n, k, up)
+	for _, h := range c.handlers[k] {
 		h(n)
 	}
-	return true
+	return c.place.here, true
 }
 
 // field returns the child of n in the field with the given id.
