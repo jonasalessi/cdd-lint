@@ -318,8 +318,8 @@ An import is internal when its path starts with a prefix of
   doubt.
 - An inline qualified name outside the project counts only for a
   standard-library type in a type position (`java.util.List<String>`).
-- A chain of member accesses of more than 64 segments
-  (`Plan.GOLD.label` has three) adds no coupling.
+- A qualified type name or a chain of member accesses of more than 64
+  segments (`Plan.GOLD.label` has three) adds no coupling.
 
 ## Kotlin
 

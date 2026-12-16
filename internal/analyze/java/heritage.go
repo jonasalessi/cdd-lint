@@ -14,7 +14,7 @@ import (
 func superclass(c *collector, n *ts.Node) {
 	parent := treesitter.FirstNamedChild(n)
 	c.Sight(config.ConstructExtendsClass, parent)
-	if names := c.segments(typeNameOf(c.g, parent), nil); len(names) > 0 {
+	if names := c.segments(typeNameOf(c.g, parent)); len(names) > 0 {
 		c.Seg.Supers = append(c.Seg.Supers, jvm.Ref{Segments: names, Form: jvm.FormType, At: treesitter.SpanOf(parent)})
 	}
 }
