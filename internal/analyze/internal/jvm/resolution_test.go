@@ -2,10 +2,13 @@ package jvm_test
 
 import (
 	"maps"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -119,4 +122,31 @@ func TestAnImportOfARootPackageNameResolves(t *testing.T) {
 	res := measureProject(t, files)
 	assert.Equal(t, []string{"Tool"}, keysOf(unitNamed(t, res, "Invoice"), config.ItemContextualCoupling))
 	assert.Zero(t, uncovered(res, kotlinLanguage, config.ConstructUnresolvedImport))
+}
+
+// longImportPath is a project path of a hundred thousand segments.
+var longImportPath = "com.acme." + strings.Repeat("deep.", 100_000) + "Money"
+
+func TestAnImportOfAHundredThousandSegmentsIsADoubtFoundInTime(t *testing.T) {
+	javaSrc := "package com.acme.billing;\n\nimport " + longImportPath + ";\n\nclass Invoice {}\n"
+	files := withFile(moneyFile, invoiceJava, javaSrc)
+	files[invoiceKotlin] = "package com.acme.billing\n\nimport " + longImportPath + "\n\nclass Bill\n"
+	res := measureWithin(t, 10*time.Second, files)
+	assert.Equal(t, 1, uncovered(res, javaLanguage, config.ConstructUnresolvedImport))
+	assert.Equal(t, 1, uncovered(res, kotlinLanguage, config.ConstructUnresolvedImport))
+}
+
+// measureWithin runs measureProject over files, failing when it takes
+// longer than bound.
+func measureWithin(t *testing.T, bound time.Duration, files map[string]string) analyze.RunResult {
+	t.Helper()
+	done := make(chan analyze.RunResult, 1)
+	go func() { done <- measureProject(t, files) }()
+	select {
+	case res := <-done:
+		return res
+	case <-time.After(bound):
+		t.Fatalf("measuring took longer than %s", bound)
+		return analyze.RunResult{}
+	}
 }
