@@ -318,6 +318,8 @@ An import is internal when its path starts with a prefix of
   doubt.
 - An inline qualified name outside the project counts only for a
   standard-library type in a type position (`java.util.List<String>`).
+- A chain of member accesses of more than 64 segments
+  (`Plan.GOLD.label` has three) adds no coupling.
 
 ## Kotlin
 
@@ -399,6 +401,8 @@ The doubts are those of Java.
   Such a file gets a `syntax error` warning, at its first error, and no
   units.
 - No type checking, as in Java.
+- A chain of member accesses of more than 64 segments adds no coupling,
+  as in Java.
 
 ## Go
 
