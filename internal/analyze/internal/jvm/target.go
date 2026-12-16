@@ -92,11 +92,20 @@ func declared(decls []analyze.Declaration) target {
 	return target{kind: targetProjectFunction, key: qualify(decls[0].Scope, decls[0].Name), decl: decls[0]}
 }
 
+// maxPathSegments is the most segments a path resolves with. Packages and
+// nesting stay far below it, and it keeps the lookups of a path, one per
+// segment, linear in the path's length.
+const maxPathSegments = 64
+
 // lookupPath resolves a qualified path against the table, longest package
 // first, so `com.acme.Outer.Inner` resolves to the top-level type
 // com.acme.Outer and reaches its nested type Inner. The root package comes
 // last, so a Kotlin `import Tool` reaches a Tool declared without a package.
+// A path of more than maxPathSegments segments resolves to nothing.
 func lookupPath(table *analyze.Table, path string) target {
+	if strings.Count(path, ".") >= maxPathSegments {
+		return target{}
+	}
 	segments := strings.Split(path, ".")
 	for i, segment := range slices.Backward(segments) {
 		scope := strings.Join(segments[:i], ".")
