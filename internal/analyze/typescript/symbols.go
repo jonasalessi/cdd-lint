@@ -105,6 +105,20 @@ func symbolKindOf(k analyze.DeclKind) symbolKind {
 	}
 }
 
+// symbolOutsideProject is what name means in a module that is not a
+// project file: a third-party or built-in name, an internal import no file
+// answers, or nothing for an asset.
+func symbolOutsideProject(m location, name string) symbol {
+	switch m.origin {
+	case originThirdParty, originStdlib:
+		return externalSymbol(m.origin, m.spec, name)
+	case originMissing:
+		return symbol{kind: symUnresolved}
+	default:
+		return symbol{}
+	}
+}
+
 // externalSymbol is a name imported from outside the project, keyed by its
 // module and its exported name. "node:fs" and "fs" are the same module.
 func externalSymbol(origin moduleOrigin, spec, imported string) symbol {

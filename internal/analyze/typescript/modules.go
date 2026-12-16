@@ -29,12 +29,27 @@ type location struct {
 	origin moduleOrigin
 }
 
+// identity is what makes two locations one module: the file of a project
+// module, the specifier of any other.
+func (m location) identity() location {
+	if m.origin == originProject {
+		return location{scope: m.scope, origin: m.origin}
+	}
+	return m
+}
+
 // moduleResolver maps import specifiers onto project files: relative
 // paths, tsconfig paths and baseUrl, and the configured internal prefixes.
 type moduleResolver struct {
 	table    *analyze.Table
 	config   tsconfig
 	prefixes []string
+}
+
+// location returns where spec leads from the file from.
+func (r *moduleResolver) location(from, spec string) location {
+	scope, origin := r.locate(from, spec)
+	return location{spec: spec, scope: scope, origin: origin}
 }
 
 // locate returns the project file spec names from the file from, or where
