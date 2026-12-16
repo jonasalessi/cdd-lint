@@ -156,6 +156,46 @@ func TestRunStopsResolvingWhenTheDeadlinePassesDuringResolve(t *testing.T) {
 	assert.Len(t, alpha.contexts, 1, "Resolve is not called after the deadline")
 }
 
+func TestRunResolvesForAGraceWhenTheDeadlinePassesDuringCollect(t *testing.T) {
+	// One worker, so a.alpha and b.alpha are collected before z.alpha holds
+	// the worker past the deadline, and a.alpha is resolved before b.alpha.
+	previous := runtime.GOMAXPROCS(1)
+	t.Cleanup(func() { runtime.GOMAXPROCS(previous) })
+	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b", "z.alpha": "z"})
+	cfg := testConfig(langAlpha)
+	cfg.Timeout = 200 * time.Millisecond
+	var began, deadline time.Time
+	var bounded bool
+	slowB := func(ctx context.Context, path string) {
+		if path != "b.alpha" {
+			return
+		}
+		began = time.Now()
+		if deadline, bounded = ctx.Deadline(); bounded {
+			<-ctx.Done()
+		}
+	}
+	alpha := &fakeLanguage{
+		id: langAlpha, ext: ".alpha", result: oneUnit("A", nil),
+		block: true, blockPath: "z.alpha", onResolve: slowB, honorsContext: true,
+	}
+
+	got, err := run(t, root, cfg, alpha)
+
+	require.ErrorIs(t, err, ErrTimeout)
+	assert.True(t, got.Partial)
+	assert.Equal(t, []string{"a.alpha"}, paths(got.Files), "a file collected in time is still resolved")
+	require.True(t, bounded, "the resolve phase has a deadline")
+	assert.LessOrEqual(t, deadline.Sub(began), resolveGrace(cfg.Timeout))
+	require.Len(t, got.Warnings, 1)
+	assert.Equal(t, "timeout of 200ms elapsed; 1 files analyzed, 2 skipped", got.Warnings[0])
+}
+
+func TestResolveGraceIsATenthOfTheTimeout(t *testing.T) {
+	assert.Equal(t, 30*time.Second, resolveGrace(5*time.Minute))
+	assert.Zero(t, resolveGrace(0), "a run without a timeout has no deadline to pass")
+}
+
 func TestRunIsPartialWhenTheDeadlineEndsAResolveInProgress(t *testing.T) {
 	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b"})
 	ctx, cancel := context.WithCancel(t.Context())

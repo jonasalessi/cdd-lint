@@ -32,11 +32,12 @@ configuration: points, sides, limits and enforcement belong to the core.
    `ResolveContext.Table` with the scope rules of the language, groups the
    code into units by `ResolveContext.Mode` (`type` or `file`), and
    returns the units, the sightings and the doubts.
-   - `ctx` carries the deadline of the run. Every loop whose length the
-     project decides, such as following re-exports, imports or type
-     names, stops looking up once `ctx` ends, and `Resolve` then returns
-     the error of `ctx` and no result. The core reports the file as not
-     analyzed and the run as partial.
+   - `ctx` carries the deadline of the run or, when that deadline passed
+     while files were being collected, one a tenth of the timeout later.
+     Every loop whose length the project decides, such as following
+     re-exports, imports or type names, stops looking up once `ctx` ends,
+     and `Resolve` then returns the error of `ctx` and no result. The core
+     reports the file as not analyzed and the run as partial.
    - `Unit.Sightings` and `Unit.Doubts` are the ones of the unit's code.
      The report lists them only when it reports the unit, so a narrowed
      run lists what a full run lists for the same units. An analyzer whose
