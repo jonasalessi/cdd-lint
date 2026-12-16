@@ -66,7 +66,7 @@ func (a *analyzer) Resolve(
 	if !ok || src.generated {
 		return analyze.FileResult{}, nil
 	}
-	result := newFileResolver(src, facts.Path, rc).resolve()
+	result := newFileResolver(ctx, src, facts.Path, rc).resolve()
 	if err := ctx.Err(); err != nil {
 		return analyze.FileResult{}, err
 	}

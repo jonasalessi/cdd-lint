@@ -48,10 +48,10 @@ func (f typeForms) named(id *ast.Ident) typeForm {
 }
 
 // declaredInFile follows a type name the file declares to its definition. A
-// type parameter has no form.
+// type parameter has no form, and neither has a name met once the run ended.
 func (f typeForms) declaredInFile(id *ast.Ident) typeForm {
 	spec, ok := id.Obj.Decl.(*ast.TypeSpec)
-	if !ok || f.hops >= maxTypeHops {
+	if !ok || f.hops >= maxTypeHops || f.names.stopped() {
 		return formUnknown
 	}
 	return typeForms{names: f.names, hops: f.hops + 1}.of(spec.Type)

@@ -2,6 +2,7 @@ package golang
 
 import (
 	"context"
+	"go/ast"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,4 +33,16 @@ func TestResolveStopsOnceItsContextEnds(t *testing.T) {
 
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Empty(t, got.Units, "a resolve cut short reports nothing")
+}
+
+func TestTypeFormsFollowNoTypeNameOnceTheRunEnds(t *testing.T) {
+	src, err := parseSource(analyze.CollectInput{Path: "a.go", Src: []byte(aliasSource), Full: true})
+	require.NoError(t, err)
+	alias := src.file.Scope.Lookup("Alias").Decl.(*ast.TypeSpec).Name
+
+	live := typeForms{names: newNames(t.Context(), src, nil)}
+	ended := typeForms{names: newNames(endedContext(t), src, nil)}
+
+	assert.Equal(t, formStruct, live.of(alias))
+	assert.Equal(t, formUnknown, ended.of(alias))
 }
