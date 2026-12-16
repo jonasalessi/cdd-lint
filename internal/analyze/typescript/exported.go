@@ -31,12 +31,13 @@ func (r *exportResolver) importSymbol(from string, b importBinding) symbol {
 	return r.symbolIn(r.modules.location(from, b.specifier), b.imported)
 }
 
-// symbolIn resolves the exported name of a located module.
+// symbolIn resolves the exported name of a located module. A name outside
+// the project spends a step of the memo too.
 func (r *exportResolver) symbolIn(m location, name string) symbol {
 	if m.origin == originProject {
 		return r.exported(m.scope, name)
 	}
-	return symbolOutsideProject(m, name)
+	return r.memo.charge(symbolOutsideProject(m, name))
 }
 
 // exported resolves the name scope exports. The name namespaceName is the

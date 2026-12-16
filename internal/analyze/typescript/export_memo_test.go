@@ -39,6 +39,26 @@ func TestExportMemoStopsLookingUpOnceTheStepsAreSpent(t *testing.T) {
 	assert.Equal(t, symUnresolved, s.kind)
 }
 
+func TestExportMemoSpendsAStepOnARememberedName(t *testing.T) {
+	m := newExportMemo(t.Context(), 2)
+	k := exportKey{scope: "src/a.ts", name: "Order"}
+	compute := func() symbol { return symbol{kind: symType} }
+	m.resolve(k, compute)
+	assert.Equal(t, symType, m.resolve(k, compute).kind)
+	assert.Equal(t, symUnresolved, m.resolve(k, compute).kind)
+}
+
+func TestExportMemoForgetsWhatTheStepCapCutShortOnARememberedName(t *testing.T) {
+	m := newExportMemo(t.Context(), 2)
+	a, b := exportKey{scope: "src/a.ts", name: "Order"}, exportKey{scope: "src/b.ts", name: "Order"}
+	m.resolve(a, func() symbol {
+		m.resolve(b, func() symbol { return symbol{kind: symType} })
+		return m.resolve(b, nil)
+	})
+	assert.Contains(t, m.complete, b, "b resolved before the cap")
+	assert.NotContains(t, m.complete, a, "a was cut short")
+}
+
 func TestExportMemoStopsLookingUpOnceItsContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
