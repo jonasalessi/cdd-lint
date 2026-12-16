@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,6 +35,28 @@ func TestRunFeedsInternalPrefixesToEveryAnalyzer(t *testing.T) {
 			"configured and detected prefixes, sorted and deduplicated")
 		assert.True(t, filepath.IsAbs(a.opts.Root), "the analyzer gets the absolute root")
 	}
+}
+
+func TestRunCallsNewRunOnceAndBuildsEveryAnalyzerWithWhatItReturns(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b", "c.alpha": "c"})
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
+	entry := alpha.language()
+	var runs []Options
+	var fromRun atomic.Int64
+	entry.NewRun = func(opts Options) func(Options) Analyzer {
+		runs = append(runs, opts)
+		return func(opts Options) Analyzer {
+			fromRun.Add(1)
+			return alpha.newAnalyzer(opts)
+		}
+	}
+
+	_, err := Run(t.Context(), Request{Root: root, Config: testConfig(langAlpha), Languages: []Language{entry}})
+
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, root, runs[0].Root, "NewRun gets the run root")
+	assert.Equal(t, int64(len(alpha.instances())), fromRun.Load(), "every worker builds through NewRun")
 }
 
 func TestRunIgnoresDetectionWhenAutoDetectIsOff(t *testing.T) {

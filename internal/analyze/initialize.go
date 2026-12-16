@@ -66,7 +66,15 @@ func (s languageSetup) initialize(ctx context.Context, lang Language) (languageP
 	if err != nil {
 		return languagePlan{}, err
 	}
-	return languagePlan{newAnalyzer: lang.NewAnalyzer, rules: r, prefixes: prefixes}, nil
+	return languagePlan{newAnalyzer: s.constructor(lang, prefixes), rules: r, prefixes: prefixes}, nil
+}
+
+// constructor is how the workers of the run build an analyzer of lang.
+func (s languageSetup) constructor(lang Language, prefixes []string) func(Options) Analyzer {
+	if lang.NewRun == nil {
+		return lang.NewAnalyzer
+	}
+	return lang.NewRun(Options{Root: s.root, InternalPrefixes: prefixes})
 }
 
 // internalPrefixes merges the configured internal package prefixes with the

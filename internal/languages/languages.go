@@ -22,7 +22,7 @@ func All() []analyze.Language {
 		{Spec: golang.Spec(), NewAnalyzer: golang.NewAnalyzer},
 		{Spec: java.Spec(), NewAnalyzer: java.NewAnalyzer},
 		{Spec: kotlin.Spec(), NewAnalyzer: kotlin.NewAnalyzer},
-		{Spec: typescript.Spec(), NewAnalyzer: typescript.NewAnalyzer},
+		{Spec: typescript.Spec(), NewAnalyzer: typescript.NewAnalyzer, NewRun: typescript.NewRun},
 	}
 }
 

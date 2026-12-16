@@ -2,7 +2,10 @@
 
 An analyzer implements `analyze.Analyzer` and is registered by setting
 `NewAnalyzer` on the language's line in `internal/languages/languages.go`.
-The contract is in `internal/analyze/analyze.go`.
+The contract is in `internal/analyze/analyze.go`. Each worker builds its
+own analyzer; a language whose analyzers share what they read from the
+project, as TypeScript shares its `tsconfig.json`, also sets `NewRun`,
+which reads it once per run and returns the constructor the workers use.
 
 ## The two steps
 
