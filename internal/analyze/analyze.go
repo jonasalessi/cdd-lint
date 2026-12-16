@@ -47,8 +47,9 @@ type Analyzer interface {
 	Collect(ctx context.Context, in CollectInput) (Facts, error)
 	// Resolve turns the facts of one fully collected file into units, using
 	// the project table of this language. ctx carries the deadline of the
-	// run: a Resolve that ctx ends before it finishes returns the error of
-	// ctx, and the run reports the file as not analyzed.
+	// run or, when that passed during Collect, one a tenth of the timeout
+	// later: a Resolve that ctx ends before it finishes returns the error
+	// of ctx, and the run reports the file as not analyzed.
 	Resolve(ctx context.Context, facts Facts, rc ResolveContext) (FileResult, error)
 }
 

@@ -69,7 +69,10 @@ func (p *plan) initializeSelected(ctx context.Context, setup languageSetup, f fo
 
 // fileAnalysis returns the collect and resolve phases of the run on pool.
 func (p *plan) fileAnalysis(pool *workerPool) fileAnalysis {
-	return fileAnalysis{pool: pool, configured: &p.configured, languages: p.languages, sides: p.sides}
+	return fileAnalysis{
+		pool: pool, configured: &p.configured, languages: p.languages, sides: p.sides,
+		grace: resolveGrace(p.timeout),
+	}
 }
 
 // resultBuilder returns the phase that turns the analysis into the result.

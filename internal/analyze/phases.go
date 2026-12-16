@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"context"
+	"time"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
@@ -17,12 +18,14 @@ type analysis struct {
 }
 
 // fileAnalysis runs the collect and resolve phases on the workers of pool,
-// with the tables, unit modes and sides of the selected languages.
+// with the tables, unit modes and sides of the selected languages. grace is
+// how long the resolve phase runs when the deadline passed during Collect.
 type fileAnalysis struct {
 	pool       *workerPool
 	configured *configuredLanguages
 	languages  map[config.Language]languagePlan
 	sides      sides
+	grace      time.Duration
 }
 
 // analyzeFiles collects every file of the selected languages, builds the
@@ -43,16 +46,25 @@ func (fa fileAnalysis) analyzeFiles(ctx context.Context, f found) (analysis, err
 		}
 		mergeFacts(facts, more)
 	}
-	return fa.resolveAll(resolveContext(ctx), facts, wanted)
+	resolveCtx, cancel := resolveContext(ctx, fa.grace)
+	defer cancel()
+	return fa.resolveAll(resolveCtx, facts, wanted)
 }
 
 // resolveContext is the context of the resolve phase, which every Resolve
 // receives. A deadline that passes during the phase stops it, inside a
-// Resolve too. One that passed during Collect does not stop it, so a
-// partial run still reports the files it collected.
-func resolveContext(ctx context.Context) context.Context {
+// Resolve too. One that passed during Collect leaves the phase grace to
+// run, so a partial run still reports the collected files it resolves in
+// that time.
+func resolveContext(ctx context.Context, grace time.Duration) (context.Context, context.CancelFunc) {
 	if ctx.Err() != nil {
-		return context.WithoutCancel(ctx)
+		return context.WithTimeout(context.WithoutCancel(ctx), grace)
 	}
-	return ctx
+	return context.WithCancel(ctx)
+}
+
+// resolveGrace is the time the resolve phase still gets once the timeout
+// elapsed during Collect: a tenth of the timeout.
+func resolveGrace(timeout time.Duration) time.Duration {
+	return timeout / 10
 }

@@ -1,6 +1,8 @@
 package typescript
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -88,6 +90,50 @@ func TestNameInsideACycleOfBarrelsResolvesFromEveryBarrel(t *testing.T) {
 	assert.True(t, r.hasUnit(outsideTypes("src/c.ts")))
 	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
 	assert.False(t, doubted)
+}
+
+func TestReexportMeshStopsAtTheStepCap(t *testing.T) {
+	r := measure(t, config.UnitType, reexportMesh(320))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.True(t, doubted, "Order is past the cap")
+	assert.Zero(t, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+}
+
+func TestReexportMeshBelowTheStepCapResolves(t *testing.T) {
+	r := measure(t, config.UnitType, reexportMesh(300))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted)
+	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling), "Order")
+}
+
+func TestNameOutsideTheProjectSpendsAStep(t *testing.T) {
+	r := &exportResolver{memo: newExportMemo(t.Context(), 1)}
+	lib := location{spec: "lib", origin: originThirdParty}
+	assert.Equal(t, symExternal, r.symbolIn(lib, "Order").kind)
+	assert.Equal(t, symUnresolved, r.symbolIn(lib, "Order").kind)
+}
+
+// reexportMesh is a barrel over width hubs, each of which re-exports every
+// one of width leaves; the last hub declares Order. Looking Order up
+// through the barrel visits few names but makes width*width lookups, most
+// of them memo hits.
+func reexportMesh(width int) map[string]string {
+	var hub strings.Builder
+	for i := range width {
+		fmt.Fprintf(&hub, "export * from \"../leaf/l%d\";\n", i)
+	}
+	files := map[string]string{
+		"src/a.ts": "import { Order } from \"./barrel\";\nexport function f(o: Order) { return o; }\n",
+	}
+	var barrel strings.Builder
+	for i := range width {
+		fmt.Fprintf(&barrel, "export * from \"./hub/h%d\";\n", i)
+		files[fmt.Sprintf("src/hub/h%d.ts", i)] = hub.String()
+		files[fmt.Sprintf("src/leaf/l%d.ts", i)] = "export const unused = 0;\n"
+	}
+	files["src/hub/h"+strconv.Itoa(width-1)+".ts"] = hub.String() + "export class Order {}\n"
+	files["src/barrel.ts"] = barrel.String()
+	return files
 }
 
 // measureWithin is measure in type mode that fails the test when the run

@@ -472,7 +472,7 @@ exclude: ["**/node_modules/**", "**/dist/**", "**/*.d.ts", "**/generated/**"]
 | `test-icp-limits` | Optional. The same shape, for test units. Without it, `icp-limits` applies to tests. |
 | `tests` | Globs of the test files. A unit is a test unit when the file that declares it matches. |
 | `enforcement` | `block_on_ci` and `legacy_mode`: when a violation fails the run. |
-| `timeout` | Budget of one run, in Go duration syntax. `0s` means no limit. |
+| `timeout` | Budget of one run, in Go duration syntax. `0s` means no limit. When it elapses while files are being parsed, the files already parsed are still resolved for up to a tenth of the timeout more. |
 | `reporter` | `format` (`console`, `json`, `xml`, `markdown`) and `outputFile` (`null` for stdout). |
 | `internal_coupling` | `auto_detect` and `packages`: the package prefixes of the project, so that an import under them resolves to a project file. |
 | `include`, `exclude` | Globs (`glob:` prefix optional) or regular expressions (`regex:` prefix). `exclude` wins over `include` and over `tests`. A file they leave out is not measured, but it stays part of the project: its types are project types. |
