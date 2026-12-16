@@ -294,7 +294,7 @@ their violations and say that they are not enforced.
 | --- | --- |
 | `0` | No unit is over its limit, or the enforcement only reports violations. A unit at its limit never changes the exit code. |
 | `1` | A unit is over its limit while `block_on_ci` is true and `legacy_mode` is `strict_all`. |
-| `2` | The timeout elapsed. The report printed first covers the files analyzed in time. |
+| `2` | The timeout elapsed. The report printed first covers the files analyzed before it, and the parsed files resolved in the grace that follows it (see `timeout`). |
 | `1` | Usage error, missing configuration file, a configuration that fails validation, or a measured file that cannot be read. |
 
 ### cdd hook git

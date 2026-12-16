@@ -123,11 +123,18 @@ func TestTSConfigThatIsADirectoryIsAnError(t *testing.T) {
 	require.ErrorIs(t, err, regularfile.ErrNotRegular)
 }
 
-// writePastTheCap writes content into dir/rel, followed by spaces up to one
-// byte past regularfile.MaxSize, so the file still parses.
+// writePadded writes content into dir/rel, followed by spaces up to size
+// bytes, so the file still parses.
+func writePadded(t *testing.T, dir, rel, content string, size int) {
+	t.Helper()
+	write(t, dir, rel, content+strings.Repeat(" ", size-len(content)))
+}
+
+// writePastTheCap writes content into dir/rel, padded to one byte past
+// regularfile.MaxSize.
 func writePastTheCap(t *testing.T, dir, rel, content string) {
 	t.Helper()
-	write(t, dir, rel, content+strings.Repeat(" ", regularfile.MaxSize+1-len(content)))
+	writePadded(t, dir, rel, content, regularfile.MaxSize+1)
 }
 
 func TestTSConfigOverTheSizeCapIsAnError(t *testing.T) {
@@ -143,7 +150,7 @@ func TestTSConfigExtendsOverTheSizeCapAddsNothing(t *testing.T) {
 	write(t, dir, tsconfigName, `{"extends": ["./base.json", "./base"], "compilerOptions": {"baseUrl": "."}}`)
 	cfg, err := readTSConfig(dir)
 	require.NoError(t, err)
-	assert.Empty(t, cfg.aliases, "a file past the cap is read like an unreadable one")
+	assert.Empty(t, cfg.aliasPrefixes(), "a file past the cap is read like an unreadable one")
 	assert.Equal(t, ".", cfg.baseURL)
 }
 
@@ -212,7 +219,7 @@ func extendsChain(files int) map[string]string {
 
 func TestTSConfigReadsAtMostMaxDocumentsFiles(t *testing.T) {
 	assert.Equal(t, []string{"@far/"}, configOf(t, extendsChain(maxDocuments)).aliasPrefixes())
-	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliases, "the file past the cap is not read")
+	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliasPrefixes(), "the file past the cap is not read")
 }
 
 func TestTSConfigCountsAFileTwoNamesExtendOnce(t *testing.T) {

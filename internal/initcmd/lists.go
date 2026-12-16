@@ -9,8 +9,10 @@ import (
 // given order.
 func cleanList(items []string) []string {
 	out := []string{}
+	seen := make(map[string]bool, len(items))
 	for _, item := range items {
-		if item = strings.TrimSpace(item); item != "" && !slices.Contains(out, item) {
+		if item = strings.TrimSpace(item); item != "" && !seen[item] {
+			seen[item] = true
 			out = append(out, item)
 		}
 	}

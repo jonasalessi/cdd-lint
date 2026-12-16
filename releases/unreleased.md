@@ -94,6 +94,9 @@
   that folder in place of `CHANGELOG.md`, and also `docs/cli.md`. (#55)
 - A measured file larger than 16 MiB, which was analyzed before, fails
   the run with exit 1. (#62)
+- A root `tsconfig.json` that is not a regular file, or is larger than
+  16 MiB, fails `cdd init`, and `cdd check` when `auto_detect` is on, like
+  one that cannot be read. (#66)
 
 ## Removed
 
@@ -145,8 +148,17 @@
   a directory, a device or a named pipe is an error with exit 1, as is a
   configuration file larger than 16 MiB; any other such file, such as an
   excluded file or a `go.mod`, is passed over. (#62)
-- A `tsconfig.json`, and each configuration it extends or references, is
-  read only when it is a regular file of at most 16 MiB. A root
-  `tsconfig.json` that is not fails `cdd init`, and `cdd check` when
-  `auto_detect` is on, like one that cannot be read; any other such file
-  adds nothing. (#66)
+- Each configuration that a `tsconfig.json` extends or references is read
+  only when it is a regular file of at most 16 MiB; any other adds
+  nothing. (#66)
+- The files one `tsconfig.json` leads to through `extends` and
+  `references` are read up to 16 MiB together and keep at most 10,000
+  `paths` entries. A file past the byte bound adds nothing, one past the
+  entry bound adds no `paths`, and a file that several names lead to,
+  symlinks included, is read once. (#68)
+- Resolving a TypeScript import no longer tries every `paths` entry and
+  internal prefix, and stops at the deadline between imports. `cdd init`
+  drops repeated package prefixes in one pass. (#68)
+- When the timeout elapses while files are being parsed, the files already
+  parsed are resolved for up to a tenth of the timeout more, and the
+  partial report includes those resolved in that time. (#65)
