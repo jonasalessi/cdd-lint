@@ -26,6 +26,10 @@ type Options struct {
 type Language struct {
 	Spec        config.LanguageSpec
 	NewAnalyzer func(Options) Analyzer
+	// NewRun, when set, is called once per run and returns the constructor
+	// the workers of that run use in place of NewAnalyzer, so what they
+	// share, such as a configuration file of the project, is read once.
+	NewRun func(Options) func(Options) Analyzer
 }
 
 // Analyzer reads the files of one language in two steps. Implementations
@@ -33,7 +37,8 @@ type Language struct {
 // applied by the pipeline.
 //
 // An Analyzer is used by one goroutine at a time; the pipeline builds one per
-// worker through Language.NewAnalyzer. An implementation that holds native
+// worker through Language.NewAnalyzer, or through the constructor
+// Language.NewRun returns. An implementation that holds native
 // resources also implements io.Closer, and the pipeline closes it when the
 // worker exits.
 type Analyzer interface {

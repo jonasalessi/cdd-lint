@@ -3,6 +3,8 @@ package typescript
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -23,6 +25,18 @@ func newTestAnalyzer(t *testing.T, root string) analyze.Analyzer {
 func TestAnalyzerOfAnUnreadableTSConfigMapsNoAliases(t *testing.T) {
 	a := newTestAnalyzer(t, unreadableTSConfig(t))
 	assert.Empty(t, a.(*analyzer).config.aliasPrefixes())
+}
+
+func TestAnalyzersOfOneRunShareTheTSConfigReadOnce(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, tsconfigName, tsconfigWithAlias)
+	newAnalyzer := NewRun(analyze.Options{Root: root})
+	require.NoError(t, os.Remove(filepath.Join(root, tsconfigName)))
+
+	a := newAnalyzer(analyze.Options{Root: root})
+	t.Cleanup(func() { require.NoError(t, a.(io.Closer).Close()) })
+
+	assert.Equal(t, []string{"@app/"}, a.(*analyzer).config.aliasPrefixes())
 }
 
 func TestCollectRejectsAnExtensionWithoutAGrammar(t *testing.T) {

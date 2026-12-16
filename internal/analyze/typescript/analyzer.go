@@ -26,14 +26,31 @@ type analyzer struct {
 }
 
 // NewAnalyzer returns a TypeScript analyzer for the project at opts.Root,
-// which reads the tsconfig.json there once; an unreadable one maps no
-// aliases. The returned value holds
-// native resources and implements io.Closer; the pipeline must close it.
+// which reads the tsconfig.json there. The returned value holds native
+// resources and implements io.Closer; the pipeline must close it.
 func NewAnalyzer(opts analyze.Options) analyze.Analyzer {
-	cfg, err := readTSConfig(opts.Root)
+	return newAnalyzer(projectConfig(opts.Root), opts)
+}
+
+// NewRun reads the tsconfig.json at opts.Root once and returns the
+// constructor of the analyzers of one run, which share it.
+func NewRun(opts analyze.Options) func(analyze.Options) analyze.Analyzer {
+	cfg := projectConfig(opts.Root)
+	return func(opts analyze.Options) analyze.Analyzer { return newAnalyzer(cfg, opts) }
+}
+
+// projectConfig is the tsconfig.json at root; an unreadable one maps no
+// aliases.
+func projectConfig(root string) tsconfig {
+	cfg, err := readTSConfig(root)
 	if err != nil {
-		cfg = tsconfig{}
+		return tsconfig{}
 	}
+	return cfg
+}
+
+// newAnalyzer returns an analyzer that maps specifiers with cfg.
+func newAnalyzer(cfg tsconfig, opts analyze.Options) *analyzer {
 	return &analyzer{
 		config:   cfg,
 		prefixes: opts.InternalPrefixes,

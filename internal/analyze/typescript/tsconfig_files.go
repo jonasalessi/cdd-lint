@@ -13,9 +13,6 @@ import (
 // tsconfigName is the compiler configuration read from the project root.
 const tsconfigName = "tsconfig.json"
 
-// maxExtendsDepth bounds a chain of extends, so a cycle ends.
-const maxExtendsDepth = 8
-
 // errNotJSON is a configuration file that does not parse, even after
 // comments and trailing commas are removed.
 var errNotJSON = errors.New("tsconfig does not parse")
@@ -69,7 +66,9 @@ func readTSConfig(root string) (tsconfig, error) {
 	if err != nil {
 		return tsconfig{}, err
 	}
-	return newTSConfig(root, settingsOf(doc, root, 0), referencedSettings(doc, root)), nil
+	chain := newChainReader()
+	own := chain.follow(file, func(string) (tsconfigDocument, error) { return doc, nil })
+	return newTSConfig(root, own, chain.referenced(doc, root)), nil
 }
 
 // readDocument decodes one configuration file.
@@ -102,56 +101,20 @@ func requireRegular(file string) error {
 	return nil
 }
 
-// settingsOf returns the settings of doc, read in dir, laid over those of
-// the files it extends, in order; depth is how many extends led to doc.
-func settingsOf(doc tsconfigDocument, dir string, depth int) pathSettings {
-	var s pathSettings
-	if depth < maxExtendsDepth {
-		for _, parent := range doc.Extends {
-			s = s.over(extendedSettings(dir, parent, depth+1))
-		}
+// extendedFile is the file an extends names: the name, or the name with
+// .json added when the name without it is not a file, as the compiler does.
+func extendedFile(name string) string {
+	if errors.Is(requireRegular(name), fs.ErrNotExist) && !strings.HasSuffix(name, ".json") {
+		return name + ".json"
 	}
-	return s.over(ownSettings(doc.CompilerOptions, dir))
-}
-
-// extendedSettings returns the settings of the file a relative extends
-// names from dir, adding .json when the name without it is not a file, as
-// the compiler does. A package, or a file that does not read, adds nothing.
-func extendedSettings(dir, parent string, depth int) pathSettings {
-	if !strings.HasPrefix(parent, "./") && !strings.HasPrefix(parent, "../") {
-		return pathSettings{}
-	}
-	file := filepath.Join(dir, filepath.FromSlash(parent))
-	doc, err := readDocument(file)
-	if errors.Is(err, fs.ErrNotExist) && !strings.HasSuffix(file, ".json") {
-		file += ".json"
-		doc, err = readDocument(file)
-	}
-	if err != nil {
-		return pathSettings{}
-	}
-	return settingsOf(doc, filepath.Dir(file), depth)
-}
-
-// referencedSettings returns the settings of each configuration that doc,
-// read in dir, references. A reference that does not read adds nothing.
-func referencedSettings(doc tsconfigDocument, dir string) []pathSettings {
-	var out []pathSettings
-	for _, ref := range doc.References {
-		file := referencedFile(dir, ref.Path)
-		if referenced, err := readDocument(file); err == nil {
-			out = append(out, settingsOf(referenced, filepath.Dir(file), 0))
-		}
-	}
-	return out
+	return name
 }
 
 // referencedFile is the configuration a project reference names: the file
 // itself, or tsconfig.json in the directory it names.
-func referencedFile(dir, ref string) string {
-	file := filepath.Join(dir, filepath.FromSlash(ref))
-	if info, err := os.Stat(file); err == nil && info.IsDir() {
-		return filepath.Join(file, tsconfigName)
+func referencedFile(name string) string {
+	if info, err := os.Stat(name); err == nil && info.IsDir() {
+		return filepath.Join(name, tsconfigName)
 	}
-	return file
+	return name
 }

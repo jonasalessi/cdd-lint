@@ -42,7 +42,7 @@ func measureWith(t *testing.T, yaml string, files map[string]string) run {
 	}
 	cfg, err := config.Parse(strings.NewReader(yaml))
 	require.NoError(t, err)
-	lang := analyze.Language{Spec: Spec(), NewAnalyzer: NewAnalyzer}
+	lang := analyze.Language{Spec: Spec(), NewAnalyzer: NewAnalyzer, NewRun: NewRun}
 	res, err := analyze.Run(t.Context(), analyze.Request{Root: dir, Config: cfg, Languages: []analyze.Language{lang}})
 	require.NoError(t, err)
 	return run{result: res}

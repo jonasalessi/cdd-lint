@@ -204,6 +204,9 @@ similar) that resolves to no file is not a doubt.
   `const h: Handler` gives no proof.
 - A package `extends` (`@tsconfig/node20/tsconfig.json`) is not followed,
   and a referenced configuration adds only its `paths`.
+- The root `tsconfig.json` leads to at most 256 configuration files
+  through `extends` and `references`; the rest add nothing. An `extends`
+  that leads back to a file of its own chain adds nothing either.
 - The parent of a mixin call is not resolved.
 - The Deno and Bun standard libraries are not recognised: a URL import or
   a `bun:` import is third-party.
