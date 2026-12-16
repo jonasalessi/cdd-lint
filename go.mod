@@ -3,7 +3,7 @@ module github.com/jonasalessi/cdd-lint
 go 1.26.0
 
 require (
-	github.com/charmbracelet/huh v1.0.0
+	github.com/charmbracelet/huh v1.0.1
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/tree-sitter-grammars/tree-sitter-kotlin v1.1.0
