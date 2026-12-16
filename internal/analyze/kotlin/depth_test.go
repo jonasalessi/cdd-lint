@@ -19,7 +19,7 @@ const deep = 4000
 // deepBudget is how long measuring one deeply nested file may take. The
 // rules read what encloses a node from the walk, so the time grows with the
 // number of nodes, not with how deep they sit.
-const deepBudget = 5 * time.Second
+const deepBudget = 2 * time.Second
 
 // measureDeep measures the function f whose body is body within
 // deepBudget, and returns the outside-types unit and the whole result.
@@ -42,31 +42,34 @@ func nest(opening, inner, closing string) string {
 	return strings.Repeat(opening, deep) + inner + strings.Repeat(closing, deep)
 }
 
+// flatLoops is n loops side by side.
+func flatLoops(n int) string {
+	return strings.Repeat("while (x > 0) { }\n", n)
+}
+
 func TestDeeplyNestedLoopsEachNestOnce(t *testing.T) {
-	u, _ := measureDeep(t, nest("while (x > 0) {\n", "", "}\n"))
-	assert.Equal(t, deep, count(u, config.ItemLoop))
-	assert.Equal(t, deep-1, count(u, config.ItemNestedLoop))
+	u, _ := measureDeep(t, nest("while (x > 0) {\n", flatLoops(100)+strings.Repeat("val v = 1\n", 1000), "}\n"))
+	assert.Equal(t, deep+100, count(u, config.ItemLoop))
+	assert.Equal(t, deep-1+100, count(u, config.ItemNestedLoop))
+	assert.Equal(t, 1000, count(u, config.ItemLocalVariable))
 }
 
 func TestLoopUnderDeeplyNestedWhenArmsIsNested(t *testing.T) {
-	u, _ := measureDeep(
-		t,
-		"while (x > 0) {\n"+nest("when (x) { 1 -> {\n", "while (x > 0) { }\n", "} else -> { } }\n")+"}",
-	)
+	u, _ := measureDeep(t, "while (x > 0) {\n"+nest("when (x) { 1 -> {\n", flatLoops(1), "} else -> { } }\n")+"}")
 	assert.Equal(t, 2, count(u, config.ItemLoop))
 	assert.Equal(t, 1, count(u, config.ItemNestedLoop))
 	assert.Equal(t, 2*deep, count(u, config.ItemSwitchCase))
 }
 
-func TestLoopUnderDeeplyNestedLambdasIsOneDoubt(t *testing.T) {
-	u, res := measureDeep(t, "while (x > 0) {\n"+nest("run {\n", "while (x > 0) { }\n", "}\n")+"}")
-	assert.Equal(t, 2, count(u, config.ItemLoop))
+func TestLoopsUnderDeeplyNestedLambdasAreDoubts(t *testing.T) {
+	u, res := measureDeep(t, "while (x > 0) {\n"+nest("run {\n", flatLoops(100), "}\n")+"}")
+	assert.Equal(t, 101, count(u, config.ItemLoop))
 	assert.Zero(t, count(u, config.ItemNestedLoop))
-	assert.Len(t, res.Doubts, 1)
+	assert.Len(t, res.Doubts, 100)
 }
 
 func TestDeeplyNestedTrailingLambdasEachCount(t *testing.T) {
-	u, _ := measureDeep(t, nest("g(x) {\n", "x\n", "}\n"))
+	u, _ := measureDeep(t, nest("repeat(x) {\n", "x\n", "}\n"))
 	assert.Equal(t, deep, count(u, config.ItemFunctionArgument))
 }
 
@@ -74,15 +77,36 @@ func TestLongElseIfChainCountsEachBranch(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("if (x == 0) { }\n")
 	for i := range deep - 1 {
-		b.WriteString("else if (x == " + strings.Repeat("1", i%5+1) + ") { }\n")
+		b.WriteString("else if (x == " + strings.Repeat("1", i%5+1) + ") { while (x > 0) { } }\n")
 	}
 	b.WriteString("else { }")
 	u, _ := measureDeep(t, b.String())
 	assert.Equal(t, deep+1, count(u, config.ItemConditionalBranch))
+	assert.Equal(t, deep-1, count(u, config.ItemLoop))
+	assert.Zero(t, count(u, config.ItemNestedLoop))
 }
 
-func TestPropertiesUnderDeeplyNestedIfsCount(t *testing.T) {
-	u, _ := measureDeep(t, nest("if (x > 0) {\n", strings.Repeat("val v = 1\n", 100), "}\n"))
-	assert.Equal(t, 100, count(u, config.ItemLocalVariable))
-	assert.Equal(t, deep, count(u, config.ItemConditionalBranch))
+// TestCollectStopsWhenTheRunEndsDuringTheWalk returns the run's error and
+// no facts when the context ends after the parse.
+func TestCollectStopsWhenTheRunEndsDuringTheWalk(t *testing.T) {
+	src := "fun f(x: Int) {\n" + nest("run {\n", flatLoops(1), "}\n") + "}\n"
+	in := analyze.CollectInput{Path: inlinePath, Src: []byte(src), Full: true}
+	facts, err := newTestAnalyzer(t).Collect(&endsAfterParse{Context: t.Context()}, in)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, facts.Private)
+}
+
+// endsAfterParse is a run whose context ends once the parse has looked at
+// it: Err is nil on the first call and context.Canceled from then on.
+type endsAfterParse struct {
+	context.Context
+	looked bool
+}
+
+func (c *endsAfterParse) Err() error {
+	if !c.looked {
+		c.looked = true
+		return nil
+	}
+	return context.Canceled
 }
