@@ -53,7 +53,8 @@ func collectFile(ctx context.Context, g *grammar, top *topLevel, cursor *ts.Tree
 // newCollector builds the rules of one file around one ledger and one set
 // of local scopes.
 func newCollector(ctx context.Context, g *grammar, top *topLevel, cursor *ts.TreeCursor) *collector {
-	l, scopes, skip, at := &ledger{path: top.path}, newLocalScopes(), map[uintptr]bool{}, &place{}
+	l, scopes, skip := &ledger{path: top.path}, newLocalScopes(), map[uintptr]bool{}
+	at := &place{scopes: scopes}
 	refs := &references{g: g, src: top.src, module: top.module, scopes: scopes, place: at, skip: skip, ledger: l}
 	pending := &pendingArguments{module: top.module, scopes: scopes, place: at, ledger: l}
 	c := &collector{

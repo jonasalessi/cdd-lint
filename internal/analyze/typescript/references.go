@@ -90,8 +90,9 @@ func (r *references) hold(ref nameRef, typeSpace bool) {
 // settle keeps every mention of the statement that no local declaration
 // hides, and forgets them all.
 func (r *references) settle() {
+	view := r.scopes.sweep()
 	for i := range r.pending {
-		if !r.isLocal(&r.pending[i]) {
+		if !isLocal(view, &r.pending[i]) {
 			r.ledger.keepRef(r.pending[i].ref)
 		}
 	}
@@ -100,11 +101,11 @@ func (r *references) settle() {
 
 // isLocal reports whether a local declaration binds the mentioned name in
 // its namespace. A qualified mention is hidden when its qualifier is.
-func (r *references) isLocal(p *pendingRef) bool {
+func isLocal(view *scopeSweep, p *pendingRef) bool {
 	if p.typeSpace && p.ref.member == "" {
-		_, ok := r.scopes.localType(p.chain, p.ref.name)
+		_, ok := view.localType(p.chain, p.ref.name)
 		return ok
 	}
-	_, ok := r.scopes.value(p.chain, p.ref.name)
+	_, ok := view.value(p.chain, p.ref.name)
 	return ok
 }

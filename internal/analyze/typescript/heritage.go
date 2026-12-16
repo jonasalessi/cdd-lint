@@ -73,16 +73,17 @@ func (h *inheritance) hold(ref nameRef) {
 
 // settle classifies every parent of the statement and forgets them all.
 func (h *inheritance) settle() {
+	view := h.scopes.sweep()
 	for i := range h.pending {
-		h.settleParent(&h.pending[i])
+		h.settleParent(view, &h.pending[i])
 	}
 	h.pending = nil
 }
 
 // settleParent counts the extends of a local class here, and leaves a
 // module-level parent to Resolve.
-func (h *inheritance) settleParent(p *pendingRef) {
-	if b, ok := h.scopes.value(p.chain, p.ref.name); ok {
+func (h *inheritance) settleParent(view *scopeSweep, p *pendingRef) {
+	if b, ok := view.value(p.chain, p.ref.name); ok {
 		if b.kind == bindingType && p.ref.member == "" {
 			h.ledger.occur(config.ItemInheritance, p.ref.at)
 		}
