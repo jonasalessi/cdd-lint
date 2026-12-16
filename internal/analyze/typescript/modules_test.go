@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -13,6 +14,14 @@ import (
 // usesOrder is src/a.ts naming the type Order imported from spec.
 func usesOrder(spec string) string {
 	return "import { Order } from \"" + spec + "\";\nexport function f(o: Order) { return o; }\n"
+}
+
+func TestSpecifierIsNotLookedUpOnceTheContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	r := &moduleResolver{ctx: ctx}
+	assert.Equal(t, originThirdParty, r.location("src/a.ts", "lodash").origin)
+	cancel()
+	assert.Equal(t, location{spec: "lodash", origin: originMissing}, r.location("src/a.ts", "lodash"))
 }
 
 func TestProjectSpecifierFormsResolve(t *testing.T) {

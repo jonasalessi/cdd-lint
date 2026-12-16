@@ -1,8 +1,10 @@
 package typescript
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -90,18 +92,42 @@ func TestAliasPrefixesStripOnlyATrailingStar(t *testing.T) {
 
 func TestInternalPrefixMatchesWholeSegments(t *testing.T) {
 	prefixes := []string{"/", "@app/", "@lib"}
-	got, ok := prefixCandidates(prefixes, "@app/models/order")
+	got, ok := newInternalPrefixes(prefixes).candidates("@app/models/order")
 	assert.True(t, ok)
 	assert.Equal(t, []string{"models/order", "src/models/order"}, got)
-	got, _ = prefixCandidates(prefixes, "@lib")
+	got, _ = newInternalPrefixes(prefixes).candidates("@lib")
 	assert.Equal(t, []string{".", "src"}, got)
-	_, ok = prefixCandidates(prefixes, "@appx/y")
+	_, ok = newInternalPrefixes(prefixes).candidates("@appx/y")
 	assert.False(t, ok)
-	_, ok = prefixCandidates(prefixes, "lodash")
+	_, ok = newInternalPrefixes(prefixes).candidates("lodash")
 	assert.False(t, ok, `"/" is no prefix`)
 }
 
 func TestShortestInternalPrefixWins(t *testing.T) {
-	got, _ := prefixCandidates([]string{"@app/", "@app/models/"}, "@app/models/order")
+	got, _ := newInternalPrefixes([]string{"@app/", "@app/models/"}).candidates("@app/models/order")
 	assert.Equal(t, []string{"models/order", "src/models/order"}, got)
+}
+
+func TestManyAliasesMatchManySpecifiersQuickly(t *testing.T) {
+	paths := make(map[string][]string, 200_000)
+	for i := range 200_000 {
+		paths[fmt.Sprintf("@p%d/*", i)] = []string{fmt.Sprintf("p%d/*", i)}
+	}
+	cfg := pathsConfig(paths)
+	done := make(chan int, 1)
+	go func() {
+		matched := 0
+		for i := range 20_000 {
+			if _, ok := cfg.aliasCandidates(fmt.Sprintf("@p%d/x", i*i)); ok {
+				matched++
+			}
+		}
+		done <- matched
+	}()
+	select {
+	case matched := <-done:
+		assert.Equal(t, 448, matched, "the squares below 200,000")
+	case <-time.After(5 * time.Second):
+		t.Fatal("matching 20,000 specifiers against 200,000 paths entries did not end")
+	}
 }

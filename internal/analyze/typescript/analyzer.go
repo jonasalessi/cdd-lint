@@ -16,7 +16,7 @@ import (
 // and closes it when the worker exits.
 type analyzer struct {
 	config   tsconfig
-	prefixes []string
+	prefixes internalPrefixes
 	grammars *grammars
 	parser   *ts.Parser
 	cursor   *ts.TreeCursor
@@ -53,7 +53,7 @@ func projectConfig(root string) tsconfig {
 func newAnalyzer(cfg tsconfig, opts analyze.Options) *analyzer {
 	return &analyzer{
 		config:   cfg,
-		prefixes: opts.InternalPrefixes,
+		prefixes: newInternalPrefixes(opts.InternalPrefixes),
 		grammars: sharedGrammars(),
 		parser:   ts.NewParser(),
 	}
@@ -115,7 +115,7 @@ func (a *analyzer) Resolve(
 	if !ok {
 		return analyze.FileResult{}, nil
 	}
-	modules := &moduleResolver{table: rc.Table, config: a.config, prefixes: a.prefixes}
+	modules := &moduleResolver{ctx: ctx, table: rc.Table, config: a.config, prefixes: a.prefixes}
 	exports := newExportResolver(ctx, rc.Table, modules)
 	result := newFileResolver(ff, rc.Mode, exports).resolve()
 	if err := ctx.Err(); err != nil {

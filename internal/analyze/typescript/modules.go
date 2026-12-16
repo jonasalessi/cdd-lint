@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"context"
 	"path"
 	"strings"
 
@@ -40,14 +41,20 @@ func (m location) identity() location {
 
 // moduleResolver maps import specifiers onto project files: relative
 // paths, tsconfig paths and baseUrl, and the configured internal prefixes.
+// It serves one Resolve, which ctx bounds.
 type moduleResolver struct {
+	ctx      context.Context
 	table    *analyze.Table
 	config   tsconfig
-	prefixes []string
+	prefixes internalPrefixes
 }
 
-// location returns where spec leads from the file from.
+// location returns where spec leads from the file from. Once ctx ends,
+// spec is not looked up and is missing.
 func (r *moduleResolver) location(from, spec string) location {
+	if r.ctx.Err() != nil {
+		return location{spec: spec, origin: originMissing}
+	}
 	scope, origin := r.locate(from, spec)
 	return location{spec: spec, scope: scope, origin: origin}
 }
@@ -78,7 +85,7 @@ func (r *moduleResolver) internalCandidates(from, spec string) ([]string, bool) 
 	if candidates, ok := r.config.aliasCandidates(spec); ok {
 		return candidates, true
 	}
-	return prefixCandidates(r.prefixes, spec)
+	return r.prefixes.candidates(spec)
 }
 
 // probeInternal returns the first candidate that is a project file. An
@@ -122,21 +129,6 @@ func relativeTo(from, spec string) string {
 		return path.Clean(rooted)
 	}
 	return path.Clean(path.Join(path.Dir(from), spec))
-}
-
-// prefixCandidates returns the paths an import under a configured internal
-// prefix may stand for: the rest of the specifier from the root and from
-// src/. It reports false when no prefix matches.
-func prefixCandidates(prefixes []string, spec string) ([]string, bool) {
-	for _, prefix := range prefixes {
-		base := strings.TrimSuffix(prefix, "/")
-		if base == "" || (spec != base && !strings.HasPrefix(spec, base+"/")) {
-			continue
-		}
-		rest := strings.TrimPrefix(strings.TrimPrefix(spec, base), "/")
-		return []string{path.Clean(rest), path.Join(sourceDir, rest)}, true
-	}
-	return nil, false
 }
 
 // sourceDir is the conventional source folder an internal prefix may map

@@ -150,7 +150,7 @@ func TestTSConfigExtendsOverTheSizeCapAddsNothing(t *testing.T) {
 	write(t, dir, tsconfigName, `{"extends": ["./base.json", "./base"], "compilerOptions": {"baseUrl": "."}}`)
 	cfg, err := readTSConfig(dir)
 	require.NoError(t, err)
-	assert.Empty(t, cfg.aliases, "a file past the cap is read like an unreadable one")
+	assert.Empty(t, cfg.aliasPrefixes(), "a file past the cap is read like an unreadable one")
 	assert.Equal(t, ".", cfg.baseURL)
 }
 
@@ -219,7 +219,7 @@ func extendsChain(files int) map[string]string {
 
 func TestTSConfigReadsAtMostMaxDocumentsFiles(t *testing.T) {
 	assert.Equal(t, []string{"@far/"}, configOf(t, extendsChain(maxDocuments)).aliasPrefixes())
-	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliases, "the file past the cap is not read")
+	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliasPrefixes(), "the file past the cap is not read")
 }
 
 func TestTSConfigCountsAFileTwoNamesExtendOnce(t *testing.T) {
