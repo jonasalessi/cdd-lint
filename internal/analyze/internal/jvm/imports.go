@@ -17,10 +17,12 @@ type importAudit struct {
 
 // facts returns the doubts and sightings of the file's imports: an internal
 // import that resolves to nothing is a doubt, and an import of a project
-// type's member names a project function.
+// type's member names a project function. It stops once the run ends.
 func (a importAudit) facts(f *File, path string) (doubts []analyze.Doubt, sightings []analyze.Sighting) {
 	for _, imp := range f.Imports {
 		switch {
+		case a.stopped():
+			return doubts, sightings
 		case a.unresolved(imp):
 			doubts = append(doubts, unresolvedDoubt(imp, path))
 		case a.importsMember(imp):

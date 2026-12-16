@@ -1,6 +1,10 @@
 package jvm
 
-import "github.com/jonasalessi/cdd-lint/internal/analyze"
+import (
+	"context"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+)
 
 // importIndex holds the type imports of one file: the path each single-type
 // import binds, by the name it binds, and the packages and types whose
@@ -11,11 +15,13 @@ type importIndex struct {
 }
 
 // indexImports indexes the type imports among imports, asking table which
-// single imports name a type.
-func indexImports(imports []Import, table *analyze.Table) importIndex {
+// single imports name a type. It stops once ctx ends.
+func indexImports(ctx context.Context, imports []Import, table *analyze.Table) importIndex {
 	ix := importIndex{single: map[string]string{}}
 	for _, imp := range imports {
 		switch {
+		case ctx.Err() != nil:
+			return ix
 		case imp.OnDemand:
 			ix.onDemand = append(ix.onDemand, imp.Path)
 		case bindsType(imp, table):
