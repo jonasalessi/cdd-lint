@@ -5,20 +5,22 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // Load reads and parses the file at path. A missing file wraps
-// os.ErrNotExist so callers can tell it apart from a malformed one.
+// os.ErrNotExist so callers can tell it apart from a malformed one;
+// anything but a regular file, or one over regularfile.MaxSize, is refused
+// unread.
 func Load(path string) (*Config, error) {
-	f, err := os.Open(path)
+	data, err := regularfile.Read(path)
 	if err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	defer f.Close()
-	cfg, err := Parse(f)
+	cfg, err := Parse(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("config: %s: %w", path, err)
 	}
