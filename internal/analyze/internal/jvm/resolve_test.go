@@ -1,6 +1,7 @@
 package jvm
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -84,6 +85,22 @@ func TestFactsWithoutAFileHaveNoUnits(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Empty(t, res.Units)
+}
+
+func TestResolveStopsOnceItsContextEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f := &File{Package: "com.acme", Segments: []*Segment{segment("A", typeRef("String"))}}
+
+	res, err := Resolve(
+		ctx,
+		analyze.Facts{Path: "A.java", Private: f},
+		analyze.ResolveContext{Mode: config.UnitType},
+		testPlatform,
+	)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, res.Units, "a resolve cut short reports nothing")
 }
 
 func TestDefaultAndImportedTypesResolveOutsideTheProject(t *testing.T) {
