@@ -1,6 +1,8 @@
 package java
 
 import (
+	"slices"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
@@ -16,7 +18,7 @@ const inferredType = "var"
 // `extends` or `implements`. A segment of a qualified name is read with the
 // whole name, and a type parameter's own name declares it.
 func typeName(c *collector, n *ts.Node) {
-	if isPartOfAName(c.g, n) {
+	if c.parts.take(n) {
 		return
 	}
 	if name := c.Text(n); name != inferredType {
@@ -24,73 +26,90 @@ func typeName(c *collector, n *ts.Node) {
 	}
 }
 
-// isPartOfAName reports whether a type identifier is a segment of a
-// qualified name or the name a type parameter declares.
-func isPartOfAName(g *grammar, n *ts.Node) bool {
-	parent := n.Parent()
-	switch g.kindOf(parent) {
-	case kindScopedTypeIdentifier:
-		return true
-	case kindTypeParameter:
-		first := treesitter.FirstNamedChild(parent)
-		return first != nil && first.Id() == n.Id()
-	default:
-		return false
-	}
-}
-
 // qualifiedTypeName records a type written with its qualifier, such as
 // `Outer.Inner` or an inline `com.acme.Money`, once for the outermost name.
+// Its type identifiers are segments, not names of their own.
 func qualifiedTypeName(c *collector, n *ts.Node) {
-	if c.g.kindOf(n.Parent()) != kindScopedTypeIdentifier {
-		c.Ref(c.segments(n, nil), jvm.FormType, treesitter.SpanOf(n))
+	c.parts.push(c.g, treesitter.NamedChildren(n))
+	if !c.qualifiers.Outermost(n, treesitter.FirstNamedChild(n)) {
+		return
+	}
+	if names := c.segments(n); len(names) > 0 {
+		c.Ref(names, jvm.FormType, treesitter.SpanOf(n))
 	}
 }
 
-// segments appends the simple names of a qualified name to out, in order.
-func (c *collector) segments(n *ts.Node, out []string) []string {
-	switch c.g.kindOf(n) {
-	case kindScopedTypeIdentifier, kindScopedIdentifier:
-		for _, child := range treesitter.NamedChildren(n) {
-			part := child
-			out = c.segments(&part, out)
-		}
-		return out
-	case kindTypeIdentifier, kindIdentifier:
-		return append(out, c.Text(n))
-	default:
-		return out
+// segments returns the simple names of a qualified name in order, nil when
+// it has more than jvm.MaxChainSegments of them. It reads the name from its
+// outermost qualifier in.
+func (c *collector) segments(n *ts.Node) []string {
+	var names []string
+	for c.isQualifiedName(n) && len(names) <= jvm.MaxChainSegments {
+		names = c.namesAfterQualifier(names, n)
+		n = treesitter.FirstNamedChild(n)
 	}
+	if c.isSimpleName(n) {
+		names = append(names, c.Text(n))
+	}
+	if len(names) > jvm.MaxChainSegments {
+		return nil
+	}
+	slices.Reverse(names)
+	return names
+}
+
+// namesAfterQualifier appends the simple names that follow the qualifier of
+// the qualified name n to names, last first.
+func (c *collector) namesAfterQualifier(names []string, n *ts.Node) []string {
+	for i := n.NamedChildCount(); i > 1; i-- {
+		if part := n.NamedChild(i - 1); c.isSimpleName(part) {
+			names = append(names, c.Text(part))
+		}
+	}
+	return names
+}
+
+// isQualifiedName reports whether n is a name with a qualifier.
+func (c *collector) isQualifiedName(n *ts.Node) bool {
+	k := c.g.kindOf(n)
+	return k == kindScopedTypeIdentifier || k == kindScopedIdentifier
+}
+
+// isSimpleName reports whether n is a name without a qualifier.
+func (c *collector) isSimpleName(n *ts.Node) bool {
+	k := c.g.kindOf(n)
+	return k == kindTypeIdentifier || k == kindIdentifier
 }
 
 // memberAccess records a member access on a name, such as `Plan.GOLD` or an
-// inline `com.acme.Plan.GOLD`, with every segment of the dotted name.
+// inline `com.acme.Plan.GOLD`, with every segment of the dotted name. The
+// outermost access of a chain reads it; the accesses inside add nothing.
 func memberAccess(c *collector, n *ts.Node) {
-	object := n.ChildByFieldId(c.g.fields.object)
-	if c.g.kindOf(object) != kindIdentifier {
+	if !c.chain.Outermost(n, n.ChildByFieldId(c.g.fields.object)) {
 		return
 	}
-	names, last := c.accessChain(n, []string{c.Text(object)})
-	c.Ref(names, jvm.FormExpression, spanFrom(object, last))
-}
-
-// accessChain appends the member names of the chain of accesses that starts
-// at n and returns them with the outermost access.
-func (c *collector) accessChain(n *ts.Node, names []string) ([]string, *ts.Node) {
-	for {
-		names = append(names, c.Text(n.ChildByFieldId(c.g.fields.field)))
-		outer := n.Parent()
-		if c.g.kindOf(outer) != kindFieldAccess || !isObjectOf(c.g, n, outer) {
-			return names, n
-		}
-		n = outer
+	if names, head := c.accessChain(n); head != nil {
+		c.Ref(names, jvm.FormExpression, spanFrom(head, n))
 	}
 }
 
-// isObjectOf reports whether n is the object of the member access outer.
-func isObjectOf(g *grammar, n, outer *ts.Node) bool {
-	object := outer.ChildByFieldId(g.fields.object)
-	return object != nil && object.Id() == n.Id()
+// accessChain returns the segments of the dotted name that the chain of
+// accesses ending at outer spells, with the name it starts at. The head is
+// nil when the chain does not start at a name or has more than
+// jvm.MaxChainSegments segments.
+func (c *collector) accessChain(outer *ts.Node) ([]string, *ts.Node) {
+	var names []string
+	n := outer
+	for c.g.kindOf(n) == kindFieldAccess && len(names) < jvm.MaxChainSegments {
+		names = append(names, c.Text(n.ChildByFieldId(c.g.fields.field)))
+		n = n.ChildByFieldId(c.g.fields.object)
+	}
+	if c.g.kindOf(n) != kindIdentifier || len(names) == jvm.MaxChainSegments {
+		return nil, nil
+	}
+	names = append(names, c.Text(n))
+	slices.Reverse(names)
+	return names, n
 }
 
 // methodReferenceQualifier records the name before `::` when it is a plain
@@ -104,7 +123,7 @@ func methodReferenceQualifier(c *collector, n *ts.Node) {
 // annotationName records the type an annotation names.
 func annotationName(c *collector, n *ts.Node) {
 	if name := n.ChildByFieldId(c.g.fields.name); name != nil {
-		c.Ref(c.segments(name, nil), jvm.FormType, treesitter.SpanOf(name))
+		c.Ref(c.segments(name), jvm.FormType, treesitter.SpanOf(name))
 	}
 }
 

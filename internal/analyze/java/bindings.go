@@ -14,10 +14,12 @@ func localType(c *collector, n *ts.Node) {
 	}
 }
 
-// typeParameter binds a type parameter, which names no project type.
+// typeParameter binds a type parameter, which names no project type, so its
+// own name is no reference.
 func typeParameter(c *collector, n *ts.Node) {
 	if name := treesitter.FirstNamedChild(n); name != nil {
 		c.Seg.Local.Add(c.Text(name))
+		c.parts.push(c.g, []ts.Node{*name})
 	}
 }
 

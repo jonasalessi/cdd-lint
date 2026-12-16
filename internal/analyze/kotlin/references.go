@@ -1,6 +1,8 @@
 package kotlin
 
 import (
+	"slices"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
@@ -35,30 +37,53 @@ func (c *collector) typeRef(n *ts.Node) (jvm.Ref, bool) {
 
 // navigation counts a safe call and records a member access on a name, such
 // as `Plan.GOLD`, `Money::of` or an inline `com.acme.Plan.GOLD`, with every
-// segment of the dotted name.
+// segment of the dotted name. The outermost access of a chain reads it; the
+// accesses inside add nothing more than their safe calls.
 func navigation(c *collector, n *ts.Node) {
 	safeCall(c, n)
-	head := treesitter.FirstNamedChild(n)
-	if c.g.kindOf(head) != kindIdentifier {
+	if !c.chain.Outermost(n, treesitter.FirstNamedChild(n)) {
 		return
 	}
-	names, last := c.accessChain(n, []string{c.Text(head)})
-	c.Ref(names, jvm.FormExpression, spanFrom(head, last))
+	if name, ok := c.accessChain(n); ok {
+		c.Ref(name.segments, jvm.FormExpression, spanFrom(name.head, name.end))
+	}
 }
 
-// accessChain appends the member names of the chain of plain `.` accesses
-// that starts at n and returns them with the outermost access. A `?.` or a
-// `::` ends the dotted name.
-func (c *collector) accessChain(n *ts.Node, names []string) ([]string, *ts.Node) {
-	for c.isPlainAccess(n) {
-		names = append(names, c.Text(memberOf(n)))
-		outer := n.Parent()
-		if c.g.kindOf(outer) != kindNavigationExpression || treesitter.FirstNamedChild(outer).Id() != n.Id() {
-			return names, n
-		}
-		n = outer
+// dottedName is the plain dotted name a chain of accesses starts with: its
+// segments, the name it starts at and the access it ends at.
+type dottedName struct {
+	segments  []string
+	head, end *ts.Node
+}
+
+// accessChain returns the dotted name the chain of accesses ending at outer
+// starts with, false when the chain does not start at a name or has more
+// than jvm.MaxChainSegments segments.
+func (c *collector) accessChain(outer *ts.Node) (dottedName, bool) {
+	name := dottedName{end: outer}
+	n, accesses := outer, 0
+	for ; c.g.kindOf(n) == kindNavigationExpression && accesses < jvm.MaxChainSegments; accesses++ {
+		c.readAccess(&name, n)
+		n = treesitter.FirstNamedChild(n)
 	}
-	return names, n
+	if c.g.kindOf(n) != kindIdentifier || accesses == jvm.MaxChainSegments {
+		return dottedName{}, false
+	}
+	name.segments = append(name.segments, c.Text(n))
+	slices.Reverse(name.segments)
+	name.head = n
+	return name, true
+}
+
+// readAccess adds the member of a plain `.` access to name, which is read
+// from the outermost access in. A `?.` or a `::` ends the dotted name, so it
+// drops what the accesses around it added.
+func (c *collector) readAccess(name *dottedName, n *ts.Node) {
+	if c.isPlainAccess(n) {
+		name.segments = append(name.segments, c.Text(memberOf(n)))
+		return
+	}
+	name.segments, name.end = name.segments[:0], n
 }
 
 // isPlainAccess reports whether a navigation is a plain `.` access.
