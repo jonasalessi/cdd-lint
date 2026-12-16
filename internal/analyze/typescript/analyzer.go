@@ -116,7 +116,7 @@ func (a *analyzer) Resolve(
 		return analyze.FileResult{}, nil
 	}
 	modules := &moduleResolver{table: rc.Table, config: a.config, prefixes: a.prefixes}
-	exports := newExportResolver(rc.Table, modules)
+	exports := newExportResolver(ctx, rc.Table, modules)
 	result := newFileResolver(ff, rc.Mode, exports).resolve()
 	if err := ctx.Err(); err != nil {
 		return analyze.FileResult{}, err
