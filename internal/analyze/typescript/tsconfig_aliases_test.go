@@ -101,6 +101,8 @@ func TestInternalPrefixMatchesWholeSegments(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = newInternalPrefixes(prefixes).candidates("lodash")
 	assert.False(t, ok, `"/" is no prefix`)
+	_, ok = newInternalPrefixes(prefixes).candidates("@a")
+	assert.False(t, ok, "every prefix is longer than the specifier")
 }
 
 func TestShortestInternalPrefixWins(t *testing.T) {
