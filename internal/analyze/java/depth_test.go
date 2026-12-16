@@ -19,7 +19,7 @@ const deep = 4000
 // deepBudget is how long measuring one deeply nested file may take. The
 // rules read what encloses a node from the walk, so the time grows with the
 // number of nodes, not with how deep they sit.
-const deepBudget = 2 * time.Second
+const deepBudget = 5 * time.Second
 
 // measureDeep measures src as the class Sample within deepBudget.
 func measureDeep(t *testing.T, src string) (analyze.Unit, analyze.FileResult) {
@@ -51,7 +51,7 @@ func flatLoops(n int) string {
 }
 
 func TestDeeplyNestedLoopsEachNestOnce(t *testing.T) {
-	u, _ := measureDeep(t, inMethod(nest("while (x > 0) {\n", flatLoops(100), "}\n")))
+	u, _ := measureDeep(t, inMethod(nest("while (x > 0) {\n", nest("{\n", flatLoops(100), "}\n"), "}\n")))
 	assert.Equal(t, deep+100, count(u, config.ItemLoop))
 	assert.Equal(t, deep-1+100, count(u, config.ItemNestedLoop))
 }

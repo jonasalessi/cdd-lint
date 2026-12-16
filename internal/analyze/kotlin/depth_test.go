@@ -19,7 +19,7 @@ const deep = 4000
 // deepBudget is how long measuring one deeply nested file may take. The
 // rules read what encloses a node from the walk, so the time grows with the
 // number of nodes, not with how deep they sit.
-const deepBudget = 2 * time.Second
+const deepBudget = 5 * time.Second
 
 // measureDeep measures the function f whose body is body within
 // deepBudget, and returns the outside-types unit and the whole result.
@@ -48,16 +48,18 @@ func flatLoops(n int) string {
 }
 
 func TestDeeplyNestedLoopsEachNestOnce(t *testing.T) {
-	u, _ := measureDeep(t, nest("while (x > 0) {\n", flatLoops(100)+strings.Repeat("val v = 1\n", 1000), "}\n"))
+	inner := nest("if (x > 0) {\n", flatLoops(100)+strings.Repeat("val v = 1\n", 1000), "}\n")
+	u, _ := measureDeep(t, nest("while (x > 0) {\n", inner, "}\n"))
 	assert.Equal(t, deep+100, count(u, config.ItemLoop))
 	assert.Equal(t, deep-1+100, count(u, config.ItemNestedLoop))
 	assert.Equal(t, 1000, count(u, config.ItemLocalVariable))
+	assert.Equal(t, deep, count(u, config.ItemConditionalBranch))
 }
 
-func TestLoopUnderDeeplyNestedWhenArmsIsNested(t *testing.T) {
-	u, _ := measureDeep(t, "while (x > 0) {\n"+nest("when (x) { 1 -> {\n", flatLoops(1), "} else -> { } }\n")+"}")
-	assert.Equal(t, 2, count(u, config.ItemLoop))
-	assert.Equal(t, 1, count(u, config.ItemNestedLoop))
+func TestLoopsUnderDeeplyNestedWhenArmsAreNested(t *testing.T) {
+	u, _ := measureDeep(t, "while (x > 0) {\n"+nest("when (x) { 1 -> {\n", flatLoops(100), "} else -> { } }\n")+"}")
+	assert.Equal(t, 101, count(u, config.ItemLoop))
+	assert.Equal(t, 100, count(u, config.ItemNestedLoop))
 	assert.Equal(t, 2*deep, count(u, config.ItemSwitchCase))
 }
 

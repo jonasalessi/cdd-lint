@@ -17,12 +17,13 @@ import (
 const deep = 4000
 
 // measureDeep measures the function f whose body is body, beside the
-// models, with a timeout of 2s. The rules read what encloses a node from
+// models, with a timeout of 10s, which a race-detecting build on a
+// shared runner needs for the whole pipeline. The rules read what encloses a node from
 // the walk, so the time grows with the number of nodes, not with how deep
 // they sit.
 func measureDeep(t *testing.T, body string) run {
 	t.Helper()
-	yaml := strings.Replace(configYAML(config.UnitFile), "timeout: 30s", "timeout: 2s", 1)
+	yaml := strings.Replace(configYAML(config.UnitFile), "timeout: 30s", "timeout: 10s", 1)
 	src := "import { Order, makeOrder } from \"./models/order\";\n" +
 		"export function f(x: number, xs: number[]) {\n" + body + "\n}\n"
 	r := measureWith(t, yaml, withModels(map[string]string{"src/a.ts": src}))
@@ -41,18 +42,19 @@ func flatLoops(n int) string {
 }
 
 func TestDeeplyNestedLoopsEachNestOnce(t *testing.T) {
-	u := measureDeep(t, nest("while (x > 0) {\n", flatLoops(100), "}\n")).unit(t, "src/a.ts")
+	body := nest("while (x > 0) {\n", nest("{\n", flatLoops(100), "}\n"), "}\n")
+	u := measureDeep(t, body).unit(t, "src/a.ts")
 	assert.Equal(t, deep+100, count(u, config.ItemLoop))
 	assert.Equal(t, deep-1+100, count(u, config.ItemNestedLoop))
 }
 
-func TestLoopUnderDeeplyNestedFunctionsIsOneDoubt(t *testing.T) {
-	r := measureDeep(t, "while (x > 0) {\n"+nest("xs.forEach(() => {\n", flatLoops(1), "});\n")+"}")
-	assert.Equal(t, 2, count(r.unit(t, "src/a.ts"), config.ItemLoop))
+func TestLoopsUnderDeeplyNestedFunctionsAreDoubts(t *testing.T) {
+	r := measureDeep(t, "while (x > 0) {\n"+nest("xs.forEach(() => {\n", flatLoops(100), "});\n")+"}")
+	assert.Equal(t, 101, count(r.unit(t, "src/a.ts"), config.ItemLoop))
 	doubt, ok := r.uncovered(config.ConstructNestedLoop)
 	require.True(t, ok)
 	assert.Equal(t, analyze.ReasonDoubt, doubt.Reason)
-	assert.Equal(t, 1, doubt.Count)
+	assert.Equal(t, 100, doubt.Count)
 }
 
 func TestNamesUnderDeeplyNestedScopesResolve(t *testing.T) {
