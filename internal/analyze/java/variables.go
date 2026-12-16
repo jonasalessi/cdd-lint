@@ -10,7 +10,7 @@ import (
 // interface constant -- and binds its name. `int a, b;` is two.
 func variableDeclarator(c *collector, n *ts.Node) {
 	boundName(c, n)
-	switch c.g.kindOf(n.Parent()) {
+	switch kindAt(c.up.Up(1)) {
 	case kindLocalVariableDeclaration, kindFieldDeclaration, kindConstantDeclaration:
 		c.Add(config.ItemLocalVariable, n)
 	}
@@ -29,22 +29,18 @@ func resource(c *collector, n *ts.Node) {
 // is a field with a shorter spelling. Every other parameter stays 0.
 func formalParameter(c *collector, n *ts.Node) {
 	boundName(c, n)
-	if isRecordComponent(c.g, n) {
+	if isRecordComponent(c.g, c.up.Up(1), c.up.Up(2)) {
 		c.Add(config.ItemLocalVariable, n)
 	}
 }
 
-// isRecordComponent reports whether a formal parameter belongs to the
-// component list of a record.
-func isRecordComponent(g *grammar, n *ts.Node) bool {
-	list := n.Parent()
-	if list == nil {
+// isRecordComponent reports whether a formal parameter whose parent is
+// list and whose grandparent is owner belongs to the component list of a
+// record.
+func isRecordComponent(g *grammar, list, owner *frame) bool {
+	if list == nil || kindAt(owner) != kindRecordDeclaration {
 		return false
 	}
-	owner := list.Parent()
-	if g.kindOf(owner) != kindRecordDeclaration {
-		return false
-	}
-	components := owner.ChildByFieldId(g.fields.parameters)
-	return components != nil && components.Id() == list.Id()
+	components := owner.node.ChildByFieldId(g.fields.parameters)
+	return components != nil && components.Id() == list.node.Id()
 }

@@ -11,13 +11,14 @@ import (
 // operators and exception handlers of a statement.
 type branches struct {
 	g      *grammar
+	place  *place
 	ledger *ledger
 }
 
 // ifStatement counts an `if`, or the `if` of an `else if`.
 func (b *branches) ifStatement(n *ts.Node) {
 	construct := config.ConstructIf
-	if b.g.kindOf(n.Parent()) == kindElseClause {
+	if b.place.parent().kind == kindElseClause {
 		construct = config.ConstructElseIf
 	}
 	b.ledger.count(config.ItemConditionalBranch, construct, keyword(n))

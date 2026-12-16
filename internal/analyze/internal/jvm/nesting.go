@@ -21,13 +21,13 @@ const (
 	AcrossLambda
 )
 
-// Enclosed is the nesting of a loop another loop encloses, across a lambda
-// or not.
-func Enclosed(acrossLambda bool) Nesting {
-	if acrossLambda {
-		return AcrossLambda
+// InLambda returns the nesting of a loop in a lambda written where a loop
+// would nest as n: a loop around the lambda leaves the loop in it a doubt.
+func (n Nesting) InLambda() Nesting {
+	if n == NotNested {
+		return NotNested
 	}
-	return Nested
+	return AcrossLambda
 }
 
 // acrossLambdaQuestion is the doubt a loop across a lambda raises.

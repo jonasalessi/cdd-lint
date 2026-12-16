@@ -1,6 +1,8 @@
 package treesitter
 
 import (
+	"context"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -19,14 +21,89 @@ func TestWalkStaysInsideItsRoot(t *testing.T) {
 	cursor := root.Walk()
 	defer cursor.Close()
 	var kinds []string
-	Walk(cursor, fn, func(n *ts.Node) bool {
+	Walk(context.Background(), cursor, fn, func(n *ts.Node, _ Path[none]) (none, bool) {
 		kinds = append(kinds, n.Kind())
-		return true
+		return none{}, true
 	})
 	require.Equal(t, "function_declaration", kinds[0])
 	require.Contains(t, kinds, "return_statement")
 	require.NotContains(t, kinds, "class_declaration")
 	require.NotContains(t, kinds, "program")
+}
+
+// none is the frame of a walk that keeps nothing of the ancestors.
+type none struct{}
+
+// TestWalkHandsEachNodeTheFramesOfItsAncestors keeps the kind of every node
+// as its frame and checks each node receives the kinds of its ancestors up
+// to the root of the walk, its parent's last.
+func TestWalkHandsEachNodeTheFramesOfItsAncestors(t *testing.T) {
+	tree := parse(t, "class A {}\nfunction f(a: number) { if (a) { return [a]; } }\n")
+	fn := tree.RootNode().NamedChild(1)
+	cursor := fn.Walk()
+	defer cursor.Close()
+	Walk(context.Background(), cursor, fn, func(n *ts.Node, up Path[string]) (string, bool) {
+		require.Equal(t, ancestorKinds(n, fn), strings.Join(up, "/"), "ancestors of %s", n.Kind())
+		return n.Kind(), true
+	})
+}
+
+// ancestorKinds lists the kinds from root down to the parent of n, climbing
+// the tree the slow way.
+func ancestorKinds(n, root *ts.Node) string {
+	var kinds []string
+	for p := n; p.Id() != root.Id(); {
+		p = p.Parent()
+		kinds = append([]string{p.Kind()}, kinds...)
+	}
+	return strings.Join(kinds, "/")
+}
+
+func TestPathUp(t *testing.T) {
+	up := Path[string]{"root", "grandparent", "parent"}
+	require.Equal(t, "parent", *up.Up(1))
+	require.Equal(t, "grandparent", *up.Up(2))
+	require.Equal(t, "root", *up.Up(3))
+	require.Nil(t, up.Up(4), "above the root of the walk")
+	require.Nil(t, up.Up(0))
+	require.Nil(t, Path[string]{}.Up(1))
+}
+
+// TestWalkStopsOnceTheContextEnds visits nothing under a context that has
+// already ended, and stops within checkEvery nodes of one that ends during
+// the walk.
+func TestWalkStopsOnceTheContextEnds(t *testing.T) {
+	tree := parse(t, strings.Repeat("f(a, b);\n", checkEvery))
+	root := tree.RootNode()
+	cursor := root.Walk()
+	defer cursor.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	visited := 0
+	Walk(ctx, cursor, root, func(*ts.Node, Path[none]) (none, bool) {
+		visited++
+		if visited == 10 {
+			cancel()
+		}
+		return none{}, true
+	})
+	require.Equal(t, checkEvery, visited)
+
+	visited = 0
+	Walk(ctx, cursor, root, func(*ts.Node, Path[none]) (none, bool) { visited++; return none{}, true })
+	require.Zero(t, visited)
+}
+
+func TestChildBefore(t *testing.T) {
+	tree := parse(t, "if (x) {} else /* c */ {}\n")
+	ifStatement := tree.RootNode().NamedChild(0)
+	elseClause := ifStatement.ChildByFieldName("alternative")
+	body := elseClause.NamedChild(elseClause.NamedChildCount() - 1)
+	comment := ChildBefore(elseClause, body)
+	require.Equal(t, "comment", comment.Kind(), "extras are children too")
+	require.Equal(t, "else", ChildBefore(elseClause, comment).Kind())
+	require.Equal(t, "statement_block", ChildBefore(ifStatement, elseClause).Kind())
+	require.Nil(t, ChildBefore(ifStatement, ifStatement.Child(0)), "the first child")
+	require.Nil(t, ChildBefore(ifStatement, body), "a grandchild")
 }
 
 // TestWalkDoesNotDescendWhenAsked skips the subtree of a node whose visit
@@ -37,9 +114,9 @@ func TestWalkDoesNotDescendWhenAsked(t *testing.T) {
 	cursor := root.Walk()
 	defer cursor.Close()
 	var kinds []string
-	Walk(cursor, root, func(n *ts.Node) bool {
+	Walk(context.Background(), cursor, root, func(n *ts.Node, _ Path[none]) (none, bool) {
 		kinds = append(kinds, n.Kind())
-		return n.Kind() != "function_declaration"
+		return none{}, n.Kind() != "function_declaration"
 	})
 	require.NotContains(t, kinds, "return_statement")
 	require.Contains(t, kinds, "class_declaration")
@@ -55,7 +132,12 @@ func TestWalkReusesTheCursor(t *testing.T) {
 	for _, child := range NamedChildren(root) {
 		unit := child
 		visited := 0
-		Walk(cursor, &unit, func(*ts.Node) bool { visited++; return true })
+		Walk(
+			context.Background(),
+			cursor,
+			&unit,
+			func(*ts.Node, Path[none]) (none, bool) { visited++; return none{}, true },
+		)
 		require.Positive(t, visited)
 	}
 }

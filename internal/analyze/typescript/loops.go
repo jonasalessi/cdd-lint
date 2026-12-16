@@ -10,7 +10,7 @@ import (
 // loops counts each loop, and each loop nested in another loop of the same
 // function once more.
 type loops struct {
-	g      *grammar
+	place  *place
 	ledger *ledger
 }
 
@@ -30,7 +30,7 @@ const (
 func (l *loops) loop(n *ts.Node) {
 	at := keyword(n)
 	l.ledger.count(config.ItemLoop, config.ConstructLoop, at)
-	switch l.nestingOf(n) {
+	switch l.place.parent().loops {
 	case nestedInFunction:
 		l.ledger.count(config.ItemNestedLoop, config.ConstructNestedLoop, at)
 	case nestedAcrossFunction:
@@ -38,26 +38,24 @@ func (l *loops) loop(n *ts.Node) {
 	}
 }
 
-// nestingOf finds the innermost loop that encloses n and tells whether a
-// function boundary lies between them.
-func (l *loops) nestingOf(n *ts.Node) nesting {
-	crossed := false
-	for p := n.Parent(); p != nil; p = p.Parent() {
-		switch {
-		case l.isLoop(p) && crossed:
-			return nestedAcrossFunction
-		case l.isLoop(p):
-			return nestedInFunction
-		case l.isFunction(p):
-			crossed = true
-		}
+// loopsInside returns how a loop written directly inside a node of kind k
+// nests, given outer, how a loop written beside that node nests. The
+// innermost loop that encloses a loop counts, and a function boundary
+// between them makes it a doubt.
+func loopsInside(k kind, outer nesting) nesting {
+	switch {
+	case isLoop(k):
+		return nestedInFunction
+	case isFunction(k) && outer != notNested:
+		return nestedAcrossFunction
+	default:
+		return outer
 	}
-	return notNested
 }
 
-// isLoop reports whether n is a loop statement.
-func (l *loops) isLoop(n *ts.Node) bool {
-	switch l.g.kindOf(n) {
+// isLoop reports whether a node of kind k is a loop statement.
+func isLoop(k kind) bool {
+	switch k {
 	case kindForStatement, kindForInStatement, kindWhileStatement, kindDoStatement:
 		return true
 	default:
@@ -65,9 +63,9 @@ func (l *loops) isLoop(n *ts.Node) bool {
 	}
 }
 
-// isFunction reports whether n starts a function of its own.
-func (l *loops) isFunction(n *ts.Node) bool {
-	switch l.g.kindOf(n) {
+// isFunction reports whether a node of kind k starts a function of its own.
+func isFunction(k kind) bool {
+	switch k {
 	case kindArrowFunction, kindFunctionExpression, kindGeneratorFunction, kindFunctionDeclaration,
 		kindGeneratorFunctionDeclaration, kindMethodDefinition:
 		return true

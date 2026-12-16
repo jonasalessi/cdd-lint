@@ -3,6 +3,7 @@ package kotlin
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -11,12 +12,12 @@ import (
 // final `else`. Each sits on its keyword, so if-else is 2.
 func ifExpression(c *collector, n *ts.Node) {
 	construct := config.ConstructIf
-	if isElseIf(c.g, n) {
+	if isElseIf(c.g, n, c.up.Up(1)) {
 		construct = config.ConstructElseIf
 	}
 	c.Count(config.ItemConditionalBranch, construct, n.Child(0))
 	if alternative := alternativeOf(c.g, n); alternative != nil && c.g.kindOf(alternative) != kindIfExpression {
-		c.Count(config.ItemConditionalBranch, config.ConstructElse, alternative.PrevSibling())
+		c.Count(config.ItemConditionalBranch, config.ConstructElse, treesitter.ChildBefore(n, alternative))
 	}
 }
 
@@ -32,12 +33,11 @@ func alternativeOf(g *grammar, n *ts.Node) *ts.Node {
 }
 
 // isElseIf reports whether the `if` n is the alternative of its parent.
-func isElseIf(g *grammar, n *ts.Node) bool {
-	parent := n.Parent()
-	if g.kindOf(parent) != kindIfExpression {
+func isElseIf(g *grammar, n *ts.Node, parent *frame) bool {
+	if kindAt(parent) != kindIfExpression {
 		return false
 	}
-	alternative := alternativeOf(g, parent)
+	alternative := alternativeOf(g, &parent.node)
 	return alternative != nil && alternative.Id() == n.Id()
 }
 

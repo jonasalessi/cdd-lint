@@ -9,6 +9,14 @@ type localScopes struct {
 	types map[uintptr]map[string]bool
 }
 
+// scopeLink is one node on the way from a mention up to the root of its
+// statement. A chain of links lists the nodes whose scope a mention sees,
+// innermost first.
+type scopeLink struct {
+	id uintptr
+	up *scopeLink
+}
+
 // newLocalScopes returns empty scopes.
 func newLocalScopes() *localScopes {
 	return &localScopes{values: map[uintptr]map[string]bindingInfo{}, types: map[uintptr]map[string]bool{}}
@@ -38,10 +46,10 @@ func (s *localScopes) declareType(scope uintptr, name string, functionAlias bool
 }
 
 // value returns the innermost value binding of name along chain, the
-// scope nodes that enclose a mention, innermost first.
-func (s *localScopes) value(chain []uintptr, name string) (bindingInfo, bool) {
-	for _, scope := range chain {
-		if b, ok := s.values[scope][name]; ok {
+// nodes that enclose a mention, innermost first.
+func (s *localScopes) value(chain *scopeLink, name string) (bindingInfo, bool) {
+	for scope := chain; scope != nil; scope = scope.up {
+		if b, ok := s.values[scope.id][name]; ok {
 			return b, true
 		}
 	}
@@ -50,9 +58,9 @@ func (s *localScopes) value(chain []uintptr, name string) (bindingInfo, bool) {
 
 // localType reports whether name is a local type along chain, and whether
 // it aliases a function type.
-func (s *localScopes) localType(chain []uintptr, name string) (functionAlias, ok bool) {
-	for _, scope := range chain {
-		if alias, found := s.types[scope][name]; found {
+func (s *localScopes) localType(chain *scopeLink, name string) (functionAlias, ok bool) {
+	for scope := chain; scope != nil; scope = scope.up {
+		if alias, found := s.types[scope.id][name]; found {
 			return alias, true
 		}
 	}

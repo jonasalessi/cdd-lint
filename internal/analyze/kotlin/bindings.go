@@ -49,16 +49,16 @@ func classParameter(c *collector, n *ts.Node) {
 // it sits, `val (a, b) = p` included. An interface property with no value
 // of its own describes a shape and does not count.
 func property(c *collector, n *ts.Node) {
-	if !isShape(c.g, n) {
+	if !isShape(c.g, n, c.up.Up(1), c.up.Up(2)) {
 		c.Add(config.ItemLocalVariable, n)
 	}
 }
 
-// isShape reports whether a property is an interface member with no
-// initializer, no delegate and no accessor body.
-func isShape(g *grammar, n *ts.Node) bool {
-	body := n.Parent()
-	if g.kindOf(body) != kindClassBody || !isInterface(g, body.Parent()) {
+// isShape reports whether a property, whose parent is body and whose
+// grandparent is owner, is an interface member with no initializer, no
+// delegate and no accessor body.
+func isShape(g *grammar, n *ts.Node, body, owner *frame) bool {
+	if kindAt(body) != kindClassBody || !isInterface(g, nodeOf(owner)) {
 		return false
 	}
 	return !hasToken(n, g.tokens.assign) && !hasValue(g, n)

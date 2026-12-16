@@ -1,7 +1,5 @@
 package typescript
 
-import ts "github.com/tree-sitter/go-tree-sitter"
-
 // pendingArguments holds the names passed as call arguments until the
 // statement is walked. It then classifies a name bound inside the
 // statement, and leaves a module-level one to Resolve. A global name says
@@ -9,16 +7,15 @@ import ts "github.com/tree-sitter/go-tree-sitter"
 type pendingArguments struct {
 	module  *moduleScope
 	scopes  *localScopes
+	place   *place
 	ledger  *ledger
 	pending []pendingRef
 }
 
-// hold records the argument ref at n for settle; callback marks an
-// argument of a known higher-order call.
-func (a *pendingArguments) hold(ref nameRef, callback bool, n *ts.Node) {
-	p := pendingAt(ref, n)
-	p.callback = callback
-	a.pending = append(a.pending, p)
+// hold records the argument ref of the call being visited for settle;
+// callback marks an argument of a known higher-order call.
+func (a *pendingArguments) hold(ref nameRef, callback bool) {
+	a.pending = append(a.pending, pendingRef{ref: ref, callback: callback, chain: a.place.here.chain})
 }
 
 // settle classifies every argument name of the statement and forgets them
@@ -60,7 +57,7 @@ func (a *pendingArguments) localArgument(p *pendingRef, b bindingInfo) {
 
 // namedKind resolves a bindingNamed through the local and same-file types:
 // a function alias is a sign, any other type a value.
-func (a *pendingArguments) namedKind(chain []uintptr, b bindingInfo) bindingKind {
+func (a *pendingArguments) namedKind(chain *scopeLink, b bindingInfo) bindingKind {
 	if b.kind != bindingNamed {
 		return b.kind
 	}

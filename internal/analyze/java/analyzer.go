@@ -65,19 +65,22 @@ func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyz
 	if root.HasError() {
 		return analyze.Facts{Path: in.Path, Warnings: []string{treesitter.SyntaxWarning(root)}}, nil
 	}
-	return a.facts(root, in), nil
+	return a.facts(ctx, root, in)
 }
 
 // facts reads the declarations of the file and, on a full pass, its
-// segments.
-func (a *analyzer) facts(root *ts.Node, in analyze.CollectInput) analyze.Facts {
-	r := newReader(a.grammar, in, a.treeCursor(root))
+// segments. Once ctx ends, facts returns its error and no facts.
+func (a *analyzer) facts(ctx context.Context, root *ts.Node, in analyze.CollectInput) (analyze.Facts, error) {
+	r := newReader(ctx, a.grammar, in, a.treeCursor(root))
 	r.read(root)
+	if err := ctx.Err(); err != nil {
+		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
+	}
 	facts := analyze.Facts{Path: in.Path, Declarations: r.declarations}
 	if in.Full {
 		facts.Private = r.file
 	}
-	return facts
+	return facts, nil
 }
 
 // Resolve turns the facts of one file into units.
