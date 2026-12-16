@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // tsconfigName is the compiler configuration read from the project root.
@@ -59,28 +57,23 @@ func (e *extendsList) UnmarshalJSON(data []byte) error {
 // paths of the configurations it references. A missing root file, or one
 // that does not parse, is an empty configuration rather than an error; one
 // that cannot be read, is not a regular file or is larger than
-// regularfile.MaxSize is an error.
+// maxChainBytes is an error.
 func readTSConfig(root string) (tsconfig, error) {
 	file := filepath.Join(root, tsconfigName)
-	doc, err := readDocument(file)
+	chain := newChainReader()
+	doc, err := chain.load(file)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, errNotJSON) {
 		return tsconfig{}, nil
 	}
 	if err != nil {
 		return tsconfig{}, err
 	}
-	chain := newChainReader()
 	own := chain.follow(file, func(string) (tsconfigDocument, error) { return doc, nil })
 	return newTSConfig(root, own, chain.referenced(doc, root)), nil
 }
 
-// readDocument decodes one configuration file. Anything but a regular file
-// of at most regularfile.MaxSize bytes is an error.
-func readDocument(file string) (tsconfigDocument, error) {
-	data, err := regularfile.Read(file)
-	if err != nil {
-		return tsconfigDocument{}, err
-	}
+// decodeDocument decodes the content of one configuration file.
+func decodeDocument(data []byte) (tsconfigDocument, error) {
 	var doc tsconfigDocument
 	if json.Unmarshal(stripJSONC(data), &doc) != nil {
 		return tsconfigDocument{}, errNotJSON
@@ -102,6 +95,15 @@ func extendedFile(name string) string {
 func isRegularFile(name string) bool {
 	info, err := os.Stat(name)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// realFile is file with its symlinks resolved, so that every name of one
+// file is one key. A name that does not resolve is its own key.
+func realFile(file string) string {
+	if resolved, err := filepath.EvalSymlinks(file); err == nil {
+		return resolved
+	}
+	return file
 }
 
 // referencedFile is the configuration a project reference names: the file

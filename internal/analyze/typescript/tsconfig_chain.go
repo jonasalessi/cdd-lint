@@ -6,45 +6,42 @@ import (
 	"strings"
 )
 
-// maxDocuments bounds the configuration files one tsconfig.json leads to
-// through extends and references.
-const maxDocuments = 256
-
 // loader reads one configuration file.
 type loader func(file string) (tsconfigDocument, error)
 
 // chainReader follows the extends and references of one tsconfig.json. It
-// reads each file once, ends a cycle where it closes, since the compiler
-// refuses one, and reads at most maxDocuments files.
+// reads each file once, whatever name leads to it, ends a cycle where it
+// closes, since the compiler refuses one, and stops once its budget is
+// spent.
 type chainReader struct {
 	settings map[string]pathSettings
 	reading  map[string]bool
-	left     int
+	budget   chainBudget
 }
 
 func newChainReader() *chainReader {
-	return &chainReader{settings: map[string]pathSettings{}, reading: map[string]bool{}, left: maxDocuments}
+	return &chainReader{settings: map[string]pathSettings{}, reading: map[string]bool{}, budget: newChainBudget()}
 }
 
 // follow returns the settings of the configuration file. A file its own
-// chain leads back to, or one past the cap, adds nothing.
+// chain leads back to, or one past the budget, adds nothing.
 func (r *chainReader) follow(file string, load loader) pathSettings {
-	if s, read := r.settings[file]; read {
+	key := realFile(file)
+	if s, read := r.settings[key]; read {
 		return s
 	}
-	if r.reading[file] || r.left == 0 {
+	if r.reading[key] || !r.budget.takeDocument() {
 		return pathSettings{}
 	}
-	r.left--
-	r.settings[file] = r.read(file, load)
-	return r.settings[file]
+	r.reading[key] = true
+	defer delete(r.reading, key)
+	r.settings[key] = r.read(file, load)
+	return r.settings[key]
 }
 
 // read loads file and lays its settings over those of the files it
 // extends. A file that does not read adds nothing.
 func (r *chainReader) read(file string, load loader) pathSettings {
-	r.reading[file] = true
-	defer delete(r.reading, file)
 	doc, err := load(file)
 	if err != nil {
 		return pathSettings{}
@@ -52,14 +49,36 @@ func (r *chainReader) read(file string, load loader) pathSettings {
 	return r.settingsOf(doc, filepath.Dir(file))
 }
 
+// load reads and decodes one configuration file within the budget.
+func (r *chainReader) load(file string) (tsconfigDocument, error) {
+	data, err := r.budget.read(file)
+	if err != nil {
+		return tsconfigDocument{}, err
+	}
+	return decodeDocument(data)
+}
+
 // settingsOf returns the settings of doc, read in dir, laid over those of
-// the files it extends, in order.
+// the files it extends, in order. Once the budget is spent, the rest of
+// extends adds nothing and is not looked at.
 func (r *chainReader) settingsOf(doc tsconfigDocument, dir string) pathSettings {
 	var s pathSettings
 	for _, name := range extendedNames(doc.Extends, dir) {
-		s = s.over(r.follow(extendedFile(name), readDocument))
+		if r.budget.spent() {
+			break
+		}
+		s = s.over(r.follow(extendedFile(name), r.load))
 	}
-	return s.over(ownSettings(doc.CompilerOptions, dir))
+	return s.over(r.keptSettings(doc.CompilerOptions, dir))
+}
+
+// keptSettings are the settings a file in dir sets itself. Paths entries
+// past the budget are left out, as if the file set no paths.
+func (r *chainReader) keptSettings(opts compilerOptions, dir string) pathSettings {
+	if !r.budget.keepPaths(len(opts.Paths)) {
+		opts.Paths = nil
+	}
+	return ownSettings(opts, dir)
 }
 
 // extendedNames returns the paths the relative entries of extends name
@@ -86,15 +105,19 @@ func namesAFile(parent string) bool {
 }
 
 // referenced returns the settings of each configuration that doc, read in
-// dir, references, once per file.
+// dir, references, once per file. Once the budget is spent, the rest of
+// references adds nothing and is not looked at.
 func (r *chainReader) referenced(doc tsconfigDocument, dir string) []pathSettings {
 	named := map[string]bool{}
 	var out []pathSettings
 	for _, ref := range doc.References {
+		if r.budget.spent() {
+			break
+		}
 		file := referencedFile(filepath.Join(dir, filepath.FromSlash(ref.Path)))
 		if !named[file] {
 			named[file] = true
-			out = append(out, r.follow(file, readDocument))
+			out = append(out, r.follow(file, r.load))
 		}
 	}
 	return out

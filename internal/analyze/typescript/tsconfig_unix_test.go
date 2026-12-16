@@ -3,6 +3,7 @@
 package typescript
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -27,4 +28,20 @@ func TestTSConfigExtendsOfANamedPipeAddsNothing(t *testing.T) {
 	cfg, err := readTSConfig(dir)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigCountsSymlinksToOneFileOnce(t *testing.T) {
+	dir := t.TempDir()
+	files := extendsChain(maxDocuments - 1)
+	files["pad.json"] = `{}`
+	files[tsconfigName] = `{"extends": ["./a.json", "./b.json", "./pad.json", "./c1.json"]}`
+	for rel, content := range files {
+		write(t, dir, rel, content)
+	}
+	for _, link := range []string{"a.json", "b.json"} {
+		require.NoError(t, os.Symlink("pad.json", filepath.Join(dir, link)))
+	}
+	cfg, err := readTSConfig(dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"@far/"}, cfg.aliasPrefixes(), "a.json, b.json and pad.json are one file")
 }

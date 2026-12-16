@@ -123,11 +123,18 @@ func TestTSConfigThatIsADirectoryIsAnError(t *testing.T) {
 	require.ErrorIs(t, err, regularfile.ErrNotRegular)
 }
 
-// writePastTheCap writes content into dir/rel, followed by spaces up to one
-// byte past regularfile.MaxSize, so the file still parses.
+// writePadded writes content into dir/rel, followed by spaces up to size
+// bytes, so the file still parses.
+func writePadded(t *testing.T, dir, rel, content string, size int) {
+	t.Helper()
+	write(t, dir, rel, content+strings.Repeat(" ", size-len(content)))
+}
+
+// writePastTheCap writes content into dir/rel, padded to one byte past
+// regularfile.MaxSize.
 func writePastTheCap(t *testing.T, dir, rel, content string) {
 	t.Helper()
-	write(t, dir, rel, content+strings.Repeat(" ", regularfile.MaxSize+1-len(content)))
+	writePadded(t, dir, rel, content, regularfile.MaxSize+1)
 }
 
 func TestTSConfigOverTheSizeCapIsAnError(t *testing.T) {
