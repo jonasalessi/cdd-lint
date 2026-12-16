@@ -1,7 +1,9 @@
 package typescript
 
 import (
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -62,4 +64,43 @@ func TestCycleOfBarrelsIsAnUnresolvedImport(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, analyze.ReasonDoubt, doubt.Reason)
 	assert.Equal(t, 1, doubt.Count)
+}
+
+func TestBarrelThatReexportsItselfResolvesQuickly(t *testing.T) {
+	barrel := strings.Repeat("export * from \"./barrel\";\n", 10) + "export * from \"./models/order\";\n"
+	r := measureWithin(t, 10*time.Second, withModels(map[string]string{
+		"src/barrel.ts": barrel,
+		"src/a.ts":      "import { Order, Ghost } from \"./barrel\";\nexport function f(o: Order, g: Ghost) { return [o, g]; }\n",
+	}))
+	assert.Equal(t, 1, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling), "Order")
+	doubt, ok := r.uncovered(config.ConstructUnresolvedImport)
+	require.True(t, ok)
+	assert.Equal(t, 1, doubt.Count, "Ghost")
+}
+
+func TestNameInsideACycleOfBarrelsResolvesFromEveryBarrel(t *testing.T) {
+	r := measure(t, config.UnitType, withModels(map[string]string{
+		"src/a.ts": "export * from \"./b\";\nexport * from \"./models/order\";\n",
+		"src/b.ts": "export * from \"./a\";\n",
+		"src/c.ts": "import { Order } from \"./a\";\nimport { Order as Same } from \"./b\";\n" +
+			"export function f(o: Order, s: Same) { return [o, s]; }\n",
+	}))
+	assert.True(t, r.hasUnit(outsideTypes("src/c.ts")))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted)
+}
+
+// measureWithin is measure in type mode that fails the test when the run
+// takes longer than limit.
+func measureWithin(t *testing.T, limit time.Duration, files map[string]string) run {
+	t.Helper()
+	done := make(chan run, 1)
+	go func() { done <- measure(t, config.UnitType, files) }()
+	select {
+	case r := <-done:
+		return r
+	case <-time.After(limit):
+		t.Fatalf("the run took longer than %s", limit)
+		return run{}
+	}
 }

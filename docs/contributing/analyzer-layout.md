@@ -81,7 +81,9 @@ references, arguments and parents.
   settled after shadowing).
 - **Resolve side:** `resolve.go` (the file resolver), `module_names.go`
   (module-level name lookup), `coupling.go`, `argument_names.go`,
-  `symbols.go`, `modules.go`, `exported.go` (re-exports), `filenames.go`,
+  `symbols.go`, `modules.go`, `exported.go` (re-exports), `export_memo.go`
+  (each re-exported name resolved once, cycles cut), `star_modules.go`
+  (the distinct `export *` modules of a file), `filenames.go`,
   `tsconfig.go`, `jsonc.go`.
 - **Shared:** `argument_verdict.go` (count, doubt or nothing for a name
   argument), `declref.go` (the `Declaration.Ref` encoding), `fields.go`

@@ -41,7 +41,7 @@ func (n *moduleNames) lookupRef(ref nameRef) symbol {
 	case ref.member == "":
 		return s
 	case s.kind == symNamespace:
-		return n.exports.exported(s.scope, ref.member, 0)
+		return n.exports.exported(s.scope, ref.member)
 	case n.module.isNamespace(ref.name):
 		return s
 	default:

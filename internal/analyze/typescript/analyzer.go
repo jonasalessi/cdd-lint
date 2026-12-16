@@ -96,7 +96,7 @@ func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analy
 		return analyze.FileResult{}
 	}
 	modules := &moduleResolver{table: rc.Table, config: a.config, prefixes: a.prefixes}
-	exports := &exportResolver{table: rc.Table, modules: modules}
+	exports := newExportResolver(rc.Table, modules)
 	return newFileResolver(ff, rc.Mode, exports).resolve()
 }
 
