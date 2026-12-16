@@ -1,10 +1,13 @@
 package typescript
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,6 +137,51 @@ func TestTSConfigExtendsThatDoesNotReadAddsNothing(t *testing.T) {
 		"tsconfig.json": `{"extends": ["./missing", "./broken.json"], "compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`,
 	})
 	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+}
+
+func TestTSConfigSelfExtendingChainEndsQuickly(t *testing.T) {
+	self := strings.Repeat(`"./tsconfig.json", `, 6)
+	refs := strings.Repeat(`{"path": "./tsconfig.json"}, `, 6)
+	dir := t.TempDir()
+	write(t, dir, tsconfigName, `{"extends": [`+self+`"./tsconfig"], "references": [`+refs+`{"path": "."}],
+		"compilerOptions": {"paths": {"@app/*": ["src/*"]}}}`)
+	done := make(chan tsconfig, 1)
+	go func() {
+		cfg, _ := readTSConfig(dir)
+		done <- cfg
+	}()
+	select {
+	case cfg := <-done:
+		assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes())
+	case <-time.After(5 * time.Second):
+		t.Fatal("reading a tsconfig.json that extends and references itself did not end")
+	}
+}
+
+// extendsChain returns a tsconfig.json whose extends chain reads files
+// configuration files, the last of which maps @far/*.
+func extendsChain(files int) map[string]string {
+	chain := map[string]string{tsconfigName: `{"extends": "./c1.json"}`}
+	for i := 1; i < files-1; i++ {
+		chain[fmt.Sprintf("c%d.json", i)] = fmt.Sprintf(`{"extends": "./c%d.json"}`, i+1)
+	}
+	chain[fmt.Sprintf("c%d.json", files-1)] = `{"compilerOptions": {"paths": {"@far/*": ["far/*"]}}}`
+	return chain
+}
+
+func TestTSConfigReadsAtMostMaxDocumentsFiles(t *testing.T) {
+	assert.Equal(t, []string{"@far/"}, configOf(t, extendsChain(maxDocuments)).aliasPrefixes())
+	assert.Empty(t, configOf(t, extendsChain(maxDocuments+1)).aliases, "the file past the cap is not read")
+}
+
+func TestTSConfigReadsAFileTwoExtendsShareOnce(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"base.json":     `{"compilerOptions": {"paths": {"@base/*": ["base/*"]}}}`,
+		"a.json":        `{"extends": "./base.json", "compilerOptions": {"paths": {"@a/*": ["a/*"]}}}`,
+		"b.json":        `{"extends": "./base.json"}`,
+		"tsconfig.json": `{"extends": ["./a.json", "./b.json"]}`,
+	})
+	assert.Equal(t, []string{"@base/"}, cfg.aliasPrefixes(), "b.json still lays base.json over a.json")
 }
 
 // unreadableTSConfig returns a project whose tsconfig.json maps @app/* but
