@@ -57,13 +57,20 @@ func (a *analyzer) collectParsed(in analyze.CollectInput, facts analyze.Facts) a
 }
 
 // Resolve turns a fully collected file into units. A generated file and a
-// file that did not parse have no units.
-func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
+// file that did not parse have no units. Once ctx ends, Resolve returns its
+// error and no result.
+func (a *analyzer) Resolve(
+	ctx context.Context, facts analyze.Facts, rc analyze.ResolveContext,
+) (analyze.FileResult, error) {
 	src, ok := facts.Private.(*source)
 	if !ok || src.generated {
-		return analyze.FileResult{}
+		return analyze.FileResult{}, nil
 	}
-	return newFileResolver(src, facts.Path, rc).resolve()
+	result := newFileResolver(ctx, src, facts.Path, rc).resolve()
+	if err := ctx.Err(); err != nil {
+		return analyze.FileResult{}, err
+	}
+	return result, nil
 }
 
 // checkInput rejects a file that is not `.go` and a canceled run.

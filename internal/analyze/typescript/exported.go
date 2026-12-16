@@ -1,6 +1,7 @@
 package typescript
 
 import (
+	"context"
 	"slices"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
@@ -15,11 +16,12 @@ type exportResolver struct {
 	stars   *starModules
 }
 
-// newExportResolver returns a resolver over the project table.
-func newExportResolver(table *analyze.Table, modules *moduleResolver) *exportResolver {
+// newExportResolver returns a resolver over the project table that stops
+// following re-exports once ctx ends.
+func newExportResolver(ctx context.Context, table *analyze.Table, modules *moduleResolver) *exportResolver {
 	return &exportResolver{
 		table: table, modules: modules,
-		memo:  newExportMemo(maxExportSteps),
+		memo:  newExportMemo(ctx, maxExportSteps),
 		stars: &starModules{table: table, modules: modules, byScope: map[string][]location{}},
 	}
 }

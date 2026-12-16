@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"context"
 	"go/ast"
 	"strings"
 
@@ -34,8 +35,10 @@ func (s symbol) projectKey(name string) analyze.UnitKey {
 }
 
 // names resolves the names of one file: unqualified names in the package
-// scope, qualified names through the imports.
+// scope, qualified names through the imports. ctx is the run the file is
+// resolved in.
 type names struct {
+	ctx      context.Context
 	file     *ast.File
 	scope    string
 	table    *analyze.Table
@@ -44,9 +47,10 @@ type names struct {
 	topLevel map[any]bool
 }
 
-// newNames returns the resolver of the names of src.
-func newNames(src *source, table *analyze.Table) *names {
+// newNames returns the resolver of the names of src in the run of ctx.
+func newNames(ctx context.Context, src *source, table *analyze.Table) *names {
 	return &names{
+		ctx:      ctx,
 		file:     src.file,
 		scope:    src.scope,
 		table:    table,
@@ -54,6 +58,11 @@ func newNames(src *source, table *analyze.Table) *names {
 		imports:  importsOf(src.file, table),
 		topLevel: topLevelDecls(src.file),
 	}
+}
+
+// stopped reports whether the run ended, so no more names are followed.
+func (s *names) stopped() bool {
+	return s.ctx.Err() != nil
 }
 
 // ident resolves an unqualified name. go/parser binds a name declared in the

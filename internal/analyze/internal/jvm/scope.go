@@ -1,6 +1,7 @@
 package jvm
 
 import (
+	"context"
 	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
@@ -8,8 +9,10 @@ import (
 
 // fileScope resolves simple and qualified names the way the compiler does
 // for one file: single-type imports, then the same package, then on-demand
-// imports, then the default imports of the language.
+// imports, then the default imports of the language. Once ctx ends it
+// resolves nothing more.
 type fileScope struct {
+	ctx      context.Context
 	table    *analyze.Table
 	pkg      string
 	imports  importIndex
@@ -17,8 +20,16 @@ type fileScope struct {
 }
 
 // newFileScope returns the scope of f, with its type imports indexed.
-func newFileScope(f *File, table *analyze.Table, p Platform) *fileScope {
-	return &fileScope{table: table, pkg: f.Package, imports: indexImports(f.Imports, table), platform: p}
+func newFileScope(ctx context.Context, f *File, table *analyze.Table, p Platform) *fileScope {
+	return &fileScope{
+		ctx: ctx, table: table, pkg: f.Package, platform: p,
+		imports: indexImports(ctx, f.Imports, table),
+	}
+}
+
+// stopped reports whether the run ended, so the scope looks nothing more up.
+func (s *fileScope) stopped() bool {
+	return s.ctx.Err() != nil
 }
 
 // simple resolves one simple name.
@@ -112,7 +123,11 @@ type unitScope struct {
 // resolve returns what ref names inside the unit. A variable of the same
 // name shadows a type in an expression, and the unit's own names resolve to
 // itself. A project type keeps what the rest of the name reaches inside it.
+// Once the run ended, ref resolves to nothing.
 func (u *unitScope) resolve(ref Ref) target {
+	if u.stopped() {
+		return target{}
+	}
 	first := ref.Segments[0]
 	if ref.Form != FormType && u.bound.Has(first) {
 		return target{}

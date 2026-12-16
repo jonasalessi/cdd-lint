@@ -82,8 +82,10 @@ func (a *analyzer) facts(root *ts.Node, in analyze.CollectInput) analyze.Facts {
 }
 
 // Resolve turns the facts of one file into units.
-func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
-	return jvm.Resolve(facts, rc, a.platform)
+func (a *analyzer) Resolve(
+	ctx context.Context, facts analyze.Facts, rc analyze.ResolveContext,
+) (analyze.FileResult, error) {
+	return jvm.Resolve(ctx, facts, rc, a.platform)
 }
 
 // parseFile parses src and, when the grammar rejects it, patched copies of

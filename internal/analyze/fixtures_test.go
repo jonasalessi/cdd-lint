@@ -53,19 +53,22 @@ func (a *fakeAnalyzer) Collect(ctx context.Context, in CollectInput) (Facts, err
 }
 
 // Resolve returns the canned result of the path the facts came from.
-func (a *fakeAnalyzer) Resolve(facts Facts, rc ResolveContext) FileResult {
+func (a *fakeAnalyzer) Resolve(ctx context.Context, facts Facts, rc ResolveContext) (FileResult, error) {
 	f := a.lang
 	a.resolved = true
 	f.mu.Lock()
 	f.contexts = append(f.contexts, rc)
 	f.mu.Unlock()
 	if f.onResolve != nil {
-		f.onResolve(facts.Private.(string))
+		f.onResolve(ctx, facts.Private.(string))
+	}
+	if err := ctx.Err(); err != nil && f.honorsContext {
+		return FileResult{}, err
 	}
 	if r, ok := f.results[facts.Private.(string)]; ok {
-		return r
+		return r, nil
 	}
-	return f.result
+	return f.result, nil
 }
 
 // Close counts the release, so a leaked analyzer shows up as a missing one.
@@ -101,8 +104,12 @@ type fakeLanguage struct {
 	// analyzed path blocks.
 	blockPath    string
 	blockStarted chan<- struct{}
-	// onResolve runs at the start of every Resolve with the path.
-	onResolve func(path string)
+	// onResolve runs at the start of every Resolve with its context and the
+	// path.
+	onResolve func(ctx context.Context, path string)
+	// honorsContext makes Resolve return the error of its context once the
+	// context is done, the way a real analyzer does.
+	honorsContext bool
 
 	closes   atomic.Int64
 	mu       sync.Mutex

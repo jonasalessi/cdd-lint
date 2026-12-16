@@ -26,7 +26,9 @@ func resolveFile(t *testing.T, path, src string) analyze.FileResult {
 	defer func() { require.NoError(t, a.(io.Closer).Close()) }()
 	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: path, Src: []byte(src), Full: true})
 	require.NoError(t, err)
-	return a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitFile})
+	result, err := a.Resolve(t.Context(), facts, analyze.ResolveContext{Mode: config.UnitFile})
+	require.NoError(t, err)
+	return result
 }
 
 func TestEveryDoubtNamesTheItemItWouldCountAs(t *testing.T) {

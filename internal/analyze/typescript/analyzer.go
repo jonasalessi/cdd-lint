@@ -106,15 +106,22 @@ func (a *analyzer) collectTree(g *grammar, root *ts.Node, in analyze.CollectInpu
 }
 
 // Resolve turns a fully collected file into units with the project table.
-// A file that did not parse has no units.
-func (a *analyzer) Resolve(facts analyze.Facts, rc analyze.ResolveContext) analyze.FileResult {
+// A file that did not parse has no units. Once ctx ends, Resolve returns
+// its error and no result.
+func (a *analyzer) Resolve(
+	ctx context.Context, facts analyze.Facts, rc analyze.ResolveContext,
+) (analyze.FileResult, error) {
 	ff, ok := facts.Private.(*fileFacts)
 	if !ok {
-		return analyze.FileResult{}
+		return analyze.FileResult{}, nil
 	}
 	modules := &moduleResolver{table: rc.Table, config: a.config, prefixes: a.prefixes}
-	exports := newExportResolver(rc.Table, modules)
-	return newFileResolver(ff, rc.Mode, exports).resolve()
+	exports := newExportResolver(ctx, rc.Table, modules)
+	result := newFileResolver(ff, rc.Mode, exports).resolve()
+	if err := ctx.Err(); err != nil {
+		return analyze.FileResult{}, err
+	}
+	return result, nil
 }
 
 // parse sets the parser to g when the previous file used another grammar

@@ -1,6 +1,8 @@
 package golang
 
 import (
+	"context"
+
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
@@ -15,13 +17,13 @@ type fileResolver struct {
 	rec   *recorder
 }
 
-// newFileResolver returns the resolver of one file.
-func newFileResolver(src *source, path string, rc analyze.ResolveContext) *fileResolver {
+// newFileResolver returns the resolver of one file in the run of ctx.
+func newFileResolver(ctx context.Context, src *source, path string, rc analyze.ResolveContext) *fileResolver {
 	return &fileResolver{
 		src:   src,
 		path:  path,
 		rc:    rc,
-		names: newNames(src, rc.Table),
+		names: newNames(ctx, src, rc.Table),
 		rec:   &recorder{fset: src.fset, path: path},
 	}
 }

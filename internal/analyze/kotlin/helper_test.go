@@ -38,7 +38,15 @@ func measureIn(t *testing.T, mode config.UnitMode, src string) analyze.FileResul
 	a := newTestAnalyzer(t)
 	facts := collect(t, a, src)
 	require.Empty(t, facts.Warnings, "inline source must parse:\n%s", src)
-	return a.Resolve(facts, analyze.ResolveContext{Mode: mode})
+	return resolve(t, a, facts, mode)
+}
+
+// resolve resolves facts in mode with no project table.
+func resolve(t *testing.T, a analyze.Analyzer, facts analyze.Facts, mode config.UnitMode) analyze.FileResult {
+	t.Helper()
+	res, err := a.Resolve(t.Context(), facts, analyze.ResolveContext{Mode: mode})
+	require.NoError(t, err)
+	return res
 }
 
 // measure is measureIn with one unit per type.
