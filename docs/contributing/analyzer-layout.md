@@ -27,11 +27,16 @@ configuration: points, sides, limits and enforcement belong to the core.
    - With `CollectInput.Full` false, the core needs only the declarations
      and the member owners. This is the declaration-only pass of a
      narrowed run, so it must stay cheap.
-2. **`Resolve(Facts, ResolveContext) FileResult`** turns the facts of one
-   fully collected file into units. It looks up names in
+2. **`Resolve(ctx, Facts, ResolveContext) (FileResult, error)`** turns the
+   facts of one fully collected file into units. It looks up names in
    `ResolveContext.Table` with the scope rules of the language, groups the
    code into units by `ResolveContext.Mode` (`type` or `file`), and
    returns the units, the sightings and the doubts.
+   - `ctx` carries the deadline of the run. Every loop whose length the
+     project decides, such as following re-exports, imports or type
+     names, stops looking up once `ctx` ends, and `Resolve` then returns
+     the error of `ctx` and no result. The core reports the file as not
+     analyzed and the run as partial.
    - `Unit.Sightings` and `Unit.Doubts` are the ones of the unit's code.
      The report lists them only when it reports the unit, so a narrowed
      run lists what a full run lists for the same units. An analyzer whose
