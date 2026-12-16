@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 	ts "github.com/tree-sitter/go-tree-sitter"
 
-	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -39,7 +38,7 @@ func TestStringTemplateBraceIsNeverPatched(t *testing.T) {
 	src := "class T { val s = \"${ x }\"; val y = 1 }\n"
 	facts := collect(t, a, src)
 	require.Empty(t, facts.Warnings)
-	assert.Len(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units, 1)
+	assert.Len(t, resolve(t, a, facts, config.UnitType).Units, 1)
 }
 
 func TestReparseStoppedByTheRunGivesNoTreeAndKeepsTheFirst(t *testing.T) {

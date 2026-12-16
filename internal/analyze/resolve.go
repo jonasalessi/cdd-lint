@@ -3,6 +3,7 @@ package analyze
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -43,9 +44,12 @@ func fullFiles(facts map[string]collected) []collected {
 // resolveFile turns the facts of one file into units with the table its
 // language reads.
 func (fa fileAnalysis) resolveFile(tables map[config.Language]*Table) jobFunc[collected, resolvedFile] {
-	return func(_ context.Context, analyzers *analyzerSet, c collected) (resolvedFile, error) {
+	return func(ctx context.Context, analyzers *analyzerSet, c collected) (resolvedFile, error) {
 		rc := ResolveContext{Table: tables[c.lang], Mode: fa.languages[c.lang].rules.mode, SideOf: fa.sides.Of}
-		result := analyzers.get(c.lang).Resolve(c.facts, rc)
+		result, err := analyzers.get(c.lang).Resolve(ctx, c.facts, rc)
+		if err != nil {
+			return resolvedFile{}, fmt.Errorf("resolve %s: %w", c.path, err)
+		}
 		return resolvedFile{collected: c, result: result}, nil
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
 // newTestAnalyzer returns an analyzer of the project at root, closed when
@@ -53,4 +54,18 @@ func TestCollectOfACanceledRunNamesTheFile(t *testing.T) {
 	_, err := a.Collect(ctx, analyze.CollectInput{Path: "src/a.ts", Src: []byte("x;")})
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Contains(t, err.Error(), "src/a.ts")
+}
+
+func TestResolveStopsOnceItsContextEnds(t *testing.T) {
+	a := newTestAnalyzer(t, t.TempDir())
+	src := "import { Order } from \"./barrel\";\nexport class Invoice { order?: Order }\n"
+	facts, err := a.Collect(t.Context(), analyze.CollectInput{Path: "src/a.ts", Src: []byte(src), Full: true})
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	got, err := a.Resolve(ctx, facts, analyze.ResolveContext{Mode: config.UnitType})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, got.Units, "a resolve cut short reports nothing")
 }

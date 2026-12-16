@@ -117,7 +117,7 @@ func TestSyntaxErrorLeavesAWarningAndNoUnits(t *testing.T) {
 	facts := collect(t, a, "package a\n\nclass A {\n    fun f( {\n}\n")
 	require.Len(t, facts.Warnings, 1)
 	assert.Equal(t, "syntax error at 3:9", facts.Warnings[0], "at the first error, not the start of the file")
-	assert.Empty(t, a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType}).Units)
+	assert.Empty(t, resolve(t, a, facts, config.UnitType).Units)
 }
 
 func TestCollectOfAStoppedRunIsAnErrorNamingTheFile(t *testing.T) {
@@ -131,4 +131,16 @@ func TestCollectOfAStoppedRunIsAnErrorNamingTheFile(t *testing.T) {
 func TestOtherExtensionIsAnError(t *testing.T) {
 	_, err := newTestAnalyzer(t).Collect(t.Context(), analyze.CollectInput{Path: "A.java", Src: []byte("class A {}")})
 	assert.Error(t, err)
+}
+
+func TestResolveStopsOnceItsContextEnds(t *testing.T) {
+	a := newTestAnalyzer(t)
+	facts := collect(t, a, "package com.acme\n\nimport com.acme.shared.Money\n\nclass Invoice(val total: Money)\n")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	got, err := a.Resolve(ctx, facts, analyze.ResolveContext{Mode: config.UnitType})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, got.Units, "a resolve cut short reports nothing")
 }

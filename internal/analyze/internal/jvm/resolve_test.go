@@ -30,8 +30,16 @@ func typeRef(segments ...string) Ref {
 }
 
 // resolveFile resolves f with no project table.
-func resolveFile(f *File, mode config.UnitMode) analyze.FileResult {
-	return Resolve(analyze.Facts{Path: "A.java", Private: f}, analyze.ResolveContext{Mode: mode}, testPlatform)
+func resolveFile(t *testing.T, f *File, mode config.UnitMode) analyze.FileResult {
+	t.Helper()
+	res, err := Resolve(
+		t.Context(),
+		analyze.Facts{Path: "A.java", Private: f},
+		analyze.ResolveContext{Mode: mode},
+		testPlatform,
+	)
+	require.NoError(t, err)
+	return res
 }
 
 // keysOf returns the keys of the occurrences of item in u.
@@ -47,7 +55,7 @@ func keysOf(u analyze.Unit, item config.ItemID) []string {
 
 func TestTypeModeMakesOneUnitPerTypeAndOneForCodeOutsideTypes(t *testing.T) {
 	f := &File{Package: "com.acme", Segments: []*Segment{segment("A"), segment(""), segment("B"), segment("")}}
-	res := resolveFile(f, config.UnitType)
+	res := resolveFile(t, f, config.UnitType)
 	require.Len(t, res.Units, 3)
 	assert.Equal(t, "A", res.Units[0].Name)
 	assert.Equal(t, analyze.UnitKey{Scope: "com.acme", Name: "A"}, res.Units[0].Key)
@@ -57,18 +65,24 @@ func TestTypeModeMakesOneUnitPerTypeAndOneForCodeOutsideTypes(t *testing.T) {
 
 func TestFileModeMakesOneUnit(t *testing.T) {
 	f := &File{Segments: []*Segment{segment("A"), segment("")}}
-	res := resolveFile(f, config.UnitFile)
+	res := resolveFile(t, f, config.UnitFile)
 	require.Len(t, res.Units, 1)
 	assert.Equal(t, analyze.Unit{Name: "A.java", Kind: analyze.UnitKindFile, Line: 1, Col: 1}, res.Units[0])
 }
 
 func TestFileWithoutDeclarationsHasNoUnit(t *testing.T) {
-	assert.Empty(t, resolveFile(&File{}, config.UnitFile).Units)
-	assert.Empty(t, resolveFile(&File{}, config.UnitType).Units)
+	assert.Empty(t, resolveFile(t, &File{}, config.UnitFile).Units)
+	assert.Empty(t, resolveFile(t, &File{}, config.UnitType).Units)
 }
 
 func TestFactsWithoutAFileHaveNoUnits(t *testing.T) {
-	res := Resolve(analyze.Facts{Path: "A.java"}, analyze.ResolveContext{Mode: config.UnitType}, testPlatform)
+	res, err := Resolve(
+		t.Context(),
+		analyze.Facts{Path: "A.java"},
+		analyze.ResolveContext{Mode: config.UnitType},
+		testPlatform,
+	)
+	require.NoError(t, err)
 	assert.Empty(t, res.Units)
 }
 
@@ -77,7 +91,7 @@ func TestDefaultAndImportedTypesResolveOutsideTheProject(t *testing.T) {
 		Imports:  []Import{{Path: "java.time.Instant", Binding: "Instant"}, {Path: "org.lib.Node", Binding: "Node"}},
 		Segments: []*Segment{segment("A", typeRef("String"), typeRef("Instant"), typeRef("Node"), typeRef("String"))},
 	}
-	u := resolveFile(f, config.UnitType).Units[0]
+	u := resolveFile(t, f, config.UnitType).Units[0]
 	assert.Equal(t, []string{"java.lang.String", "java.time.Instant"}, keysOf(u, config.ItemStdlibCoupling))
 	assert.Equal(t, []string{"org.lib.Node"}, keysOf(u, config.ItemFrameworkCoupling))
 }
@@ -87,14 +101,14 @@ func TestStaticImportBindsNoType(t *testing.T) {
 		Imports:  []Import{{Path: "org.lib.Rates.Rate", Binding: "Rate", Static: true}},
 		Segments: []*Segment{segment("A", typeRef("Rate"))},
 	}
-	assert.Empty(t, resolveFile(f, config.UnitType).Units[0].Occurrences)
+	assert.Empty(t, resolveFile(t, f, config.UnitType).Units[0].Occurrences)
 }
 
 func TestBoundNameShadowsATypeOnlyInAnExpression(t *testing.T) {
 	seg := segment("A", Ref{Segments: []string{"Node", "x"}, Form: FormExpression}, typeRef("Node"))
 	seg.Bound.Add("Node")
 	f := &File{Imports: []Import{{Path: "org.lib.Node", Binding: "Node"}}, Segments: []*Segment{seg}}
-	occurrences := resolveFile(f, config.UnitType).Units[0].Occurrences
+	occurrences := resolveFile(t, f, config.UnitType).Units[0].Occurrences
 	require.Len(t, occurrences, 1, "only the type position names the type")
 }
 
@@ -102,7 +116,7 @@ func TestUnitItselfAndItsLocalNamesAreNotCoupling(t *testing.T) {
 	seg := segment("A", typeRef("A"), typeRef("T"), typeRef("com", "acme", "A"))
 	seg.Local.Add("T")
 	f := &File{Package: "com.acme", Segments: []*Segment{seg}}
-	assert.Empty(t, resolveFile(f, config.UnitType).Units[0].Occurrences)
+	assert.Empty(t, resolveFile(t, f, config.UnitType).Units[0].Occurrences)
 }
 
 func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
@@ -111,7 +125,7 @@ func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
 		{Path: "com.acme.util", OnDemand: true},
 		{Path: "org.lib.Node", Binding: "Node"},
 	}}
-	doubts := resolveFile(f, config.UnitType).Doubts
+	doubts := resolveFile(t, f, config.UnitType).Doubts
 	require.Len(t, doubts, 2)
 	assert.Equal(t, config.ConstructUnresolvedImport, doubts[0].Construct)
 	assert.NotEmpty(t, doubts[0].Question)
@@ -122,7 +136,7 @@ func TestInternalImportThatResolvesToNothingIsADoubt(t *testing.T) {
 func TestCollectedDoubtsAreTheFilesDoubts(t *testing.T) {
 	d := analyze.Doubt{Construct: config.ConstructNestedLoop, Line: 3, Col: 5}
 	f := &File{Segments: []*Segment{segment("A")}, Doubts: []analyze.Doubt{d}}
-	assert.Equal(t, []analyze.Doubt{d}, resolveFile(f, config.UnitType).Doubts)
+	assert.Equal(t, []analyze.Doubt{d}, resolveFile(t, f, config.UnitType).Doubts)
 }
 
 func TestIsInternalMatchesWholeSegments(t *testing.T) {

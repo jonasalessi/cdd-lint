@@ -46,8 +46,10 @@ type Analyzer interface {
 	// Facts.MemberOwners are needed (declaration-only pass of a narrowed run).
 	Collect(ctx context.Context, in CollectInput) (Facts, error)
 	// Resolve turns the facts of one fully collected file into units, using
-	// the project table of this language.
-	Resolve(facts Facts, rc ResolveContext) FileResult
+	// the project table of this language. ctx carries the deadline of the
+	// run: a Resolve that ctx ends before it finishes returns the error of
+	// ctx, and the run reports the file as not analyzed.
+	Resolve(ctx context.Context, facts Facts, rc ResolveContext) (FileResult, error)
 }
 
 // CollectInput is one file to collect.

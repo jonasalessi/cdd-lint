@@ -139,11 +139,12 @@ func TestRunStopsResolvingWhenTheDeadlinePassesDuringResolve(t *testing.T) {
 	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b", "c.alpha": "c"})
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	t.Cleanup(cancel)
-	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil), onResolve: func(path string) {
+	waitOnA := func(_ context.Context, path string) {
 		if path == "a.alpha" {
 			<-ctx.Done()
 		}
-	}}
+	}
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil), onResolve: waitOnA}
 
 	got, err := Run(ctx, Request{Root: root, Config: testConfig(langAlpha), Languages: []Language{alpha.language()}})
 
@@ -153,6 +154,39 @@ func TestRunStopsResolvingWhenTheDeadlinePassesDuringResolve(t *testing.T) {
 	require.Len(t, got.Warnings, 1)
 	assert.Contains(t, got.Warnings[0], "1 files analyzed, 2 skipped")
 	assert.Len(t, alpha.contexts, 1, "Resolve is not called after the deadline")
+}
+
+func TestRunIsPartialWhenTheDeadlineEndsAResolveInProgress(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a", "b.alpha": "b"})
+	ctx, cancel := context.WithCancel(t.Context())
+	alpha := &fakeLanguage{
+		id: langAlpha, ext: ".alpha", result: oneUnit("A", nil), honorsContext: true,
+		onResolve: func(context.Context, string) { cancel() },
+	}
+
+	got, err := Run(ctx, Request{Root: root, Config: testConfig(langAlpha), Languages: []Language{alpha.language()}})
+
+	require.ErrorIs(t, err, ErrTimeout, "a resolve cut short is never a full result")
+	assert.True(t, got.Partial)
+	assert.Empty(t, got.Files, "the file whose resolve stopped is not reported")
+	require.Len(t, got.Warnings, 1)
+	assert.Equal(t, "timeout of 1m0s elapsed; 0 files analyzed, 2 skipped", got.Warnings[0])
+}
+
+func TestRunHandsResolveTheDeadlineOfTheRun(t *testing.T) {
+	root := writeTree(t, map[string]string{"a.alpha": "a"})
+	var deadlines []time.Time
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", onResolve: func(ctx context.Context, _ string) {
+		deadline, _ := ctx.Deadline()
+		deadlines = append(deadlines, deadline)
+	}}
+	start := time.Now()
+
+	_, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.NoError(t, err)
+	require.Len(t, deadlines, 1)
+	assert.WithinDuration(t, start.Add(time.Minute), deadlines[0], 10*time.Second)
 }
 
 func TestRunReturnsAPartialResultWhenTheCallerCancels(t *testing.T) {

@@ -153,7 +153,9 @@ func resolveSource(t *testing.T, lang analyze.Language, src string) analyze.File
 	facts, err := a.Collect(t.Context(), in)
 	require.NoError(t, err)
 	require.Empty(t, facts.Warnings, "inline source must parse:\n%s", src)
-	return a.Resolve(facts, analyze.ResolveContext{Mode: config.UnitType})
+	res, err := a.Resolve(t.Context(), facts, analyze.ResolveContext{Mode: config.UnitType})
+	require.NoError(t, err)
+	return res
 }
 
 // inlinePath is the file name an inline source of lang is read as.

@@ -46,9 +46,10 @@ func (fa fileAnalysis) analyzeFiles(ctx context.Context, f found) (analysis, err
 	return fa.resolveAll(resolveContext(ctx), facts, wanted)
 }
 
-// resolveContext is the context Resolve checks before each file. A deadline
-// that passes during Resolve stops it there. One that passed during Collect
-// does not stop it, so a partial run still reports the files it collected.
+// resolveContext is the context of the resolve phase, which every Resolve
+// receives. A deadline that passes during the phase stops it, inside a
+// Resolve too. One that passed during Collect does not stop it, so a
+// partial run still reports the files it collected.
 func resolveContext(ctx context.Context) context.Context {
 	if ctx.Err() != nil {
 		return context.WithoutCancel(ctx)
