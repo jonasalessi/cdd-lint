@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
@@ -114,12 +116,51 @@ func TestTSConfigReadsOnlyRegularFiles(t *testing.T) {
 	assert.Equal(t, []string{"@app/"}, cfg.aliasPrefixes(), "the directory base is not a configuration")
 }
 
-func TestTSConfigThatIsADirectoryIsEmpty(t *testing.T) {
+func TestTSConfigThatIsADirectoryIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(dir, tsconfigName), 0o755))
+	_, err := readTSConfig(dir)
+	require.ErrorIs(t, err, regularfile.ErrNotRegular)
+}
+
+// writePastTheCap writes content into dir/rel, followed by spaces up to one
+// byte past regularfile.MaxSize, so the file still parses.
+func writePastTheCap(t *testing.T, dir, rel, content string) {
+	t.Helper()
+	write(t, dir, rel, content+strings.Repeat(" ", regularfile.MaxSize+1-len(content)))
+}
+
+func TestTSConfigOverTheSizeCapIsAnError(t *testing.T) {
+	dir := t.TempDir()
+	writePastTheCap(t, dir, tsconfigName, tsconfigWithAlias)
+	_, err := readTSConfig(dir)
+	require.ErrorIs(t, err, regularfile.ErrTooLarge)
+}
+
+func TestTSConfigExtendsOverTheSizeCapAddsNothing(t *testing.T) {
+	dir := t.TempDir()
+	writePastTheCap(t, dir, "base.json", `{"compilerOptions": {"paths": {"@big/*": ["big/*"]}}}`)
+	write(t, dir, tsconfigName, `{"extends": ["./base.json", "./base"], "compilerOptions": {"baseUrl": "."}}`)
 	cfg, err := readTSConfig(dir)
 	require.NoError(t, err)
-	assert.Empty(t, cfg.aliases)
+	assert.Empty(t, cfg.aliases, "a file past the cap is read like an unreadable one")
+	assert.Equal(t, ".", cfg.baseURL)
+}
+
+func TestTSConfigRepeatedExtendsWinsAtItsLastPlace(t *testing.T) {
+	cfg := configOf(t, map[string]string{
+		"a.json":        `{"compilerOptions": {"paths": {"@a/*": ["a/*"]}}}`,
+		"b.json":        `{"compilerOptions": {"paths": {"@b/*": ["b/*"]}}}`,
+		"tsconfig.json": `{"extends": ["./b.json", "./a.json", "./b.json"]}`,
+	})
+	assert.Equal(t, []string{"@b/"}, cfg.aliasPrefixes())
+}
+
+func TestExtendedNamesListsEachFileOnce(t *testing.T) {
+	extends := slices.Repeat([]string{"./a.json", "./x/../b.json", "@tsconfig/node20"}, 10_000)
+	extends = append(extends, "./a.json")
+	dir := filepath.Join("project", "config")
+	assert.Equal(t, []string{filepath.Join(dir, "b.json"), filepath.Join(dir, "a.json")}, extendedNames(extends, dir))
 }
 
 func TestTSConfigPathWithoutAStarMatchesOnlyItself(t *testing.T) {

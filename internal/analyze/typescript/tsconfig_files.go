@@ -3,11 +3,12 @@ package typescript
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // tsconfigName is the compiler configuration read from the project root.
@@ -56,7 +57,9 @@ func (e *extendsList) UnmarshalJSON(data []byte) error {
 
 // readTSConfig reads <root>/tsconfig.json, the files it extends and the
 // paths of the configurations it references. A missing root file, or one
-// that does not parse, is an empty configuration rather than an error.
+// that does not parse, is an empty configuration rather than an error; one
+// that cannot be read, is not a regular file or is larger than
+// regularfile.MaxSize is an error.
 func readTSConfig(root string) (tsconfig, error) {
 	file := filepath.Join(root, tsconfigName)
 	doc, err := readDocument(file)
@@ -71,12 +74,10 @@ func readTSConfig(root string) (tsconfig, error) {
 	return newTSConfig(root, own, chain.referenced(doc, root)), nil
 }
 
-// readDocument decodes one configuration file.
+// readDocument decodes one configuration file. Anything but a regular file
+// of at most regularfile.MaxSize bytes is an error.
 func readDocument(file string) (tsconfigDocument, error) {
-	if err := requireRegular(file); err != nil {
-		return tsconfigDocument{}, err
-	}
-	data, err := os.ReadFile(file)
+	data, err := regularfile.Read(file)
 	if err != nil {
 		return tsconfigDocument{}, err
 	}
@@ -87,27 +88,20 @@ func readDocument(file string) (tsconfigDocument, error) {
 	return doc, nil
 }
 
-// requireRegular fails for anything but a regular file. A directory, a
-// device or a pipe is no configuration file, so its error wraps
-// fs.ErrNotExist.
-func requireRegular(file string) error {
-	info, err := os.Stat(file)
-	if err != nil {
-		return err
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file: %w", file, fs.ErrNotExist)
-	}
-	return nil
-}
-
 // extendedFile is the file an extends names: the name, or the name with
 // .json added when the name without it is not a file, as the compiler does.
 func extendedFile(name string) string {
-	if errors.Is(requireRegular(name), fs.ErrNotExist) && !strings.HasSuffix(name, ".json") {
+	if !isRegularFile(name) && !strings.HasSuffix(name, ".json") {
 		return name + ".json"
 	}
 	return name
+}
+
+// isRegularFile reports whether name is a regular file, through any
+// symlink.
+func isRegularFile(name string) bool {
+	info, err := os.Stat(name)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // referencedFile is the configuration a project reference names: the file

@@ -90,8 +90,10 @@
   counted whole, and lists the uncovered constructs of those units only,
   so it gives the same verdict as a full run. (#55)
 - The release notes moved from `CHANGELOG.md` to one file per version in
-  `releases/`, such as `releases/v0.4.0.md`, and each release archive ships
-  that folder in place of `CHANGELOG.md`. (#55)
+  `releases/`, such as `releases/v0.4.0.md`. Each release archive ships
+  that folder in place of `CHANGELOG.md`, and also `docs/cli.md`. (#55)
+- A measured file larger than 16 MiB, which was analyzed before, fails
+  the run with exit 1. (#62)
 
 ## Removed
 
@@ -140,6 +142,11 @@
   as a function argument. (#55)
 - `cdd check` and `cdd init` read only regular files of at most 16 MiB,
   also through a symlink. A configuration file or a measured file that is
-  a directory, a device, a named pipe or larger is an error with exit 1;
-  any other such file, such as an excluded file or a `go.mod`, is passed
-  over. (#62)
+  a directory, a device or a named pipe is an error with exit 1, as is a
+  configuration file larger than 16 MiB; any other such file, such as an
+  excluded file or a `go.mod`, is passed over. (#62)
+- A `tsconfig.json`, and each configuration it extends or references, is
+  read only when it is a regular file of at most 16 MiB. A root
+  `tsconfig.json` that is not fails `cdd init`, and `cdd check` when
+  `auto_detect` is on, like one that cannot be read; any other such file
+  adds nothing. (#66)

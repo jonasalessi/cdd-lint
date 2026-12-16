@@ -207,6 +207,9 @@ similar) that resolves to no file is not a doubt.
 - The root `tsconfig.json` leads to at most 256 configuration files
   through `extends` and `references`; the rest add nothing. An `extends`
   that leads back to a file of its own chain adds nothing either.
+- Resolving one file follows re-exports through at most 100,000 exported
+  names. A name past the cap is unresolved: it adds no coupling, and its
+  import is an `unresolved_import` doubt.
 - The parent of a mixin call is not resolved.
 - The Deno and Bun standard libraries are not recognised: a URL import or
   a `bun:` import is third-party.
