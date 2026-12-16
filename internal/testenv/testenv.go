@@ -1,5 +1,6 @@
 // Package testenv tells tests what the operating system they run on supports,
-// so a test checks behavior that the platform has and skips what it lacks.
+// so a test checks behavior that the platform has and skips what it lacks,
+// and makes the fixtures that only some systems have.
 package testenv
 
 import (

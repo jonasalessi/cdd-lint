@@ -2,13 +2,15 @@ package golang
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // externalTestSuffix ends the name of an external test package, which is a
@@ -100,15 +102,14 @@ func (m *moduleIndex) find(dir string) moduleRoot {
 // readModulePath reads the module line of the go.mod in dir. A missing file
 // or a file without a module line yields "".
 func readModulePath(dir string) (string, error) {
-	f, err := os.Open(filepath.Join(dir, goModFile))
+	data, err := regularfile.Read(filepath.Join(dir, goModFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	return scanModuleLine(bufio.NewScanner(f))
+	return scanModuleLine(bufio.NewScanner(bytes.NewReader(data)))
 }
 
 // scanModuleLine returns the path of the first `module` line.

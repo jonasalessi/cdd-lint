@@ -10,17 +10,18 @@ package jvm
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io/fs"
 	"maps"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/jonasalessi/cdd-lint/internal/detect"
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // maxFiles caps how many sources Prefixes reads before it settles on the
@@ -88,12 +89,11 @@ func Prefixes(ctx context.Context, root string, exts []string) ([]string, error)
 // declaredPackage returns the package declared in the first 100 lines of the
 // file at path, or "".
 func declaredPackage(path string) string {
-	f, err := os.Open(path)
+	src, err := regularfile.Read(path)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(src))
 	for lines := 0; sc.Scan() && lines < 100; lines++ {
 		if m := packageRe.FindStringSubmatch(sc.Text()); m != nil {
 			return m[1]

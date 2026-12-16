@@ -267,6 +267,11 @@ is an error, not an empty report. The `json` and `xml` formats are the
 contract that editor plugins read;
 [docs/editor-integration.md](editor-integration.md) describes it.
 
+The run reads only regular files of at most 16 MiB, also through a
+symlink. A configuration file or a measured file that is a directory, a
+device, a named pipe or larger is an error. Any other such file, such as
+an excluded file or a `go.mod`, is passed over.
+
 | Argument or flag | What it does |
 | --- | --- |
 | `[path...]` | Files or directories to report on instead of the whole tree, separated by spaces or commas. Must be under the directory of the configuration. |
@@ -290,7 +295,7 @@ their violations and say that they are not enforced.
 | `0` | No unit is over its limit, or the enforcement only reports violations. A unit at its limit never changes the exit code. |
 | `1` | A unit is over its limit while `block_on_ci` is true and `legacy_mode` is `strict_all`. |
 | `2` | The timeout elapsed. The report printed first covers the files analyzed in time. |
-| `1` | Usage error, missing configuration file, or a configuration that fails validation. |
+| `1` | Usage error, missing configuration file, a configuration that fails validation, or a measured file that cannot be read. |
 
 ### cdd hook git
 

@@ -138,3 +138,8 @@
   types (`import a.Outer.*`) resolves in Java and Kotlin. (#55)
 - A Java lambda or method reference inside parentheses or a cast counts
   as a function argument. (#55)
+- `cdd check` and `cdd init` read only regular files of at most 16 MiB,
+  also through a symlink. A configuration file or a measured file that is
+  a directory, a device, a named pipe or larger is an error with exit 1;
+  any other such file, such as an excluded file or a `go.mod`, is passed
+  over. (#62)

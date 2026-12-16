@@ -5,11 +5,11 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // collectJob is one file to collect, fully or for its declarations only.
@@ -103,7 +103,7 @@ func collectFile(root string) jobFunc[collectJob, collected] {
 
 // readAndCollect reads one file and runs the worker's Collect on it.
 func readAndCollect(ctx context.Context, analyzers *analyzerSet, root string, job collectJob) (Facts, error) {
-	src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(job.path)))
+	src, err := regularfile.Read(filepath.Join(root, filepath.FromSlash(job.path)))
 	if err != nil {
 		return Facts{}, err
 	}
