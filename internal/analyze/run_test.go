@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -32,7 +33,9 @@ func TestRunAnalyzesOnlyTheConfiguredLanguages(t *testing.T) {
 	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
 	beta := &fakeLanguage{id: langBeta, ext: ".beta", result: oneUnit("B", nil)}
 
+	callStart := time.Now()
 	got, err := run(t, root, testConfig(langAlpha), alpha, beta)
+	callElapsed := time.Since(callStart)
 
 	require.NoError(t, err)
 	assert.Equal(t, root, got.Root)
@@ -40,7 +43,9 @@ func TestRunAnalyzesOnlyTheConfiguredLanguages(t *testing.T) {
 	assert.Equal(t, langAlpha, got.Files[0].Language)
 	assert.Empty(t, beta.paths(), "beta is registered but not configured")
 	assert.False(t, got.Partial)
-	assert.Positive(t, got.Elapsed)
+	// A coarse clock, as on Windows, can measure a fast run as zero.
+	assert.GreaterOrEqual(t, got.Elapsed, time.Duration(0))
+	assert.LessOrEqual(t, got.Elapsed, callElapsed, "elapsed is the wall-clock time of the run")
 }
 
 func TestRunMatchesExtensionsCaseInsensitively(t *testing.T) {
