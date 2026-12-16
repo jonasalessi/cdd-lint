@@ -59,7 +59,8 @@ var rules = [kindCount]rule{
 // collector reads the subtree of one segment.
 type collector struct {
 	jvm.Recorder
-	g *grammar
+	g     *grammar
+	chain jvm.Chain
 }
 
 // newCollector returns a collector filling seg, whose sightings go to file.

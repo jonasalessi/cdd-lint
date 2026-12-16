@@ -1,6 +1,8 @@
 package java
 
 import (
+	"slices"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
@@ -64,33 +66,34 @@ func (c *collector) segments(n *ts.Node, out []string) []string {
 }
 
 // memberAccess records a member access on a name, such as `Plan.GOLD` or an
-// inline `com.acme.Plan.GOLD`, with every segment of the dotted name.
+// inline `com.acme.Plan.GOLD`, with every segment of the dotted name. The
+// outermost access of a chain reads it; the accesses inside add nothing.
 func memberAccess(c *collector, n *ts.Node) {
-	object := n.ChildByFieldId(c.g.fields.object)
-	if c.g.kindOf(object) != kindIdentifier {
+	if !c.chain.Outermost(n, n.ChildByFieldId(c.g.fields.object)) {
 		return
 	}
-	names, last := c.accessChain(n, []string{c.Text(object)})
-	c.Ref(names, jvm.FormExpression, spanFrom(object, last))
-}
-
-// accessChain appends the member names of the chain of accesses that starts
-// at n and returns them with the outermost access.
-func (c *collector) accessChain(n *ts.Node, names []string) ([]string, *ts.Node) {
-	for {
-		names = append(names, c.Text(n.ChildByFieldId(c.g.fields.field)))
-		outer := n.Parent()
-		if c.g.kindOf(outer) != kindFieldAccess || !isObjectOf(c.g, n, outer) {
-			return names, n
-		}
-		n = outer
+	if names, head := c.accessChain(n); head != nil {
+		c.Ref(names, jvm.FormExpression, spanFrom(head, n))
 	}
 }
 
-// isObjectOf reports whether n is the object of the member access outer.
-func isObjectOf(g *grammar, n, outer *ts.Node) bool {
-	object := outer.ChildByFieldId(g.fields.object)
-	return object != nil && object.Id() == n.Id()
+// accessChain returns the segments of the dotted name that the chain of
+// accesses ending at outer spells, with the name it starts at. The head is
+// nil when the chain does not start at a name or has more than
+// jvm.MaxChainSegments segments.
+func (c *collector) accessChain(outer *ts.Node) ([]string, *ts.Node) {
+	var names []string
+	n := outer
+	for c.g.kindOf(n) == kindFieldAccess && len(names) < jvm.MaxChainSegments {
+		names = append(names, c.Text(n.ChildByFieldId(c.g.fields.field)))
+		n = n.ChildByFieldId(c.g.fields.object)
+	}
+	if c.g.kindOf(n) != kindIdentifier || len(names) == jvm.MaxChainSegments {
+		return nil, nil
+	}
+	names = append(names, c.Text(n))
+	slices.Reverse(names)
+	return names, n
 }
 
 // methodReferenceQualifier records the name before `::` when it is a plain
