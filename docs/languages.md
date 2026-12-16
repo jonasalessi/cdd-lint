@@ -205,7 +205,12 @@ similar) that resolves to no file is not a doubt.
 - A package `extends` (`@tsconfig/node20/tsconfig.json`) is not followed,
   and a referenced configuration adds only its `paths`.
 - The root `tsconfig.json` leads to at most 256 configuration files
-  through `extends` and `references`; the rest add nothing. An `extends`
+  through `extends` and `references`, of at most 16 MiB together, and
+  keeps at most 10,000 `paths` entries from them. A file past the file or
+  byte bound adds nothing, and one whose `paths` exceed the entries left
+  adds no `paths`. Once the files or the bytes are spent, the remaining
+  `extends` and `references` add nothing, even a file read before. A file
+  that several names lead to, symlinks included, counts once. An `extends`
   that leads back to a file of its own chain adds nothing either.
 - Resolving one file follows re-exports through at most 100,000 exported
   names. A name past the cap is unresolved: it adds no coupling, and its

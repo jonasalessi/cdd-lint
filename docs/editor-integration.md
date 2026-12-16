@@ -92,7 +92,7 @@ The source of the schema is `internal/report/schema.go`. The golden file
 | `blocked` | `true` when a violation fails the run under the configured enforcement. A unit at its limit never sets it. |
 | `filter` | `violations` without `--all`: the listed units have the status `violation` or `at_limit`. `all` with `--all`: every unit is listed. |
 | `explain` | `true` with `--explain`. |
-| `partial` | `true` when the timeout stopped the run. The report covers the files that were analyzed in time. |
+| `partial` | `true` when the timeout stopped the run. The report covers the files analyzed before the timeout and, when it elapsed during parsing, the parsed files resolved in the tenth of the timeout that follows. |
 | `elapsed_ms` | The time of the run, in milliseconds. |
 | `files` | The declaration files of the listed units, in path order, and the files with warnings. |
 | `uncovered` | Always present, `[]` when empty. It counts the whole run, not only the listed units. |
