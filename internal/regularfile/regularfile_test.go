@@ -61,6 +61,12 @@ func TestReadCappedRefusesMoreThanTheCap(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTooLarge)
 }
 
+func TestReadCappedFailsForAFileThatIsGone(t *testing.T) {
+	_, err := readCapped(filepath.Join(t.TempDir(), "gone.ts"))
+
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
 // sizedFile makes a sparse file of size bytes and returns its path.
 func sizedFile(t *testing.T, size int64) string {
 	t.Helper()

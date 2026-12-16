@@ -1,12 +1,15 @@
 package golang
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 func TestDefaultsAreTheGoTemplate(t *testing.T) {
@@ -69,6 +72,15 @@ func TestDetectPackagesReadsTheModuleLine(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []string{testModule}, got)
+}
+
+func TestDetectPackagesRefusesAGoModThatIsNotARegularFile(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(root, goModFile), 0o755))
+
+	_, err := detectPackages(t.Context(), root)
+
+	require.ErrorIs(t, err, regularfile.ErrNotRegular)
 }
 
 func TestDetectPackagesWithoutGoModFindsNothing(t *testing.T) {

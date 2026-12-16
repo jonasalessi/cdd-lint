@@ -46,3 +46,9 @@ func TestReadFollowsASymlinkToARegularFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "export {};\n", string(got))
 }
+
+func TestReadCappedFailsForADirectory(t *testing.T) {
+	_, err := readCapped(t.TempDir())
+
+	assert.Error(t, err)
+}
