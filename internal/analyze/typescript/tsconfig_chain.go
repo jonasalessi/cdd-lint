@@ -24,15 +24,17 @@ func newChainReader() *chainReader {
 }
 
 // follow returns the settings of the configuration file. A file its own
-// chain leads back to, or one past the budget, adds nothing.
+// chain leads back to adds nothing. Callers check that the budget is not
+// spent before they name the file.
 func (r *chainReader) follow(file string, load loader) pathSettings {
 	key := realFile(file)
 	if s, read := r.settings[key]; read {
 		return s
 	}
-	if r.reading[key] || !r.budget.takeDocument() {
+	if r.reading[key] {
 		return pathSettings{}
 	}
+	r.budget.spendDocument()
 	r.reading[key] = true
 	defer delete(r.reading, key)
 	r.settings[key] = r.read(file, load)

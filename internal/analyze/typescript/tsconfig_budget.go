@@ -39,17 +39,15 @@ func (b *chainBudget) spent() bool {
 	return b.documents == 0 || b.bytes == 0
 }
 
-// takeDocument spends one file, and reports false when none is left.
-func (b *chainBudget) takeDocument() bool {
-	if b.documents == 0 {
-		return false
-	}
+// spendDocument spends one file. Callers check spent before they name one.
+func (b *chainBudget) spendDocument() {
 	b.documents--
-	return true
 }
 
 // read returns the content of file and spends its bytes. A file larger
-// than the bytes left is errOverBudget and spends nothing.
+// than the bytes left is errOverBudget and spends nothing. A file that grows
+// past them after fits looked at it spends all that is left, so the chain
+// reads at most one file more than the budget.
 func (b *chainBudget) read(file string) ([]byte, error) {
 	if !b.fits(file) {
 		return nil, overBudget(file)
@@ -58,10 +56,7 @@ func (b *chainBudget) read(file string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > b.bytes {
-		return nil, overBudget(file)
-	}
-	b.bytes -= len(data)
+	b.bytes = max(b.bytes-len(data), 0)
 	return data, nil
 }
 
