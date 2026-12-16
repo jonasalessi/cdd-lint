@@ -143,3 +143,8 @@
   a directory, a device, a named pipe or larger is an error with exit 1;
   any other such file, such as an excluded file or a `go.mod`, is passed
   over. (#62)
+- A `tsconfig.json`, and each configuration it extends or references, is
+  read only when it is a regular file of at most 16 MiB. A root
+  `tsconfig.json` that is not fails `cdd init`, and `cdd check` when
+  `auto_detect` is on, like one that cannot be read; any other such file
+  adds nothing. (#66)

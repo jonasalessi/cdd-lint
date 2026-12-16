@@ -2,6 +2,7 @@ package typescript
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -55,19 +56,33 @@ func (r *chainReader) read(file string, load loader) pathSettings {
 // the files it extends, in order.
 func (r *chainReader) settingsOf(doc tsconfigDocument, dir string) pathSettings {
 	var s pathSettings
-	for _, parent := range doc.Extends {
-		s = s.over(r.extended(dir, parent))
+	for _, name := range extendedNames(doc.Extends, dir) {
+		s = s.over(r.follow(extendedFile(name), readDocument))
 	}
 	return s.over(ownSettings(doc.CompilerOptions, dir))
 }
 
-// extended returns the settings of the file a relative extends names from
-// dir. A package adds nothing.
-func (r *chainReader) extended(dir, parent string) pathSettings {
-	if !strings.HasPrefix(parent, "./") && !strings.HasPrefix(parent, "../") {
-		return pathSettings{}
+// extendedNames returns the paths the relative entries of extends name
+// from dir, in order, each once at its last place: a later extends wins,
+// so an earlier copy of it changes nothing. A package is left out.
+func extendedNames(extends []string, dir string) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, parent := range slices.Backward(extends) {
+		name := filepath.Join(dir, filepath.FromSlash(parent))
+		if namesAFile(parent) && !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
 	}
-	return r.follow(extendedFile(filepath.Join(dir, filepath.FromSlash(parent))), readDocument)
+	slices.Reverse(names)
+	return names
+}
+
+// namesAFile reports whether an extends names a file rather than a
+// package.
+func namesAFile(parent string) bool {
+	return strings.HasPrefix(parent, "./") || strings.HasPrefix(parent, "../")
 }
 
 // referenced returns the settings of each configuration that doc, read in
