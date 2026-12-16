@@ -82,12 +82,14 @@ references, arguments and parents.
   `declarations.go` (module-level names and table entries), `imports.go`,
   `exports.go`, `export_lists.go` (export lines without code),
   `collector.go` (the walk, which dispatches to the rule types),
+  `place.go` (the frames of the nodes around the one visited),
   `handlers.go` (node kind to rule), `ledger.go` (count, sight and doubt,
   shared with Resolve), and one rule type per family: `branches.go`,
   `loops.go`, `operators.go`, `arguments.go`, `pending_arguments.go`
   (argument names classified after shadowing), `bindings.go`, `locals.go`,
-  `scopes.go`, `references.go`, `heritage.go`, `pending.go` (mentions
-  settled after shadowing).
+  `scopes.go`, `sweep.go` (local names looked up after the walk),
+  `references.go`, `heritage.go`, `pending.go` (mentions settled after
+  shadowing).
 - **Resolve side:** `resolve.go` (the file resolver), `module_names.go`
   (module-level name lookup), `coupling.go`, `argument_names.go`,
   `symbols.go`, `modules.go`, `exported.go` (re-exports), `export_memo.go`
@@ -104,7 +106,8 @@ The two language packages hold `Collect`. Their `Resolve` is one call to
 `jvm.Resolve` with the language's `jvm.Platform`.
 
 - `collector.go` is the rule table: node kind to rule. It wraps
-  `jvm.Recorder`.
+  `jvm.Recorder`. `frame.go` is what the walk keeps of each node around
+  the one visited.
 - One file per rule family: `branches.go`, `loops.go`, `exceptions.go`,
   `arguments.go`, `references.go`, `heritage.go`, `bindings.go`. Java adds
   `conditions.go` (`&&`, `||`) and `variables.go` (`local_variable`).
@@ -153,8 +156,8 @@ no grammar and needs no cgo. `Facts.Private` is the parsed `*source`
 ## What is shared and what is not
 
 Grammar-agnostic tree-sitter mechanics live in
-`internal/analyze/internal/treesitter`: the parse budget, the cursor walk,
-child accessors, source ranges, syntax-error reporting and the occurrence
+`internal/analyze/internal/treesitter`: the parse budget, the cursor walk
+with its frame per ancestor, child accessors, source ranges, syntax-error reporting and the occurrence
 sort. Go uses only its syntax-error wording. Everything in
 [tree-sitter-grammars.md](tree-sitter-grammars.md) applies to a
 tree-sitter analyzer alone; Java and Kotlin have a

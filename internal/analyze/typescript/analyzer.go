@@ -76,7 +76,8 @@ func (a *analyzer) Close() error {
 
 // Collect parses one file and returns its declarations; a full Collect also
 // keeps what Resolve needs. A file that does not parse has one warning
-// naming the position of the first syntax error, and no declarations.
+// naming the position of the first syntax error, and no declarations. Once
+// ctx ends, Collect returns its error and no facts.
 func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyze.Facts, error) {
 	g, err := a.grammars.forPath(in.Path)
 	if err != nil {
@@ -87,11 +88,16 @@ func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyz
 		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
 	}
 	defer tree.Close()
-	return a.collectTree(g, tree.RootNode(), in), nil
+	facts := a.collectTree(ctx, g, tree.RootNode(), in)
+	if err := ctx.Err(); err != nil {
+		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
+	}
+	return facts, nil
 }
 
-// collectTree reads the facts of a parsed file.
-func (a *analyzer) collectTree(g *grammar, root *ts.Node, in analyze.CollectInput) analyze.Facts {
+// collectTree reads the facts of a parsed file, walking its statements
+// until ctx ends.
+func (a *analyzer) collectTree(ctx context.Context, g *grammar, root *ts.Node, in analyze.CollectInput) analyze.Facts {
 	facts := analyze.Facts{Path: in.Path}
 	if root.HasError() {
 		facts.Warnings = []string{treesitter.SyntaxWarning(root)}
@@ -100,7 +106,7 @@ func (a *analyzer) collectTree(g *grammar, root *ts.Node, in analyze.CollectInpu
 	top := readTopLevel(g, root, in.Src, in.Path)
 	facts.Declarations = top.decls.entries
 	if in.Full {
-		facts.Private = collectFile(g, top, a.treeCursor(root))
+		facts.Private = collectFile(ctx, g, top, a.treeCursor(root))
 	}
 	return facts
 }

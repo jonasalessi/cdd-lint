@@ -1,6 +1,8 @@
 package kotlin
 
 import (
+	"context"
+
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
@@ -24,6 +26,7 @@ const (
 // top-level declaration: a type with everything it nests, or one function
 // or property of the code outside types.
 type reader struct {
+	ctx          context.Context
 	g            *grammar
 	in           analyze.CollectInput
 	cursor       *ts.TreeCursor
@@ -31,9 +34,10 @@ type reader struct {
 	declarations []analyze.Declaration
 }
 
-// newReader returns a reader of the file in.
-func newReader(g *grammar, in analyze.CollectInput, cursor *ts.TreeCursor) *reader {
-	return &reader{g: g, in: in, cursor: cursor, file: &jvm.File{}}
+// newReader returns a reader of the file in, which stops measuring once
+// ctx ends.
+func newReader(ctx context.Context, g *grammar, in analyze.CollectInput, cursor *ts.TreeCursor) *reader {
+	return &reader{ctx: ctx, g: g, in: in, cursor: cursor, file: &jvm.File{}}
 }
 
 // read visits every top-level node in source order.
@@ -99,7 +103,7 @@ func (r *reader) declare(name string, k analyze.DeclKind) {
 // collect walks the subtree of n into seg and keeps seg.
 func (r *reader) collect(seg *jvm.Segment, n *ts.Node) {
 	c := newCollector(r.g, r.in, r.file, seg)
-	treesitter.Walk(r.cursor, n, c.visit)
+	treesitter.Walk(r.ctx, r.cursor, n, c.visit)
 	r.file.Segments = append(r.file.Segments, seg)
 }
 

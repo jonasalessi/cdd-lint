@@ -17,6 +17,7 @@ type inheritance struct {
 	// refs reads `ns.Base` through a namespace import.
 	refs    *references
 	scopes  *localScopes
+	place   *place
 	ledger  *ledger
 	pending []pendingRef
 }
@@ -42,11 +43,11 @@ func (h *inheritance) extendsClause(n *ts.Node) {
 func (h *inheritance) parent(parent *ts.Node) {
 	switch h.g.kindOf(parent) {
 	case kindIdentifier:
-		h.hold(nameRef{name: treesitter.Text(parent, h.src), at: treesitter.SpanOf(parent)}, parent)
+		h.hold(nameRef{name: treesitter.Text(parent, h.src), at: treesitter.SpanOf(parent)})
 	case kindMemberExpression:
 		object, property := field(parent, h.g.fields.object), field(parent, h.g.fields.property)
 		if ref, ok := h.refs.namespaceMember(parent, object, property); ok {
-			h.hold(ref, parent)
+			h.hold(ref)
 		}
 	}
 }
@@ -65,23 +66,24 @@ func (h *inheritance) extendsTypeClause(n *ts.Node) {
 	}
 }
 
-// hold records a parent at n for settle.
-func (h *inheritance) hold(ref nameRef, n *ts.Node) {
-	h.pending = append(h.pending, pendingAt(ref, n))
+// hold records a parent named in the clause being visited for settle.
+func (h *inheritance) hold(ref nameRef) {
+	h.pending = append(h.pending, pendingRef{ref: ref, chain: h.place.here.chain})
 }
 
 // settle classifies every parent of the statement and forgets them all.
 func (h *inheritance) settle() {
+	view := h.scopes.sweep()
 	for i := range h.pending {
-		h.settleParent(&h.pending[i])
+		h.settleParent(view, &h.pending[i])
 	}
 	h.pending = nil
 }
 
 // settleParent counts the extends of a local class here, and leaves a
 // module-level parent to Resolve.
-func (h *inheritance) settleParent(p *pendingRef) {
-	if b, ok := h.scopes.value(p.chain, p.ref.name); ok {
+func (h *inheritance) settleParent(view *scopeSweep, p *pendingRef) {
+	if b, ok := view.value(p.chain, p.ref.name); ok {
 		if b.kind == bindingType && p.ref.member == "" {
 			h.ledger.occur(config.ItemInheritance, p.ref.at)
 		}

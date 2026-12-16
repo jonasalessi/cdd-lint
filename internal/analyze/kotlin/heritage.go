@@ -13,15 +13,11 @@ import (
 // whose constructors delegate to super writes a class supertype without the
 // call, so its bare supertypes are kept for Resolve to tell apart. The
 // supertypes of an anonymous object are never inheritance.
+// The declaration a delegation specifier belongs to is its grandparent.
 func supertype(c *collector, n *ts.Node) {
-	if owner := ownerOf(n); c.g.kindOf(owner) != kindObjectLiteral {
-		c.namedSupertype(n, owner)
+	if owner := c.up.Up(2); kindAt(owner) != kindObjectLiteral {
+		c.namedSupertype(n, nodeOf(owner))
 	}
-}
-
-// ownerOf returns the declaration a delegation specifier belongs to.
-func ownerOf(n *ts.Node) *ts.Node {
-	return n.Parent().Parent()
 }
 
 // namedSupertype sights one supertype of the class or object owner.

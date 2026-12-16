@@ -12,7 +12,7 @@ import (
 func loop(c *collector, n *ts.Node) {
 	keyword := n.Child(0)
 	c.Count(config.ItemLoop, config.ConstructLoop, keyword)
-	c.CountNesting(nesting(c.g, n), keyword)
+	c.CountNesting(loopsOf(c.up.Up(1)), keyword)
 }
 
 // enhancedFor counts a for-each like any loop, and its binding as a local
@@ -25,21 +25,21 @@ func enhancedFor(c *collector, n *ts.Node) {
 	}
 }
 
-// nesting finds the loop that encloses n before a method or a type body
-// does. A lambda on the way leaves it unsure whether n runs once per turn
-// of that loop.
-func nesting(g *grammar, n *ts.Node) jvm.Nesting {
-	inLambda := false
-	for p := n.Parent(); p != nil; p = p.Parent() {
-		switch g.kindOf(p) {
-		case kindForStatement, kindEnhancedForStatement, kindWhileStatement, kindDoStatement:
-			return jvm.Enclosed(inLambda)
-		case kindLambdaExpression:
-			inLambda = true
-		case kindMethodDeclaration, kindConstructorDeclaration, kindCompactConstructorDeclaration,
-			kindClassBody, kindInterfaceBody, kindEnumBody, kindStaticInitializer:
-			return jvm.NotNested
-		}
+// loopsInside returns the nesting of a loop written directly inside a node
+// of kind k, given outer, the nesting of a loop written beside that node.
+// A loop encloses what it holds up to a method or a type body; a lambda on
+// the way leaves it unsure whether that code runs once per turn of the
+// loop.
+func loopsInside(k kind, outer jvm.Nesting) jvm.Nesting {
+	switch k {
+	case kindForStatement, kindEnhancedForStatement, kindWhileStatement, kindDoStatement:
+		return jvm.Nested
+	case kindLambdaExpression:
+		return outer.InLambda()
+	case kindMethodDeclaration, kindConstructorDeclaration, kindCompactConstructorDeclaration,
+		kindClassBody, kindInterfaceBody, kindEnumBody, kindStaticInitializer:
+		return jvm.NotNested
+	default:
+		return outer
 	}
-	return jvm.NotNested
 }
