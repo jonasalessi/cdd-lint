@@ -41,12 +41,17 @@ func TestChildrenOfALeaf(t *testing.T) {
 }
 
 func TestChildrenStopsWhenTheLoopBreaks(t *testing.T) {
-	visited := 0
-	for range Children(parse(t, commented).RootNode().NamedChild(0)) {
-		visited++
-		break
+	sources := map[string]string{"narrow": "x;\ny;\n", "wide": strings.Repeat("x;\n", maxIndexed+1)}
+	for name, src := range sources {
+		t.Run(name, func(t *testing.T) {
+			visited := 0
+			for range Children(parse(t, src).RootNode()) {
+				visited++
+				break
+			}
+			require.Equal(t, 1, visited)
+		})
 	}
-	require.Equal(t, 1, visited)
 }
 
 func TestNamedChildrenInFieldAmongComments(t *testing.T) {
