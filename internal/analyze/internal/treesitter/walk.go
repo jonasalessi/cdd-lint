@@ -2,6 +2,7 @@ package treesitter
 
 import (
 	"context"
+	"iter"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 )
@@ -90,16 +91,23 @@ func ChildBefore(parent, child *ts.Node) *ts.Node {
 // an analyzer inspects by hand (heritage clauses, import clauses, top-level
 // declarations), never for a deep traversal.
 func NamedChildren(n *ts.Node) []ts.Node {
-	return NamedChildrenInField(n, "")
+	return namedOf(n, Children(n))
 }
 
 // NamedChildrenInField returns n's named children that sit in the given
 // field, which separates `extends Base<T>`'s one parent from its type
 // arguments. An empty field takes every named child.
 func NamedChildrenInField(n *ts.Node, field string) []ts.Node {
-	out := make([]ts.Node, 0, n.NamedChildCount())
-	for child, childField := range Children(n) {
-		if child.IsNamed() && (field == "" || childField == field) {
+	if field == "" {
+		return NamedChildren(n)
+	}
+	return namedOf(n, childrenInField(n, field))
+}
+
+func namedOf(parent *ts.Node, children iter.Seq[*ts.Node]) []ts.Node {
+	out := make([]ts.Node, 0, parent.NamedChildCount())
+	for child := range children {
+		if child.IsNamed() {
 			out = append(out, *child)
 		}
 	}

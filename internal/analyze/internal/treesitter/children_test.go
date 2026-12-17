@@ -1,6 +1,7 @@
 package treesitter
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,17 +11,26 @@ import (
 // a field.
 const commented = "if /* a */ (x) /* b */ {} /* c */ else /* d */ {}\n"
 
-func TestChildrenYieldsEveryChildWithItsField(t *testing.T) {
+func TestChildrenYieldsEveryChildInOrder(t *testing.T) {
 	ifStatement := parse(t, commented).RootNode().NamedChild(0)
-	var kinds, fields []string
-	for child, field := range Children(ifStatement) {
+	var kinds []string
+	for child := range Children(ifStatement) {
 		kinds = append(kinds, child.Kind())
-		fields = append(fields, field)
 	}
 	require.Equal(t, []string{
 		"if", "comment", "parenthesized_expression", "comment", "statement_block", "comment", "else_clause",
 	}, kinds)
-	require.Equal(t, []string{"", "", "condition", "", "consequence", "", "alternative"}, fields)
+}
+
+func TestChildrenYieldsEveryChildOfAWideNode(t *testing.T) {
+	root := parse(t, strings.Repeat("/* c */\n", maxIndexed)+"x;\n").RootNode()
+	var kinds []string
+	for child := range Children(root) {
+		kinds = append(kinds, child.Kind())
+	}
+	require.Len(t, kinds, maxIndexed+1)
+	require.Equal(t, "comment", kinds[0])
+	require.Equal(t, "expression_statement", kinds[maxIndexed])
 }
 
 func TestChildrenOfALeaf(t *testing.T) {
