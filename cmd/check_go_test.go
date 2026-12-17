@@ -230,3 +230,27 @@ func TestCheckGoTimeoutReportsPartially(t *testing.T) {
 	assert.Contains(t, stdout, "partial=true")
 	assert.Contains(t, stderr, "timeout")
 }
+
+// genericMethodGoSource declares a method with its own type parameter, which
+// go/parser accepts only from Go 1.27.
+const genericMethodGoSource = `package app
+
+type Picker struct{}
+
+func (Picker) First[T any](items []T, fallback T) T {
+	if len(items) > 0 {
+		return items[0]
+	}
+	return fallback
+}
+`
+
+func TestCheckGoGenericMethodIsMeasured(t *testing.T) {
+	dir := goProject(t, map[string]string{goAppDir + "picker.go": genericMethodGoSource})
+
+	run := checkJSON(t, dir)
+
+	require.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	assert.Equal(t, 1, run.unit(t, "Picker").count("conditional_branch"))
+	assert.Empty(t, run.stderr)
+}
