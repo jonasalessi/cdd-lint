@@ -28,7 +28,11 @@
 - TypeScript follows a relative `extends` in `tsconfig.json` and reads the
   `paths` of the configs that `references` names, so `@/x` imports of Vite
   and Angular projects are project imports. Imports also resolve to
-  `.d.ts`, `.d.mts` and `.d.cts` files. (#55)
+  `.d.ts`, `.d.mts` and `.d.cts` files. The files one `tsconfig.json`
+  leads to are read only as regular files, up to 16 MiB together, at most
+  256 files and 10,000 `paths` entries; a file past a bound adds nothing,
+  and a file that several names lead to, symlinks included, is read once.
+  (#55, #66, #68)
 - [docs/upgrading.md](../docs/upgrading.md) maps a version 1 configuration
   to version 2. (#55)
 
@@ -43,7 +47,8 @@
   also members in other files, such as Go methods. All code outside types
   in a file is one unit, `<file> (outside types)`, module-level constants,
   variables and statements included. A top-level function is no longer a
-  unit by itself. (#55)
+  unit by itself. A type declared in several files of one directory, such
+  as Go build-tag twins, is one unit, and its methods join it. (#55)
 - **Breaking:** `items` replaces `metrics`. Each construct is its own item,
   with whole-number points of 0 or more. Float weights are refused. (#55)
 - **Breaking:** new counting rules: `a && b` is 1,
@@ -55,7 +60,8 @@
   that the unit names. Same-package types count without an import, Java
   and Kotlin types count across the two languages, an inline fully
   qualified Java name counts, and project functions and constants are not
-  coupling. (#55)
+  coupling. TypeScript coupling follows re-exports through barrel files.
+  (#55)
 - **Breaking:** `function_argument` counts a function passed as a call
   argument at the call site, also a name that provably holds a function:
   in Go, a function-typed parameter or local, a value of a named function
@@ -92,8 +98,12 @@
 - The release notes moved from `CHANGELOG.md` to one file per version in
   `releases/`, such as `releases/v0.4.0.md`. Each release archive ships
   that folder in place of `CHANGELOG.md`, and also `docs/cli.md`. (#55)
-- A measured file larger than 16 MiB, which was analyzed before, fails
-  the run with exit 1. (#62)
+- A measured file or a configuration file larger than 16 MiB, which was
+  read before, fails the run with exit 1. (#62)
+- When the timeout elapses, the run takes up to a tenth of the timeout
+  more to resolve the files it has already parsed. The partial report,
+  with exit 2, includes the files resolved in that time and leaves out the
+  others. (#55, #65)
 - A root `tsconfig.json` that is not a regular file, or is larger than
   16 MiB, fails `cdd init`, and `cdd check` when `auto_detect` is on, like
   one that cannot be read. (#66)
@@ -120,16 +130,7 @@
   are, instead of being cut to `1`. (#55)
 - `build`, `target`, `out` and `dist` directories are skipped only beside
   a build manifest such as `pom.xml`, `build.gradle` or `package.json`, so
-  a Go package `internal/build` or a Java package `com/acme/build` is
-  measured. (#55)
-- A type declared in several files of one directory, such as Go
-  build-tag twins, is one unit, and its methods join it. (#55)
-- A deadline that passes while files are being resolved also ends the run
-  with a partial report and exit 2. (#55)
-- TypeScript coupling follows `export default` of an import and the
-  members of `export * as ns`, prefers a project `export *` over a package
-  one, and lets a type win over a value of the same name exported by
-  another module. (#55)
+  a Java package `com/acme/build` is measured. (#55)
 - An unaliased Go import of a project package binds its package clause
   name, not the last segment of its path. (#55)
 - A Kotlin file with a class body that closes on the line of its last
@@ -138,27 +139,7 @@
   in it could pass unseen. (#55)
 - A syntax-error warning gives the position of the first error, not
   `1:1`. (#55)
-- A Kotlin import of a member (`import a.Rates.rate`, `import a.Plan.GOLD`)
-  adds no coupling to its owner type, and an on-demand import of nested
-  types (`import a.Outer.*`) resolves in Java and Kotlin. (#55)
-- A Java lambda or method reference inside parentheses or a cast counts
-  as a function argument. (#55)
-- `cdd check` and `cdd init` read only regular files of at most 16 MiB,
-  also through a symlink. A configuration file or a measured file that is
-  a directory, a device or a named pipe is an error with exit 1, as is a
-  configuration file larger than 16 MiB; any other such file, such as an
-  excluded file or a `go.mod`, is passed over. (#62)
-- Each configuration that a `tsconfig.json` extends or references is read
-  only when it is a regular file of at most 16 MiB; any other adds
-  nothing. (#66)
-- The files one `tsconfig.json` leads to through `extends` and
-  `references` are read up to 16 MiB together and keep at most 10,000
-  `paths` entries. A file past the byte bound adds nothing, one past the
-  entry bound adds no `paths`, and a file that several names lead to,
-  symlinks included, is read once. (#68)
-- Resolving a TypeScript import no longer tries every `paths` entry and
-  internal prefix, and stops at the deadline between imports. `cdd init`
-  drops repeated package prefixes in one pass. (#68)
-- When the timeout elapses while files are being parsed, the files already
-  parsed are resolved for up to a tenth of the timeout more, and the
-  partial report includes those resolved in that time. (#65)
+- `cdd check` and `cdd init` read only regular files, also through a
+  symlink. A configuration file or a measured file that is a directory, a
+  device or a named pipe is an error with exit 1; any other such file,
+  such as an excluded file or a `go.mod`, is passed over. (#62)
