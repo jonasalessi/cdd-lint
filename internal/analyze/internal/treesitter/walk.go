@@ -77,9 +77,8 @@ func climb[F any](cursor *ts.TreeCursor, up Path[F]) (Path[F], bool) {
 // parent on every call.
 func ChildBefore(parent, child *ts.Node) *ts.Node {
 	var before *ts.Node
-	for i := range parent.ChildCount() {
-		current := parent.Child(i)
-		if current != nil && current.Id() == child.Id() {
+	for current := range Children(parent) {
+		if current.Id() == child.Id() {
 			return before
 		}
 		before = current
@@ -87,32 +86,22 @@ func ChildBefore(parent, child *ts.Node) *ts.Node {
 	return nil
 }
 
-// NamedChildren returns n's named children. It is meant for the small,
-// bounded child lists an analyzer inspects by hand (heritage clauses,
-// import clauses, top-level declarations), never for a deep traversal.
+// NamedChildren returns n's named children. It is meant for the child lists
+// an analyzer inspects by hand (heritage clauses, import clauses, top-level
+// declarations), never for a deep traversal.
 func NamedChildren(n *ts.Node) []ts.Node {
-	count := n.NamedChildCount()
-	out := make([]ts.Node, 0, count)
-	for i := range count {
-		if c := n.NamedChild(i); c != nil {
-			out = append(out, *c)
-		}
-	}
-	return out
+	return NamedChildrenInField(n, "")
 }
 
 // NamedChildrenInField returns n's named children that sit in the given
 // field, which separates `extends Base<T>`'s one parent from its type
 // arguments. An empty field takes every named child.
 func NamedChildrenInField(n *ts.Node, field string) []ts.Node {
-	count := n.NamedChildCount()
-	out := make([]ts.Node, 0, count)
-	for i := range count {
-		c := n.NamedChild(i)
-		if c == nil || (field != "" && n.FieldNameForNamedChild(uint32(i)) != field) {
-			continue
+	out := make([]ts.Node, 0, n.NamedChildCount())
+	for child, childField := range Children(n) {
+		if child.IsNamed() && (field == "" || childField == field) {
+			out = append(out, *child)
 		}
-		out = append(out, *c)
 	}
 	return out
 }

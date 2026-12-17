@@ -61,8 +61,9 @@ func (c *collector) segments(n *ts.Node) []string {
 // namesAfterQualifier appends the simple names that follow the qualifier of
 // the qualified name n to names, last first.
 func (c *collector) namesAfterQualifier(names []string, n *ts.Node) []string {
-	for i := n.NamedChildCount(); i > 1; i-- {
-		if part := n.NamedChild(i - 1); c.isSimpleName(part) {
+	children := treesitter.NamedChildren(n)
+	for i := len(children) - 1; i > 0; i-- {
+		if part := &children[i]; c.isSimpleName(part) {
 			names = append(names, c.Text(part))
 		}
 	}
