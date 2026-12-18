@@ -28,15 +28,28 @@ type pathAlias struct {
 // newTSConfig makes the settings of the root tsconfig.json root-relative,
 // and adds the paths entries of the configurations it references.
 func newTSConfig(root string, own pathSettings, referenced []pathSettings) tsconfig {
-	aliases := aliasesOf(root, own)
-	for _, s := range referenced {
-		aliases = append(aliases, aliasesOf(root, s)...)
-	}
-	cfg := tsconfig{aliases: newAliasIndex(aliases)}
+	cfg := tsconfig{aliases: newAliasIndex(collectAliases(root, own, referenced))}
 	if own.baseURL != "" {
 		cfg.baseURL = relativeToRoot(root, own.baseURL)
 	}
 	return cfg
+}
+
+// collectAliases gathers the paths entries of own, then of each referenced
+// settings, keeping the first entry of each pattern: the others are never
+// tried, and files that share a base would otherwise multiply its entries.
+func collectAliases(root string, own pathSettings, referenced []pathSettings) []pathAlias {
+	var out []pathAlias
+	seen := map[string]bool{}
+	for _, s := range append([]pathSettings{own}, referenced...) {
+		for _, alias := range aliasesOf(root, s) {
+			if !seen[alias.pattern] {
+				seen[alias.pattern] = true
+				out = append(out, alias)
+			}
+		}
+	}
+	return out
 }
 
 // aliasesOf returns the paths entries of s with root-relative bases, by

@@ -107,20 +107,35 @@ func namesAFile(parent string) bool {
 }
 
 // referenced returns the settings of each configuration that doc, read in
-// dir, references, once per file. Once the budget is spent, the rest of
-// references adds nothing and is not looked at.
+// dir, references, once per file whatever name leads to it. Once the budget
+// is spent, the rest of references adds nothing and is not looked at.
 func (r *chainReader) referenced(doc tsconfigDocument, dir string) []pathSettings {
 	named := map[string]bool{}
 	var out []pathSettings
-	for _, ref := range doc.References {
+	for _, name := range referencedNames(doc.References, dir) {
 		if r.budget.spent() {
 			break
 		}
-		file := referencedFile(filepath.Join(dir, filepath.FromSlash(ref.Path)))
-		if !named[file] {
-			named[file] = true
+		file := referencedFile(name)
+		if key := realFile(file); !named[key] {
+			named[key] = true
 			out = append(out, r.follow(file, r.load))
 		}
 	}
 	return out
+}
+
+// referencedNames returns the cleaned paths the references name from dir,
+// in order, each once, so that a repeated name costs no file lookup.
+func referencedNames(refs []projectReference, dir string) []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, ref := range refs {
+		name := filepath.Join(dir, filepath.FromSlash(ref.Path))
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	return names
 }
