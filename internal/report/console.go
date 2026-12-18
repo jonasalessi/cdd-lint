@@ -20,6 +20,7 @@ const (
 // violations, then the units at their limit, worst first, then the others —
 // then the uncovered list and last what could not be measured.
 func renderConsole(w io.Writer, doc Report) error {
+	doc = escapedForConsole(doc)
 	p := &printer{w: w}
 	consoleHeadline(p, doc)
 	for _, warning := range doc.Warnings {
