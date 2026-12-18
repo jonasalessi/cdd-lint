@@ -5,7 +5,9 @@ package regularfile
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -50,5 +52,32 @@ func TestReadFollowsASymlinkToARegularFile(t *testing.T) {
 func TestReadCappedFailsForADirectory(t *testing.T) {
 	_, err := readCapped(t.TempDir())
 
-	assert.Error(t, err)
+	assert.ErrorIs(t, err, ErrNotRegular)
+}
+
+// testenv.Fifo cannot make this pipe: it fails a test that opens the pipe,
+// and readCapped has to open it to see what it is.
+func TestReadCappedRefusesANamedPipeSwappedInAfterTheCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.ts")
+	require.NoError(t, syscall.Mkfifo(path, 0o644))
+	result := make(chan error, 1)
+	go func() {
+		_, err := readCapped(path)
+		result <- err
+	}()
+
+	select {
+	case err := <-result:
+		assert.ErrorIs(t, err, ErrNotRegular)
+	case <-time.After(5 * time.Second):
+		releaseReader(t, path)
+		t.Fatal("readCapped blocked on a named pipe")
+	}
+}
+
+func releaseReader(t *testing.T, path string) {
+	t.Helper()
+	writer, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
 }

@@ -49,8 +49,8 @@ func switchLabel(c *collector, n *ts.Node) {
 
 // hasCode reports whether n has a named child that is not a comment.
 func hasCode(g *grammar, n *ts.Node) bool {
-	for i := uint(0); i < n.NamedChildCount(); i++ {
-		if !g.isComment(n.NamedChild(i)) {
+	for child := range treesitter.Children(n) {
+		if child.IsNamed() && !g.isComment(child) {
 			return true
 		}
 	}

@@ -61,6 +61,16 @@ func TestReadCappedRefusesMoreThanTheCap(t *testing.T) {
 	assert.ErrorIs(t, err, ErrTooLarge)
 }
 
+func TestReadUpToCapRefusesAFileThatGrewPastTheCap(t *testing.T) {
+	f, err := os.Open(sizedFile(t, MaxSize+1))
+	require.NoError(t, err)
+	defer f.Close()
+
+	_, err = readUpToCap(f)
+
+	assert.ErrorIs(t, err, ErrTooLarge)
+}
+
 func TestReadCappedFailsForAFileThatIsGone(t *testing.T) {
 	_, err := readCapped(filepath.Join(t.TempDir(), "gone.ts"))
 
