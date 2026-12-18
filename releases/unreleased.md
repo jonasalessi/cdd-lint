@@ -7,3 +7,4 @@
 ## Fixed
 
 - A Java, Kotlin or TypeScript file with tens of thousands of comments in one place, such as before an `else` or at the top level, no longer takes seconds to analyze or runs past the timeout (#70)
+- A named pipe that replaces a file right after `cdd` checked it no longer hangs the run: the opened file is checked again before it is read. (#77)

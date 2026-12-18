@@ -25,22 +25,28 @@ var (
 )
 
 // Read returns the content of the regular file at path. A missing file
-// wraps fs.ErrNotExist; anything but a regular file wraps ErrNotRegular and
-// is never opened; a file larger than MaxSize wraps ErrTooLarge.
+// wraps fs.ErrNotExist; anything but a regular file wraps ErrNotRegular; a
+// file larger than MaxSize wraps ErrTooLarge. What path names is checked
+// before it is opened, so a device is never opened, and again on the opened
+// file, so a path replaced in between is never read.
 func Read(path string) ([]byte, error) {
-	if err := requireReadable(path); err != nil {
+	if err := requireReadablePath(path); err != nil {
 		return nil, err
 	}
 	return readCapped(path)
 }
 
-// requireReadable refuses path unless it is a regular file of at most
-// MaxSize bytes.
-func requireReadable(path string) error {
+func requireReadablePath(path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
+	return requireReadable(path, info)
+}
+
+// requireReadable refuses the file at path, described by info, unless it is
+// a regular file of at most MaxSize bytes.
+func requireReadable(path string, info fs.FileInfo) error {
 	if !info.Mode().IsRegular() {
 		return refused(path, ErrNotRegular)
 	}
@@ -50,20 +56,35 @@ func requireReadable(path string) error {
 	return nil
 }
 
-// readCapped reads path, failing when it holds more than MaxSize bytes
-// because it grew after requireReadable looked at it.
 func readCapped(path string) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	if err := requireReadableFile(f); err != nil {
+		return nil, err
+	}
+	return readUpToCap(f)
+}
+
+func requireReadableFile(f *os.File) error {
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	return requireReadable(f.Name(), info)
+}
+
+// readUpToCap reads f, failing when it holds more than MaxSize bytes because
+// it grew after its size was checked.
+func readUpToCap(f *os.File) ([]byte, error) {
 	data, err := io.ReadAll(io.LimitReader(f, MaxSize+1))
 	if err != nil {
 		return nil, err
 	}
 	if len(data) > MaxSize {
-		return nil, refused(path, ErrTooLarge)
+		return nil, refused(f.Name(), ErrTooLarge)
 	}
 	return data, nil
 }
