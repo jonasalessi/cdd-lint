@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
+
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 )
 
 // The pinned grammar rejects a class body that holds a member and closes on
@@ -72,8 +74,7 @@ func closeBodies(g *grammar, root *ts.Node, src []byte) ([]byte, bool) {
 // under such a node, so it is never patched.
 func spacesBeforeBraces(g *grammar, n *ts.Node, src []byte, out []uint) []uint {
 	holder := n.IsError() || isClassBody(g, n)
-	for i := uint(0); i < n.ChildCount(); i++ {
-		child := n.Child(i)
+	for child := range treesitter.Children(n) {
 		switch {
 		case holder && isSpacedBrace(g, child, src):
 			out = append(out, child.StartByte()-1)

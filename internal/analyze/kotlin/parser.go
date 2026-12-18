@@ -269,8 +269,8 @@ func hasToken(n *ts.Node, token uint16) bool {
 // tokenChild returns the direct child of n that is the anonymous token, nil
 // when there is none.
 func tokenChild(n *ts.Node, token uint16) *ts.Node {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		if child := n.Child(i); child != nil && !child.IsNamed() && child.KindId() == token {
+	for child := range treesitter.Children(n) {
+		if !child.IsNamed() && child.KindId() == token {
 			return child
 		}
 	}

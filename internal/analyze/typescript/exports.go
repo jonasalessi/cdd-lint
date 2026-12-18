@@ -64,8 +64,8 @@ func (t *topLevel) readDefaultValue(n, value *ts.Node) {
 
 // hasDefaultToken reports whether an export statement says `default`.
 func hasDefaultToken(n *ts.Node) bool {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		if c := n.Child(i); c != nil && !c.IsNamed() && c.Kind() == tokenDefault {
+	for c := range treesitter.Children(n) {
+		if !c.IsNamed() && c.Kind() == tokenDefault {
 			return true
 		}
 	}

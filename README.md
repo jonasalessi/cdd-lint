@@ -89,7 +89,7 @@ brew install jonasalessi/tap/cdd
 sh -c "$(curl -fsSL https://raw.githubusercontent.com/jonasalessi/cdd-lint/main/install.sh)"
 ```
 
-**Go** (Go 1.26+ and a C compiler):
+**Go** (Go 1.27.5+ and a C compiler):
 
 ```sh
 CGO_ENABLED=1 go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest

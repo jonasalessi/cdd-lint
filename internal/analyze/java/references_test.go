@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -102,7 +101,7 @@ func TestADottedNamePastTheCapRecordsNoReference(t *testing.T) {
 }
 
 func TestALongDottedNameIsReadBeforeAShortDeadline(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), deepBudget)
 	defer cancel()
 	src := returning("a" + strings.Repeat(".b", 40_000))
 	facts, err := newTestAnalyzer(t).Collect(ctx, analyze.CollectInput{Path: inlinePath, Src: []byte(src), Full: true})
@@ -165,7 +164,7 @@ func TestAQualifiedTypeNamePastTheCapRecordsNoReference(t *testing.T) {
 }
 
 func TestALongQualifiedTypeNameIsReadBeforeAShortDeadline(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), deepBudget)
 	defer cancel()
 	src := declaring("a" + strings.Repeat(".b", 40_000))
 	facts, err := newTestAnalyzer(t).Collect(ctx, analyze.CollectInput{Path: inlinePath, Src: []byte(src), Full: true})

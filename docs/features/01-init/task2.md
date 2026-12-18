@@ -49,7 +49,7 @@ README.md                   # `cdd init` section
 cdd.config.yaml             # regenerated (T6)
 ```
 
-New dependency: `github.com/charmbracelet/huh` (+ `golang.org/x/term` for TTY detection).
+New dependency: `charm.land/huh/v2` (+ `golang.org/x/term` for TTY detection).
 
 ---
 
