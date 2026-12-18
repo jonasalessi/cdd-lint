@@ -45,3 +45,15 @@ func TestTSConfigCountsSymlinksToOneFileOnce(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"@far/"}, cfg.aliasPrefixes(), "a.json, b.json and pad.json are one file")
 }
+
+func TestTSConfigReferencesThroughSymlinksYieldOneSettingsValue(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "lib.json", `{"compilerOptions": {"paths": {"@lib/*": ["lib/*"]}}}`)
+	for _, link := range []string{"a.json", "b.json"} {
+		require.NoError(t, os.Symlink("lib.json", filepath.Join(dir, link)))
+	}
+	refs := []projectReference{{Path: "./a.json"}, {Path: "./b.json"}, {Path: "./lib.json"}}
+	doc := tsconfigDocument{References: refs}
+	got := newChainReader().referenced(doc, dir)
+	assert.Len(t, got, 1, "a.json, b.json and lib.json are one file")
+}

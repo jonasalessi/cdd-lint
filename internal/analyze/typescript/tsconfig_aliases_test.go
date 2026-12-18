@@ -133,3 +133,13 @@ func TestManyAliasesMatchManySpecifiersQuickly(t *testing.T) {
 		t.Fatal("matching 20,000 specifiers against 200,000 paths entries did not end")
 	}
 }
+
+func TestAliasesCollectedKeepOnlyTheFirstEntryOfEachPattern(t *testing.T) {
+	base := map[string][]string{"@shared/*": {"shared/*"}, "@lib/*": {"lib/*"}}
+	refs := make([]pathSettings, 1000)
+	for i := range refs {
+		refs[i] = pathSettings{paths: base, pathsDir: projectRoot}
+	}
+	got := collectAliases(projectRoot, pathSettings{paths: base, pathsDir: projectRoot}, refs)
+	assert.Len(t, got, 2)
+}

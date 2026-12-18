@@ -269,3 +269,17 @@ func TestTSConfigThatCannotBeReadIsAnError(t *testing.T) {
 	_, err := readTSConfig(unreadableTSConfig(t))
 	require.ErrorIs(t, err, fs.ErrPermission)
 }
+
+func TestReferencedNamesDropsRepeatedNamesBeforeAnyIsLookedUp(t *testing.T) {
+	refs := []projectReference{{Path: "./a"}, {Path: "a"}, {Path: "./b/../a"}, {Path: "./b"}}
+	got := referencedNames(refs, projectRoot)
+	assert.Equal(t, []string{filepath.Join(projectRoot, "a"), filepath.Join(projectRoot, "b")}, got)
+}
+
+func TestTSConfigReferenceAlreadyReadThroughExtendsSpendsNoDocument(t *testing.T) {
+	files := extendsChain(maxDocuments - 2)
+	files["pad.json"] = `{"compilerOptions": {"paths": {"@pad/*": ["pad/*"]}}}`
+	files["late.json"] = `{"compilerOptions": {"paths": {"@late/*": ["late/*"]}}}`
+	files[tsconfigName] = `{"extends": ["./pad.json", "./c1.json"], "references": [{"path": "./pad.json"}, {"path": "./late.json"}]}`
+	assert.Equal(t, []string{"@far/", "@late/", "@pad/"}, configOf(t, files).aliasPrefixes())
+}
