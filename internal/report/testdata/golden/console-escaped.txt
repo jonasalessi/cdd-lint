@@ -1,0 +1,14 @@
+cdd check: FAIL violations=1 at_limit=0 units=1 blocked=true root=/root\x1b[2J elapsed=1.234s
+warning: run\x1b[2J
+
+violation: file\x1b[2J:12:1 class Name\x1b[2J icp=9 limit=7 over=2 side=production
+  files: decl\x1b[2J extra\x1b[2J
+  items: conditional_branch=4x1=4 logical_operator=1x1=1 optional_chaining=3x0=0 contextual_coupling=2x2=4
+  icp: occ\x1b[2J:14:5-14:9 conditional_branch +1
+  icp: src/checkout.ts:15:9-15:13 contextual_coupling +2
+  icp: src/checkout.extra.ts:3:3-3:7 conditional_branch +1
+
+not_covered: typescript decorator count=2 example=example\x1b[2J:11
+doubt: typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"
+
+warning: file\x1b[2J: warn\x1b[2J
