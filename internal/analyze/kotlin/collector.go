@@ -51,7 +51,7 @@ type collector struct {
 
 // newCollector returns a collector filling seg, whose sightings go to file.
 func newCollector(g *grammar, in analyze.CollectInput, file *jvm.File, seg *jvm.Segment) *collector {
-	return &collector{Recorder: jvm.Recorder{Src: in.Src, Path: in.Path, File: file, Seg: seg}, g: g}
+	return &collector{Src: in.Src, Path: in.Path, File: file, Seg: seg, g: g}
 }
 
 // visit is the walk callback; it always descends.

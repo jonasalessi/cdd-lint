@@ -16,9 +16,10 @@ import (
 // deep is how many levels the depth tests nest a construct.
 const deep = 4000
 
-// deepBudget is how long measuring one deeply nested file may take. The
-// rules read what encloses a node from the walk, so the time grows with the
-// number of nodes, not with how deep they sit.
+// deepBudget is how long reading one deeply nested file or long dotted name
+// may take under race and cover. The rules read what encloses a node from the
+// walk and a name is read in one pass, so the time grows with the number of
+// nodes, while quadratic code takes several times the budget.
 const deepBudget = 5 * time.Second
 
 // measureDeep measures src as the class Sample within deepBudget.

@@ -108,8 +108,8 @@ func (s *fileScope) isProjectPath(path string) bool {
 
 // parent returns path without its last segment.
 func parent(path string) string {
-	if i := strings.LastIndexByte(path, '.'); i >= 0 {
-		return path[:i]
+	if before, _, ok := strings.CutLast(path, "."); ok {
+		return before
 	}
 	return ""
 }
