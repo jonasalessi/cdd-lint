@@ -21,12 +21,19 @@ func FirstErrorNode(n *ts.Node) *ts.Node {
 	if n.IsError() || n.IsMissing() {
 		return n
 	}
-	for i := uint(0); i < n.ChildCount(); i++ {
-		if c := n.Child(i); c != nil && c.HasError() {
-			return FirstErrorNode(c)
-		}
+	if c := firstChildWithError(n); c != nil {
+		return FirstErrorNode(c)
 	}
 	return n
+}
+
+func firstChildWithError(n *ts.Node) *ts.Node {
+	for c := range Children(n) {
+		if c.HasError() {
+			return c
+		}
+	}
+	return nil
 }
 
 // SyntaxWarning names the position of the first error or missing node,

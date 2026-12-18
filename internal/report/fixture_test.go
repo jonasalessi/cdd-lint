@@ -61,9 +61,7 @@ func goldenCases() map[string]goldenCase {
 // occurrence builds one scored construct for the fixtures.
 func occurrence(id config.ItemID, path string, line, col, points int) analyze.OccurrenceReport {
 	return analyze.OccurrenceReport{
-		Occurrence: analyze.Occurrence{
-			Item: id, Path: path, Line: line, Col: col, EndLine: line, EndCol: col + 4, Count: 1,
-		},
+		Item: id, Path: path, Line: line, Col: col, EndLine: line, EndCol: col + 4, Count: 1,
 		Points: points,
 	}
 }

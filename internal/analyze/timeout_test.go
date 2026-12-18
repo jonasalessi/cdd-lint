@@ -90,7 +90,7 @@ func TestFirstRoundQueuesTheFilesInScopeFirst(t *testing.T) {
 	jobs := firstRound(f, map[config.Language]bool{langAlpha: true})
 
 	require.Len(t, jobs, 2)
-	assert.Equal(t, collectJob{candidate: candidate{path: "z.alpha", lang: langAlpha}, full: true}, jobs[0])
+	assert.Equal(t, collectJob{path: "z.alpha", lang: langAlpha, full: true}, jobs[0])
 	assert.False(t, jobs[1].full)
 }
 

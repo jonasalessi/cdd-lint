@@ -47,7 +47,7 @@ Or build it with Go:
 CGO_ENABLED=1 go install github.com/jonasalessi/cdd-lint/cmd/cdd@latest
 ```
 
-That build needs Go 1.26 or newer and a C compiler. The TypeScript, Kotlin
+That build needs Go 1.27.5 or newer and a C compiler. The TypeScript, Kotlin
 and Java analyzers embed Tree-sitter through cgo, so you need
 `CGO_ENABLED=1` and a working toolchain:
 
@@ -87,7 +87,7 @@ message, install with Homebrew or the install script, or download with
 
 ### Build from source
 
-Build from a clone with Go 1.26 or newer and the C toolchain listed above:
+Build from a clone with Go 1.27.5 or newer and the C toolchain listed above:
 
 ```sh
 git clone https://github.com/jonasalessi/cdd-lint.git
