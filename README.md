@@ -106,6 +106,7 @@ macOS says it could not verify `cdd`? See the
 - [Command reference](docs/cli.md): commands, flags, configuration and exit codes.
 - [Language rules](docs/languages.md): supported constructs and analyzer limitations.
 - [CDD method](docs/cdd.md): units, points and limits.
+- [Upgrading](docs/upgrading.md): move a version 1 configuration to version 2.
 - [Editor integration](docs/editor-integration.md): JSON/XML report contract.
 - [Release notes](releases/): one file per version.
 - [Bugs and feature requests](https://github.com/jonasalessi/cdd-lint/issues)
