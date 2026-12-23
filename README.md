@@ -75,6 +75,18 @@ Alternative initialization for an existing project, with report-only enforcement
 cdd init --yes --project-type legacy --legacy-mode measure_only
 ```
 
+## VS Code extension
+
+See the score while you code, before the review and before CI:
+**[install CDD Lint from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=jonasalessi.cdd-lint-vscode)**.
+
+- The ICP score of each unit above its declaration, such as `ICP: 12 / 10`.
+- The points each line adds, on request, and the items behind a score on hover.
+- Units over their limit in the Problems panel, updated on every save.
+
+It reads the same `cdd.config.yaml` as CI, and offers to install `cdd` if it
+finds none.
+
 ## Installation
 
 **Homebrew** (macOS / Linux):
@@ -106,6 +118,7 @@ macOS says it could not verify `cdd`? See the
 - [Command reference](docs/cli.md): commands, flags, configuration and exit codes.
 - [Language rules](docs/languages.md): supported constructs and analyzer limitations.
 - [CDD method](docs/cdd.md): units, points and limits.
+- [Upgrading](docs/upgrading.md): move a version 1 configuration to version 2.
 - [Editor integration](docs/editor-integration.md): JSON/XML report contract.
 - [Release notes](releases/): one file per version.
 - [Bugs and feature requests](https://github.com/jonasalessi/cdd-lint/issues)
