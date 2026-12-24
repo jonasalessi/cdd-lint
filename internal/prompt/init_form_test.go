@@ -1,11 +1,14 @@
 package prompt
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
@@ -144,4 +147,48 @@ func TestExcludesDescription(t *testing.T) {
 	assert.NotContains(t, desc, "vendor/**")
 
 	assert.Empty(t, excludesDescription(nil, testSpecs()))
+}
+
+func TestIsDumbTerminal(t *testing.T) {
+	tests := []struct {
+		term string
+		want bool
+	}{
+		{"dumb", true},
+		{"xterm-256color", false},
+		{"", false},
+		{"DUMB", false},
+	}
+	for _, tt := range tests {
+		t.Run("TERM="+tt.term, func(t *testing.T) {
+			t.Setenv("TERM", tt.term)
+			assert.Equal(t, tt.want, isDumbTerminal())
+		})
+	}
+}
+
+func TestConfirmOverwriteAccessibleHasNoANSI(t *testing.T) {
+	tests := map[string]struct {
+		input string
+		want  bool
+	}{
+		"yes":     {input: "y\n", want: true},
+		"no":      {input: "n\n", want: false},
+		"default": {input: "\n", want: false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			overwrite := false
+			err := confirmOverwriteForm("cdd.config.yaml", &overwrite).
+				WithAccessible(true).
+				WithInput(strings.NewReader(tt.input)).
+				WithOutput(colorprofile.NewWriter(&buf, []string{"TERM=dumb"})).
+				Run()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, overwrite)
+			assert.NotContains(t, buf.String(), "\x1b", "dumb terminal output must not contain ANSI escapes")
+			assert.Contains(t, buf.String(), "cdd.config.yaml already exists. Overwrite?")
+		})
+	}
 }

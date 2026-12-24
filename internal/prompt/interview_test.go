@@ -1,13 +1,16 @@
 package prompt
 
 import (
+	"bytes"
 	"io"
 	"regexp"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"charm.land/huh/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -45,18 +48,28 @@ func TestInterviewPagesAskEveryQuestion(t *testing.T) {
 	assert.Len(t, pages, 5+2*len(testSpecs()), "five project pages plus items and packages per language")
 }
 
+var sectionTitleRE = regexp.MustCompile(`=+ (.+?) =+`)
+
 // pageTitles walks the form of iv page by page, accepting every answer as
 // it stands, and returns the title of each page it shows. It takes at most
 // one step per page, so a page that refuses to be left cannot hang it.
 func pageTitles(iv *interview) []string {
-	sectionTitle := regexp.MustCompile(`=+ (.+?) =+`)
 	form := iv.form(detect.Detected{}, testSpecs())
 	form.Init()
 	var titles []string
 	pageCount := 5 + 2*len(testSpecs())
 	for i := 0; i < pageCount && form.State == huh.StateNormal; i++ {
-		titles = append(titles, sectionTitle.FindStringSubmatch(form.View())[1])
+		titles = append(titles, sectionTitleRE.FindStringSubmatch(form.View())[1])
 		form.NextGroup()
+	}
+	return titles
+}
+
+func extractSectionTitles(s string) []string {
+	matches := sectionTitleRE.FindAllStringSubmatch(s, -1)
+	titles := make([]string, len(matches))
+	for i, m := range matches {
+		titles[i] = m[1]
 	}
 	return titles
 }
@@ -220,8 +233,8 @@ func TestInterviewTogglingLanguagesWithExcludesHasNoRace(t *testing.T) {
 		DefaultExcludes: true,
 	}, testSpecs())
 	pages := iv.pages(detect.Detected{}, testSpecs())
-	langPage := pages[0]
-	excludesPage := pages[len(pages)-1]
+	langPage := pages[0].group
+	excludesPage := pages[len(pages)-1].group
 	excludesPage.Init()
 	// Confirm.Update returns a tea.Cmd that evaluates excludesGroup's
 	// DescriptionFunc on a Bubble Tea worker goroutine; run it concurrently
@@ -238,7 +251,7 @@ func TestInterviewTogglingLanguagesWithExcludesHasNoRace(t *testing.T) {
 	}()
 
 	keys := strings.Repeat(" ", 40) + "\r"
-	err := huh.NewForm(langPage).WithKeyMap(keyMap()).
+	err := huh.NewForm(langPage).WithAccessible(false).WithKeyMap(keyMap()).
 		WithInput(strings.NewReader(keys)).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
 	<-done
 
@@ -246,4 +259,92 @@ func TestInterviewTogglingLanguagesWithExcludesHasNoRace(t *testing.T) {
 	a, err := iv.result()
 	require.NoError(t, err)
 	assert.Contains(t, a.Languages, langBeta)
+}
+
+func runAccessibleDumb(t *testing.T, iv *interview, input string) (initcmd.Answers, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	out := colorprofile.NewWriter(&buf, []string{"TERM=dumb"})
+	err := iv.runAccessible(detect.Detected{}, testSpecs(), iotest.OneByteReader(strings.NewReader(input)), out)
+	require.NoError(t, err)
+	a, err := iv.result()
+	require.NoError(t, err)
+	return a, buf.String()
+}
+
+func TestInterviewAccessibleGreenfieldSkipsInapplicablePages(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		Packages:        []string{"example.com/acme"},
+		DefaultExcludes: true,
+	}, testSpecs())
+
+	a, out := runAccessibleDumb(t, iv, "0\n1\n\n0\n\ny\n")
+
+	assert.NotContains(t, out, "\x1b", "dumb terminal output must not contain ANSI escapes")
+	assert.Equal(t, []string{
+		"Languages",
+		"Project type",
+		"ICP limit",
+		"Items — Alpha",
+		"Internal packages — Alpha",
+		"Exclude generated code and build output?",
+	}, extractSectionTitles(out))
+	assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+	assert.Equal(t, config.ProjectGreenfield, a.ProjectType)
+	assert.Zero(t, a.Limit)
+	assert.Equal(t, map[config.Language][]config.ItemID{langAlpha: {config.ItemLoop}}, a.ItemsByLanguage)
+	assert.Equal(t, map[config.Language][]string{langAlpha: {"example.com/acme"}}, a.PackagesByLanguage)
+	assert.True(t, a.DefaultExcludes)
+}
+
+func TestInterviewAccessibleLegacyAsksEnforcementMode(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		DefaultExcludes: true,
+	}, testSpecs())
+
+	a, out := runAccessibleDumb(t, iv, "0\n2\n3\n30\n0\n\nn\n")
+
+	assert.NotContains(t, out, "\x1b", "dumb terminal output must not contain ANSI escapes")
+	assert.Equal(t, []string{
+		"Languages",
+		"Project type",
+		"Enforcement mode",
+		"ICP limit",
+		"Items — Alpha",
+		"Internal packages — Alpha",
+		"Exclude generated code and build output?",
+	}, extractSectionTitles(out))
+	assert.Equal(t, config.ProjectLegacy, a.ProjectType)
+	assert.Equal(t, config.ModeMeasureOnly, a.LegacyMode)
+	assert.Equal(t, 30, a.Limit)
+	assert.False(t, a.DefaultExcludes)
+}
+
+func TestInterviewAccessibleChangingLanguagesUpdatesPages(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemConditionalBranch},
+		DefaultExcludes: true,
+	}, testSpecs())
+
+	// Toggle alpha off (1), beta on (2), confirm (0); greenfield (1); default limit;
+	// keep beta items (0); set beta package; confirm default excludes (y).
+	a, out := runAccessibleDumb(t, iv, "1\n2\n0\n1\n\n0\ncom.acme.beta\ny\n")
+
+	assert.NotContains(t, out, "\x1b", "dumb terminal output must not contain ANSI escapes")
+	assert.Equal(t, []string{
+		"Languages",
+		"Project type",
+		"ICP limit",
+		"Items — Beta",
+		"Internal packages — Beta",
+		"Exclude generated code and build output?",
+	}, extractSectionTitles(out))
+	assert.Equal(t, []config.Language{langBeta}, a.Languages)
+	assert.Equal(t, map[config.Language][]config.ItemID{langBeta: {config.ItemConditionalBranch}}, a.ItemsByLanguage)
+	assert.Equal(t, map[config.Language][]string{langBeta: {"com.acme.beta"}}, a.PackagesByLanguage)
 }

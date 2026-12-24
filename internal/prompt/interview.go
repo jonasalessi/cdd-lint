@@ -1,6 +1,7 @@
 package prompt
 
 import (
+	"io"
 	"strings"
 
 	"charm.land/huh/v2"
@@ -9,6 +10,18 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/detect"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 )
+
+// page pairs a form group with its optional hide predicate so both TUI mode
+// (which attaches WithHideFunc to one form) and accessible mode (which skips
+// hidden groups between per-page forms) apply the same visibility rules.
+type page struct {
+	group  *huh.Group
+	hidden func() bool
+}
+
+func (p page) isHidden() bool {
+	return p.hidden != nil && p.hidden()
+}
 
 // interview is the state the form pages write into while the user answers:
 // the answers themselves and the raw inputs read back into them once the
@@ -56,35 +69,73 @@ func withFormDefaults(a initcmd.Answers) initcmd.Answers {
 // the whole project, the items of every language, the packages of every
 // language, then the excludes. The enforcement mode shows only for a legacy
 // project and a per-language page only while its language is selected.
-func (iv *interview) pages(det detect.Detected, specs []config.LanguageSpec) []*huh.Group {
+func (iv *interview) pages(det detect.Detected, specs []config.LanguageSpec) []page {
 	a := &iv.answers
 	langs := newLockedValue(&a.Languages)
 	projectType := newLockedValue(&a.ProjectType)
 	limitRaw := newLockedValue(&iv.limitRaw)
-	groups := []*huh.Group{
-		languagesGroup(langs, det, specs),
-		projectTypeGroup(projectType),
-		legacyModeGroup(a).WithHideFunc(func() bool { return hideLegacyMode(projectType.Get()) }),
-		limitGroup(projectType, limitRaw),
+	pages := []page{
+		{group: languagesGroup(langs, det, specs)},
+		{group: projectTypeGroup(projectType)},
+		{group: legacyModeGroup(a), hidden: func() bool { return hideLegacyMode(projectType.Get()) }},
+		{group: limitGroup(projectType, limitRaw)},
 	}
 	for _, spec := range specs {
-		groups = append(groups, languagePage(spec.ID, langs, itemsGroup(spec, iv.selections[spec.ID])))
+		pages = append(pages, languagePage(spec.ID, langs, itemsGroup(spec, iv.selections[spec.ID])))
 	}
 	for _, spec := range specs {
-		groups = append(groups, languagePage(spec.ID, langs, packagesGroup(spec, iv.pkgRaws[spec.ID])))
+		pages = append(pages, languagePage(spec.ID, langs, packagesGroup(spec, iv.pkgRaws[spec.ID])))
 	}
-	return append(groups, excludesGroup(a, langs, specs))
+	return append(pages, page{group: excludesGroup(a, langs, specs)})
 }
 
-// form joins the pages into the one form the interview runs, with the
-// arrow keys of keyMap.
+// form joins the pages into one interactive TUI form with the arrow keys of
+// keyMap. Accessible mode is disabled explicitly so TUI-mode callers and tests
+// stay in TUI mode even when TERM=dumb is set in the environment.
 func (iv *interview) form(det detect.Detected, specs []config.LanguageSpec) *huh.Form {
-	return huh.NewForm(iv.pages(det, specs)...).WithKeyMap(keyMap())
+	pages := iv.pages(det, specs)
+	groups := make([]*huh.Group, len(pages))
+	for i, p := range pages {
+		g := p.group
+		if p.hidden != nil {
+			g = g.WithHideFunc(p.hidden)
+		}
+		groups[i] = g
+	}
+	return huh.NewForm(groups...).WithAccessible(false).WithKeyMap(keyMap())
 }
 
-// languagePage hides page while lang is not among the selected languages.
-func languagePage(lang config.Language, langs *lockedValue[[]config.Language], page *huh.Group) *huh.Group {
-	return page.WithHideFunc(func() bool { return hideLanguagePage(lang, langs.Get()) })
+// runAccessible runs each visible page as its own accessible form. huh's
+// accessible runner ignores WithHideFunc, so evaluating each page's predicate
+// after prior answers keeps inapplicable questions out of dumb-terminal runs.
+func (iv *interview) runAccessible(
+	det detect.Detected,
+	specs []config.LanguageSpec,
+	in io.Reader,
+	out io.Writer,
+) error {
+	for _, p := range iv.pages(det, specs) {
+		if p.isHidden() {
+			continue
+		}
+		err := huh.NewForm(p.group).
+			WithAccessible(true).
+			WithInput(in).
+			WithOutput(out).
+			Run()
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// languagePage hides group while lang is not among the selected languages.
+func languagePage(lang config.Language, langs *lockedValue[[]config.Language], group *huh.Group) page {
+	return page{
+		group:  group,
+		hidden: func() bool { return hideLanguagePage(lang, langs.Get()) },
+	}
 }
 
 // result reads the raw inputs back into the answers: the limit, and the
