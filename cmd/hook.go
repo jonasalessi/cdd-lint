@@ -11,6 +11,7 @@ import (
 
 	"github.com/jonasalessi/cdd-lint/internal/git"
 	"github.com/jonasalessi/cdd-lint/internal/githook"
+	"github.com/jonasalessi/cdd-lint/internal/report"
 )
 
 // preCommitHook is the git hook the block is written into.
@@ -94,7 +95,7 @@ func installBlock(c *cobra.Command, hook, block string) error {
 	if updating {
 		verb = "updated"
 	}
-	fmt.Fprintf(c.OutOrStdout(), "%s %s hook at %s\n", verb, preCommitHook, displayPath(hook))
+	fmt.Fprintf(c.OutOrStdout(), "%s %s hook at %s\n", verb, preCommitHook, report.EscapeControl(displayPath(hook)))
 	return nil
 }
 
@@ -109,9 +110,9 @@ func runHookGitRemove(c *cobra.Command) error {
 		return untouched(err)
 	}
 	if removed {
-		fmt.Fprintf(c.OutOrStdout(), "removed cdd hook from %s\n", displayPath(hook))
+		fmt.Fprintf(c.OutOrStdout(), "removed cdd hook from %s\n", report.EscapeControl(displayPath(hook)))
 	} else {
-		fmt.Fprintf(c.OutOrStdout(), "no cdd hook found at %s\n", displayPath(hook))
+		fmt.Fprintf(c.OutOrStdout(), "no cdd hook found at %s\n", report.EscapeControl(displayPath(hook)))
 	}
 	return nil
 }

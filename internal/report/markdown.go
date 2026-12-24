@@ -15,6 +15,7 @@ const tableHeader = "| Unit | Kind | Location | Side | ICPs | Limit | Status |\n
 // a table with the breakdown under it, then the uncovered list, the
 // warnings and a closing summary.
 func renderMarkdown(w io.Writer, doc Report) error {
+	doc = escapedForText(doc)
 	p := &printer{w: w}
 	p.printf("# cdd check\n\nRoot: `%s`\n", doc.Root)
 	violations, atLimit, within := groupedRecords(doc)
