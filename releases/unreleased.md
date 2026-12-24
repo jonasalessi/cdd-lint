@@ -6,3 +6,4 @@
 - Interactive `cdd init` prompts synchronize shared answers across pages, removing data races when editing the ICP limit, switching the project type or toggling languages (#97)
 - `cdd init` under `TERM=dumb` no longer prints raw color escape codes or asks pages that do not apply (#104)
 - `cdd init` no longer continuously redraws idle prompts that are taller than the terminal (#93)
+- `cdd init` shows all languages (with detected ones visible) and complete wrapped item descriptions on multi-select pages (#94)
