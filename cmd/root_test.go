@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -102,4 +103,32 @@ func TestExecuteReadsOsArgs(t *testing.T) {
 	t.Cleanup(func() { os.Args = args })
 	os.Args = []string{"cdd", "version"}
 	assert.Equal(t, 0, Execute())
+}
+
+func TestExecuteEscapesControlCharactersInMultilineErrors(t *testing.T) {
+	c := &cobra.Command{
+		RunE: func(*cobra.Command, []string) error {
+			return errors.New("line 1 \x1b[31mRED\x1b[0m\nline 2\rbad")
+		},
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	c.SetOut(io.Discard)
+	c.SetErr(io.Discard)
+
+	var stderr bytes.Buffer
+	assert.Equal(t, 1, execute(c, &stderr))
+	assert.Equal(t, "cdd: line 1 \\x1b[31mRED\\x1b[0m\nline 2\\rbad\n", stderr.String())
+}
+
+func TestCheckUnknownYAMLKeyEscapesControlCharacters(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureFile(t, dir, "cdd.config.yaml", "version: 2\n\"\\e[31mRED\\e[0m\": 1\n")
+
+	_, stderr, code := runCdd(t, dir, "check")
+
+	assert.Equal(t, 1, code)
+	assert.NotContains(t, stderr, "\x1b")
+	assert.Contains(t, stderr, `\x1b[31mRED\x1b[0m`)
+	assert.Contains(t, stderr, "\n  line 2:")
 }

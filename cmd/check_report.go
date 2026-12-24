@@ -18,7 +18,7 @@ func emitReport(c *cobra.Command, r config.Reporter, res analyze.RunResult, opts
 		return err
 	}
 	if path != "" {
-		fmt.Fprintf(c.OutOrStdout(), "Report written to %s\n", path)
+		fmt.Fprintf(c.OutOrStdout(), "Report written to %s\n", report.EscapeControl(path))
 	}
 	return nil
 }
@@ -28,7 +28,7 @@ func emitReport(c *cobra.Command, r config.Reporter, res analyze.RunResult, opts
 // analysis short, the violation outcome otherwise.
 func outcomeExit(c *cobra.Command, res analyze.RunResult, runErr error) error {
 	if runErr != nil {
-		fmt.Fprintf(c.ErrOrStderr(), "cdd: %v\n", runErr)
+		fmt.Fprintf(c.ErrOrStderr(), "cdd: %s\n", report.EscapeControlMultiline(runErr.Error()))
 		return exitCodeError{code: exitTimeout}
 	}
 	return violationExit(res)

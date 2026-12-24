@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/jonasalessi/cdd-lint/internal/report"
 )
 
 // defaultConfigPath is where every subcommand looks for the project
@@ -52,7 +54,7 @@ func execute(c *cobra.Command, stderr io.Writer) int {
 		if ec, ok := errors.AsType[exitCodeError](err); ok {
 			return ec.code
 		}
-		fmt.Fprintf(stderr, "cdd: %v\n", err)
+		fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(err.Error()))
 		return 1
 	}
 	return 0

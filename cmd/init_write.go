@@ -10,6 +10,7 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
+	"github.com/jonasalessi/cdd-lint/internal/report"
 )
 
 // configTarget is the file cdd init writes and whether it may replace one
@@ -28,7 +29,7 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 	}
 	warnings = append(warnings, unavailableAnalyzerWarnings(cfg, languages.All())...)
 	for _, warning := range warnings {
-		fmt.Fprintf(c.ErrOrStderr(), "warning: %s\n", warning)
+		fmt.Fprintf(c.ErrOrStderr(), "warning: %s\n", report.EscapeControl(warning))
 	}
 	if err := initcmd.Write(cfg, specs, target.path, target.force); err != nil {
 		if errors.Is(err, initcmd.ErrExists) {
@@ -36,7 +37,7 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 		}
 		return err
 	}
-	fmt.Fprintln(c.OutOrStdout(), summary(target.path, cfg, specs))
+	fmt.Fprintln(c.OutOrStdout(), summary(report.EscapeControl(target.path), cfg, specs))
 	return nil
 }
 

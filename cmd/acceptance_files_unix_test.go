@@ -71,3 +71,61 @@ func TestAcceptanceGoModThatIsNotARegularFileIsIgnored(t *testing.T) {
 	assert.Equal(t, 0, run.code, "stderr: %s", run.stderr)
 	assert.True(t, run.hasUnit("T"))
 }
+
+func TestAcceptanceControlCharsInPathsAreEscaped(t *testing.T) {
+	const ansi = "\x1b[31mRED\x1b[0m"
+	const escaped = `\x1b[31mRED\x1b[0m`
+
+	t.Run("broken symlink error escapes control characters", func(t *testing.T) {
+		dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+			"a.go": "package main\n\ntype T struct{}\n",
+		})
+		require.NoError(t, os.Symlink(filepath.Join(dir, "missing.go"), filepath.Join(dir, "bad"+ansi+".go")))
+
+		_, stderr, code := runCdd(t, dir, "check")
+
+		assert.Equal(t, 1, code)
+		assert.NotContains(t, stderr, "\x1b")
+		assert.Contains(t, stderr, "bad"+escaped+".go")
+	})
+
+	t.Run("outputFile receipt escapes control characters", func(t *testing.T) {
+		dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+			"a.go": "package main\n\ntype T struct{}\n",
+		})
+		editConfig(t, dir, "outputFile: null", `outputFile: "out\e[31mRED\e[0m.txt"`)
+
+		stdout, stderr, code := runCdd(t, dir, "check")
+
+		require.Equal(t, 0, code, "stderr: %s", stderr)
+		assert.NotContains(t, stdout, "\x1b")
+		assert.Contains(t, stdout, "Report written to out"+escaped+".txt")
+	})
+
+	t.Run("markdown report escapes control characters in file path", func(t *testing.T) {
+		dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+			"file" + ansi + ".go": "package main\n\ntype T struct{}\n",
+		})
+
+		stdout, stderr, code := runCdd(t, dir, "check", "--all", "--format", "markdown")
+
+		require.Equal(t, 0, code, "stderr: %s", stderr)
+		assert.NotContains(t, stdout, "\x1b")
+		assert.Contains(t, stdout, "file"+escaped+".go")
+	})
+
+	t.Run("hook git install and remove escape control characters in core.hooksPath", func(t *testing.T) {
+		dir := hookRepo(t)
+		gitRun(t, dir, "config", "core.hooksPath", "hooks"+ansi)
+
+		stdout, stderr, code := runCdd(t, dir, "hook", "git")
+		require.Equal(t, 0, code, "stderr: %s", stderr)
+		assert.NotContains(t, stdout, "\x1b")
+		assert.Contains(t, stdout, "hooks"+escaped)
+
+		stdout, stderr, code = runCdd(t, dir, "hook", "git", "--remove")
+		require.Equal(t, 0, code, "stderr: %s", stderr)
+		assert.NotContains(t, stdout, "\x1b")
+		assert.Contains(t, stdout, "hooks"+escaped)
+	})
+}
