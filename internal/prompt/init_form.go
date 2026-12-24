@@ -20,6 +20,12 @@ import (
 // ErrAborted is returned when the user cancels the interview with ctrl-c.
 var ErrAborted = huh.ErrUserAborted
 
+type stdio struct {
+	in  io.Reader
+	out io.Writer
+	err io.Writer
+}
+
 // Run walks through the interview and returns the answers. defaults pre-fills
 // every question; det adds the file counts and, for a cut-short scan, the
 // notice to the language question; specs are the languages on offer, in the
@@ -29,12 +35,25 @@ var ErrAborted = huh.ErrUserAborted
 // where shift+tab navigates back; under TERM=dumb each visible page runs in
 // accessible mode with color escapes stripped.
 func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageSpec) (initcmd.Answers, error) {
+	return runWith(defaults, det, specs, stdio{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}
+
+func runWith(
+	defaults initcmd.Answers,
+	det detect.Detected,
+	specs []config.LanguageSpec,
+	io stdio,
+) (initcmd.Answers, error) {
 	iv := newInterview(defaults, specs)
 	var err error
 	if isDumbTerminal() {
-		err = iv.runAccessible(det, specs, os.Stdin, dumbOutput())
+		err = iv.runAccessible(det, specs, io.in, dumbOutput(io.out))
 	} else {
-		err = iv.form(det, specs).WithTheme(terminalTheme()).Run()
+		err = iv.form(det, specs).
+			WithTheme(terminalTheme(io.in, io.err)).
+			WithInput(io.in).
+			WithOutput(io.err).
+			Run()
 	}
 	if err != nil {
 		return iv.answers, err
@@ -45,12 +64,16 @@ func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageS
 // ConfirmOverwrite asks whether the existing file at path may be replaced.
 // The default answer is no.
 func ConfirmOverwrite(path string) (bool, error) {
+	return confirmOverwriteWith(path, stdio{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}
+
+func confirmOverwriteWith(path string, io stdio) (bool, error) {
 	overwrite := false
-	form := confirmOverwriteForm(path, &overwrite)
+	form := confirmOverwriteForm(path, &overwrite).WithInput(io.in)
 	if isDumbTerminal() {
-		form = form.WithOutput(dumbOutput())
+		form = form.WithOutput(dumbOutput(io.out))
 	} else {
-		form = form.WithTheme(terminalTheme())
+		form = form.WithTheme(terminalTheme(io.in, io.err)).WithOutput(io.err)
 	}
 	err := form.Run()
 	return overwrite, err
@@ -64,8 +87,13 @@ func confirmOverwriteForm(path string, overwrite *bool) *huh.Form {
 
 // terminalTheme builds the form theme for the terminal's current background.
 // huh renders to stderr, so stderr is paired with stdin for the OSC 11 query.
-func terminalTheme() huh.Theme {
-	return theme(lipgloss.HasDarkBackground(os.Stdin, os.Stderr))
+func terminalTheme(in io.Reader, out io.Writer) huh.Theme {
+	inFile, inOK := in.(*os.File)
+	outFile, outOK := out.(*os.File)
+	if !inOK || !outOK {
+		return theme(true)
+	}
+	return theme(lipgloss.HasDarkBackground(inFile, outFile))
 }
 
 // theme wraps huh's Charm theme with a fixed dark/light decision and corrects
@@ -91,8 +119,8 @@ func isDumbTerminal() bool {
 
 // dumbOutput wraps stdout with colorprofile so ANSI styling emitted by huh's
 // accessible prompts is stripped on dumb terminals.
-func dumbOutput() io.Writer {
-	return colorprofile.NewWriter(os.Stdout, os.Environ())
+func dumbOutput(w io.Writer) io.Writer {
+	return colorprofile.NewWriter(w, os.Environ())
 }
 
 // keyMap extends huh's defaults so the arrow keys work the same way on every

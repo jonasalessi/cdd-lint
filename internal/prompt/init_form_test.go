@@ -2,8 +2,10 @@ package prompt
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -259,4 +261,78 @@ func TestFormThemeRendersReadableUnselectedOptions(t *testing.T) {
 			assert.NotContains(t, projView, tt.wrongSeq+unselected)
 		})
 	}
+}
+
+func TestRunWithSelectsModeAndTheme(t *testing.T) {
+	defaults := initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		DefaultExcludes: true,
+	}
+
+	t.Run("tui mode applies terminal theme", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		in := strings.NewReader(strings.Repeat("\r", 20))
+		a, err := runWith(defaults, detect.Detected{}, testSpecs(), stdio{in: in, out: &stdout, err: &stderr})
+		require.NoError(t, err)
+		assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+		assert.Empty(t, stdout.String())
+		assert.NotEmpty(t, stderr.String())
+	})
+
+	t.Run("dumb mode runs accessible without ANSI", func(t *testing.T) {
+		t.Setenv("TERM", "dumb")
+		var stdout, stderr bytes.Buffer
+		in := iotest.OneByteReader(strings.NewReader("0\n1\n\n0\n\ny\n"))
+		a, err := runWith(defaults, detect.Detected{}, testSpecs(), stdio{in: in, out: &stdout, err: &stderr})
+		require.NoError(t, err)
+		assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+		assert.NotContains(t, stdout.String(), "\x1b")
+		assert.Empty(t, stderr.String())
+	})
+
+	t.Run("abort returns error", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("\x03"), out: &stdout, err: &stderr}
+		_, err := runWith(defaults, detect.Detected{}, testSpecs(), streams)
+		assert.ErrorIs(t, err, ErrAborted)
+	})
+}
+
+func TestConfirmOverwriteWithSelectsModeAndTheme(t *testing.T) {
+	t.Run("tui mode", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("\r"), out: &stdout, err: &stderr}
+		ok, err := confirmOverwriteWith("cdd.config.yaml", streams)
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Empty(t, stdout.String())
+		assert.NotEmpty(t, stderr.String())
+	})
+
+	t.Run("dumb mode", func(t *testing.T) {
+		t.Setenv("TERM", "dumb")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("y\n"), out: &stdout, err: &stderr}
+		ok, err := confirmOverwriteWith("cdd.config.yaml", streams)
+		require.NoError(t, err)
+		assert.True(t, ok)
+		assert.NotContains(t, stdout.String(), "\x1b")
+		assert.Empty(t, stderr.String())
+	})
+}
+
+func TestTerminalThemeWithNonTTYFiles(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = r.Close()
+		_ = w.Close()
+	})
+
+	styles := terminalTheme(r, w).Theme(false)
+	assert.Equal(t, lipgloss.Color("252"), styles.Focused.Option.GetForeground())
 }
