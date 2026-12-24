@@ -20,7 +20,11 @@ func sectionTitle(title string) string {
 
 // languagesGroup asks which languages to configure, pre-checking the
 // detected ones.
-func languagesGroup(a *initcmd.Answers, det detect.Detected, specs []config.LanguageSpec) *huh.Group {
+func languagesGroup(
+	langs *lockedValue[[]config.Language],
+	det detect.Detected,
+	specs []config.LanguageSpec,
+) *huh.Group {
 	description := "Detected languages are pre-checked"
 	if det.Truncated {
 		description += "; " + truncatedNotice(det.Elapsed)
@@ -28,13 +32,13 @@ func languagesGroup(a *initcmd.Answers, det detect.Detected, specs []config.Lang
 	return huh.NewGroup(huh.NewMultiSelect[config.Language]().
 		Title(sectionTitle("Languages")).
 		Description(description).
-		Options(languageOptions(det, a.Languages, specs)...).
+		Options(languageOptions(det, langs.Get(), specs)...).
 		Validate(validateLanguages).
-		Value(&a.Languages))
+		Accessor(langs))
 }
 
 // projectTypeGroup asks whether the project is greenfield or legacy.
-func projectTypeGroup(a *initcmd.Answers) *huh.Group {
+func projectTypeGroup(projectType *lockedValue[string]) *huh.Group {
 	greenfieldLabel := config.ProjectGreenfield + ": strict from day one, limit 7-14 (cdd.md 4A)"
 	legacyLabel := config.ProjectLegacy + ": measure existing, enforce new, limit 20-40"
 	return huh.NewGroup(huh.NewSelect[string]().
@@ -43,7 +47,7 @@ func projectTypeGroup(a *initcmd.Answers) *huh.Group {
 			huh.NewOption(greenfieldLabel, config.ProjectGreenfield),
 			huh.NewOption(legacyLabel, config.ProjectLegacy),
 		).
-		Value(&a.ProjectType))
+		Accessor(projectType))
 }
 
 // legacyModeGroup asks for the enforcement mode of a legacy project.
@@ -61,20 +65,20 @@ func legacyModeGroup(a *initcmd.Answers) *huh.Group {
 }
 
 // limitGroup asks for the ICP limit as raw text, read back after the form.
-func limitGroup(a *initcmd.Answers, raw *string) *huh.Group {
+func limitGroup(projectType, raw *lockedValue[string]) *huh.Group {
 	// The char limit keeps huh's width math non-negative on very narrow
 	// terminals, where rendering an empty input's placeholder panics.
 	return huh.NewGroup(huh.NewInput().
 		Title(sectionTitle("ICP limit")).
 		CharLimit(4).
-		PlaceholderFunc(func() string { return limitPlaceholder(a.ProjectType) }, &a.ProjectType).
-		DescriptionFunc(func() string { return limitDescription(a.ProjectType, *raw) },
+		PlaceholderFunc(func() string { return limitPlaceholder(projectType.Get()) }, projectType.ptr).
+		DescriptionFunc(func() string { return limitDescription(projectType.Get(), raw.Get()) },
 			&struct {
 				ProjectType *string
 				Raw         *string
-			}{&a.ProjectType, raw}).
+			}{projectType.ptr, raw.ptr}).
 		Validate(validateLimit).
-		Value(raw))
+		Accessor(raw))
 }
 
 // itemsGroup asks which items the language of spec counts.
@@ -99,10 +103,10 @@ func packagesGroup(spec config.LanguageSpec, raw *string) *huh.Group {
 }
 
 // excludesGroup asks whether to exclude generated code and build output.
-func excludesGroup(a *initcmd.Answers, specs []config.LanguageSpec) *huh.Group {
+func excludesGroup(a *initcmd.Answers, langs *lockedValue[[]config.Language], specs []config.LanguageSpec) *huh.Group {
 	return huh.NewGroup(huh.NewConfirm().
 		Title(sectionTitle("Exclude generated code and build output?")).
-		DescriptionFunc(func() string { return excludesDescription(a.Languages, specs) }, &a.Languages).
+		DescriptionFunc(func() string { return excludesDescription(langs.Get(), specs) }, langs.ptr).
 		Value(&a.DefaultExcludes))
 }
 

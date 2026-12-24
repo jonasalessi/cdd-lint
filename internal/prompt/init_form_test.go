@@ -81,13 +81,16 @@ func TestGroupBuildersConstruct(t *testing.T) {
 		Counts: map[config.Language]int{langAlpha: 2}}
 	raw := ""
 	sel := []config.ItemID{config.ItemLoop}
-	assert.NotNil(t, languagesGroup(&a, det, testSpecs()))
-	assert.NotNil(t, projectTypeGroup(&a))
+	langs := newLockedValue(&a.Languages)
+	projectType := newLockedValue(&a.ProjectType)
+	limitRaw := newLockedValue(&raw)
+	assert.NotNil(t, languagesGroup(langs, det, testSpecs()))
+	assert.NotNil(t, projectTypeGroup(projectType))
 	assert.NotNil(t, legacyModeGroup(&a))
-	assert.NotNil(t, limitGroup(&a, &raw))
+	assert.NotNil(t, limitGroup(projectType, limitRaw))
 	assert.NotNil(t, itemsGroup(alphaSpec(), &sel))
 	assert.NotNil(t, packagesGroup(alphaSpec(), &raw))
-	assert.NotNil(t, excludesGroup(&a, testSpecs()))
+	assert.NotNil(t, excludesGroup(&a, langs, testSpecs()))
 }
 
 func TestItemOptionsListTheSupportedItems(t *testing.T) {
