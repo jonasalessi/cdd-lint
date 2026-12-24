@@ -11,6 +11,7 @@ import (
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/term"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
@@ -87,13 +88,31 @@ func confirmOverwriteForm(path string, overwrite *bool) *huh.Form {
 
 // terminalTheme builds the form theme for the terminal's current background.
 // huh renders to stderr, so stderr is paired with stdin for the OSC 11 query.
+// Non-terminal streams skip the query so Windows does not open CONIN$.
 func terminalTheme(in io.Reader, out io.Writer) huh.Theme {
+	return terminalThemeWith(in, out, isTTY, hasDarkBackground)
+}
+
+func terminalThemeWith(
+	in io.Reader,
+	out io.Writer,
+	tty func(*os.File) bool,
+	query func(*os.File, *os.File) bool,
+) huh.Theme {
 	inFile, inOK := in.(*os.File)
 	outFile, outOK := out.(*os.File)
-	if !inOK || !outOK {
+	if !inOK || !outOK || !tty(inFile) || !tty(outFile) {
 		return theme(true)
 	}
-	return theme(lipgloss.HasDarkBackground(inFile, outFile))
+	return theme(query(inFile, outFile))
+}
+
+func isTTY(f *os.File) bool {
+	return term.IsTerminal(int(f.Fd()))
+}
+
+func hasDarkBackground(in, out *os.File) bool {
+	return lipgloss.HasDarkBackground(in, out)
 }
 
 // theme wraps huh's Charm theme with a fixed dark/light decision and corrects
