@@ -5,6 +5,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -347,4 +348,50 @@ func TestInterviewAccessibleChangingLanguagesUpdatesPages(t *testing.T) {
 	assert.Equal(t, []config.Language{langBeta}, a.Languages)
 	assert.Equal(t, map[config.Language][]config.ItemID{langBeta: {config.ItemConditionalBranch}}, a.ItemsByLanguage)
 	assert.Equal(t, map[config.Language][]string{langBeta: {"com.acme.beta"}}, a.PackagesByLanguage)
+}
+
+type writeCounter struct {
+	mu    sync.Mutex
+	count int
+}
+
+func (w *writeCounter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	w.count++
+	w.mu.Unlock()
+	return len(p), nil
+}
+
+func (w *writeCounter) total() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.count
+}
+
+// TestInterviewDoesNotRedrawWhileIdle guards against a renderer loop when a
+// form page is taller than the terminal (for example 72x24, or non-TTY height
+// 0). With no input arriving, the form must draw the initial page and stay
+// quiet instead of redrawing on every frame tick (bubbletea/v2 v2.0.2 emitted
+// ~30+ writes over 600ms).
+func TestInterviewDoesNotRedrawWhileIdle(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+
+	iv := newInterview(initcmd.Answers{}, testSpecs())
+	pr, pw := io.Pipe()
+	t.Cleanup(func() {
+		_ = pw.Close()
+		_ = pr.Close()
+	})
+
+	out := &writeCounter{}
+	err := iv.form(detect.Detected{}, testSpecs()).
+		WithInput(pr).
+		WithOutput(out).
+		WithTimeout(600 * time.Millisecond).
+		Run()
+
+	require.ErrorIs(t, err, huh.ErrTimeout)
+	writes := out.total()
+	assert.Positive(t, writes, "the form must draw the initial page")
+	assert.LessOrEqual(t, writes, 6, "an idle form taller than the terminal must not keep redrawing")
 }

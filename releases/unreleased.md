@@ -5,3 +5,4 @@
 - Error messages, command receipts and the Markdown report spell control characters in project paths, configuration keys and hook paths as escapes, matching the console report (#89)
 - Interactive `cdd init` prompts synchronize shared answers across pages, removing data races when editing the ICP limit, switching the project type or toggling languages (#97)
 - `cdd init` under `TERM=dumb` no longer prints raw color escape codes or asks pages that do not apply (#104)
+- `cdd init` no longer continuously redraws idle prompts that are taller than the terminal (#93)
