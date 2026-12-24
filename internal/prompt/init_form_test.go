@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -189,6 +192,71 @@ func TestConfirmOverwriteAccessibleHasNoANSI(t *testing.T) {
 			assert.Equal(t, tt.want, overwrite)
 			assert.NotContains(t, buf.String(), "\x1b", "dumb terminal output must not contain ANSI escapes")
 			assert.Contains(t, buf.String(), "cdd.config.yaml already exists. Overwrite?")
+		})
+	}
+}
+
+func TestThemeOptionForegrounds(t *testing.T) {
+	tests := map[string]struct {
+		dark   bool
+		wantFg string
+	}{
+		"light": {dark: false, wantFg: "235"},
+		"dark":  {dark: true, wantFg: "252"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			th := theme(tt.dark)
+			wantFg := lipgloss.Color(tt.wantFg)
+			wantTitleFg := huh.ThemeCharm(tt.dark).Focused.Title.GetForeground()
+
+			for _, isDarkArg := range []bool{false, true} {
+				styles := th.Theme(isDarkArg)
+				assert.Equal(t, wantFg, styles.Focused.Option.GetForeground())
+				assert.Equal(t, wantFg, styles.Focused.UnselectedOption.GetForeground())
+				assert.Equal(t, wantFg, styles.Blurred.Option.GetForeground())
+				assert.Equal(t, wantFg, styles.Blurred.UnselectedOption.GetForeground())
+				assert.Equal(t, wantTitleFg, styles.Focused.Title.GetForeground())
+			}
+		})
+	}
+
+	lightTitleFg := theme(false).Theme(false).Focused.Title.GetForeground()
+	darkTitleFg := theme(true).Theme(true).Focused.Title.GetForeground()
+	assert.NotEqual(t, lightTitleFg, darkTitleFg, "ThemeCharm adaptive light/dark title colors must stay distinct")
+}
+
+func TestFormThemeRendersReadableUnselectedOptions(t *testing.T) {
+	tests := map[string]struct {
+		dark     bool
+		wantSeq  string
+		wrongSeq string
+	}{
+		"light": {dark: false, wantSeq: "\x1b[38;5;235m", wrongSeq: "\x1b[38;5;252m"},
+		"dark":  {dark: true, wantSeq: "\x1b[38;5;252m", wrongSeq: "\x1b[38;5;235m"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TERM", "xterm-256color")
+			iv := newInterview(initcmd.Answers{
+				Languages: []config.Language{langAlpha},
+				Items:     []config.ItemID{config.ItemLoop},
+			}, testSpecs())
+			form := iv.form(detect.Detected{}, testSpecs()).WithTheme(theme(tt.dark))
+			form.Init()
+			form.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+
+			langView := form.View()
+			assert.Contains(t, langView, tt.wantSeq+"Beta",
+				"unselected MultiSelect option must use readable foreground")
+			assert.NotContains(t, langView, tt.wrongSeq+"Beta")
+
+			form.NextGroup()
+			projView := form.View()
+			unselected := config.ProjectLegacy + ":"
+			assert.Contains(t, projView, tt.wantSeq+unselected,
+				"unselected Select option must use readable foreground")
+			assert.NotContains(t, projView, tt.wrongSeq+unselected)
 		})
 	}
 }

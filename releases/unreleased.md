@@ -7,3 +7,4 @@
 - `cdd init` under `TERM=dumb` no longer prints raw color escape codes or asks pages that do not apply (#104)
 - `cdd init` no longer continuously redraws idle prompts that are taller than the terminal (#93)
 - `cdd init` shows all languages (with detected ones visible) and complete wrapped item descriptions on multi-select pages (#94)
+- `cdd init` queries the terminal background and renders unselected options in dark gray on light terminals instead of light gray (#102)

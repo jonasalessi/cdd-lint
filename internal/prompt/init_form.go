@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -33,7 +34,7 @@ func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageS
 	if isDumbTerminal() {
 		err = iv.runAccessible(det, specs, os.Stdin, dumbOutput())
 	} else {
-		err = iv.form(det, specs).Run()
+		err = iv.form(det, specs).WithTheme(terminalTheme()).Run()
 	}
 	if err != nil {
 		return iv.answers, err
@@ -48,6 +49,8 @@ func ConfirmOverwrite(path string) (bool, error) {
 	form := confirmOverwriteForm(path, &overwrite)
 	if isDumbTerminal() {
 		form = form.WithOutput(dumbOutput())
+	} else {
+		form = form.WithTheme(terminalTheme())
 	}
 	err := form.Run()
 	return overwrite, err
@@ -57,6 +60,27 @@ func confirmOverwriteForm(path string, overwrite *bool) *huh.Form {
 	return huh.NewForm(huh.NewGroup(huh.NewConfirm().
 		Title(fmt.Sprintf("%s already exists. Overwrite?", path)).
 		Value(overwrite))).WithKeyMap(keyMap())
+}
+
+// terminalTheme builds the form theme for the terminal's current background.
+// huh renders to stderr, so stderr is paired with stdin for the OSC 11 query.
+func terminalTheme() huh.Theme {
+	return theme(lipgloss.HasDarkBackground(os.Stdin, os.Stderr))
+}
+
+// theme wraps huh's Charm theme with a fixed dark/light decision and corrects
+// its inverted Option and UnselectedOption foregrounds (huh v2.0.3 uses light
+// gray 252 on light terminals and dark gray 235 on dark terminals).
+func theme(dark bool) huh.Theme {
+	return huh.ThemeFunc(func(bool) *huh.Styles {
+		styles := huh.ThemeCharm(dark)
+		normalFg := lipgloss.LightDark(dark)(lipgloss.Color("235"), lipgloss.Color("252"))
+		styles.Focused.Option = styles.Focused.Option.Foreground(normalFg)
+		styles.Focused.UnselectedOption = styles.Focused.UnselectedOption.Foreground(normalFg)
+		styles.Blurred.Option = styles.Blurred.Option.Foreground(normalFg)
+		styles.Blurred.UnselectedOption = styles.Blurred.UnselectedOption.Foreground(normalFg)
+		return styles
+	})
 }
 
 // isDumbTerminal reports whether TERM requests a dumb terminal, matching the
