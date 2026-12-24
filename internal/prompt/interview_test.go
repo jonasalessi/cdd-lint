@@ -350,36 +350,29 @@ func TestInterviewAccessibleChangingLanguagesUpdatesPages(t *testing.T) {
 	assert.Equal(t, map[config.Language][]string{langBeta: {"com.acme.beta"}}, a.PackagesByLanguage)
 }
 
-type windowedWriter struct {
-	mu          sync.Mutex
-	start       time.Time
-	windowStart time.Duration
-	windowEnd   time.Duration
-	total       int
-	inWindow    int
+type writeCounter struct {
+	mu    sync.Mutex
+	count int
 }
 
-func (w *windowedWriter) Write(p []byte) (int, error) {
-	elapsed := time.Since(w.start)
+func (w *writeCounter) Write(p []byte) (int, error) {
 	w.mu.Lock()
-	w.total++
-	if elapsed >= w.windowStart && elapsed <= w.windowEnd {
-		w.inWindow++
-	}
+	w.count++
 	w.mu.Unlock()
 	return len(p), nil
 }
 
-func (w *windowedWriter) counts() (total, inWindow int) {
+func (w *writeCounter) total() int {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.total, w.inWindow
+	return w.count
 }
 
 // TestInterviewDoesNotRedrawWhileIdle guards against a renderer loop when a
 // form page is taller than the terminal (for example 72x24, or non-TTY height
-// 0). With no input arriving, the form must draw once and stay quiet until
-// the timeout expires.
+// 0). With no input arriving, the form must draw the initial page and stay
+// quiet instead of redrawing on every frame tick (bubbletea/v2 v2.0.2 emitted
+// ~30+ writes over 600ms).
 func TestInterviewDoesNotRedrawWhileIdle(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 
@@ -390,20 +383,15 @@ func TestInterviewDoesNotRedrawWhileIdle(t *testing.T) {
 		_ = pr.Close()
 	})
 
-	out := &windowedWriter{
-		start:       time.Now(),
-		windowStart: 150 * time.Millisecond,
-		windowEnd:   450 * time.Millisecond,
-	}
-
+	out := &writeCounter{}
 	err := iv.form(detect.Detected{}, testSpecs()).
 		WithInput(pr).
 		WithOutput(out).
-		WithTimeout(500 * time.Millisecond).
+		WithTimeout(600 * time.Millisecond).
 		Run()
 
 	require.ErrorIs(t, err, huh.ErrTimeout)
-	total, idleWrites := out.counts()
-	assert.Positive(t, total, "the form must draw the initial page")
-	assert.Zero(t, idleWrites, "an idle form taller than the terminal must not keep redrawing")
+	writes := out.total()
+	assert.Positive(t, writes, "the form must draw the initial page")
+	assert.LessOrEqual(t, writes, 6, "an idle form taller than the terminal must not keep redrawing")
 }
