@@ -118,6 +118,29 @@ func TestInterviewAcceptingEveryPageKeepsTheDefaults(t *testing.T) {
 	assert.True(t, a.DefaultExcludes)
 }
 
+func TestInterviewAcceptingEveryPageKeepsPrefilledChoices(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha, langBeta},
+		ProjectType:     config.ProjectLegacy,
+		LegacyMode:      config.ModeMeasureOnly,
+		Limit:           30,
+		Items:           []config.ItemID{config.ItemConditionalBranch},
+		DefaultExcludes: true,
+	}, testSpecs())
+	enterOnEveryPage := strings.NewReader(strings.Repeat("\r", 20))
+
+	err := iv.form(detect.Detected{}, testSpecs()).
+		WithInput(enterOnEveryPage).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+
+	require.NoError(t, err)
+	a, err := iv.result()
+	require.NoError(t, err)
+	assert.Equal(t, []config.Language{langAlpha, langBeta}, a.Languages)
+	assert.Equal(t, config.ProjectLegacy, a.ProjectType)
+	assert.Equal(t, config.ModeMeasureOnly, a.LegacyMode)
+	assert.Equal(t, 30, a.Limit)
+}
+
 func TestInterviewResultReadsTheRawInputs(t *testing.T) {
 	iv := newInterview(initcmd.Answers{Packages: []string{"stale"}}, testSpecs())
 	iv.answers.Languages = []config.Language{langAlpha, langBeta}
@@ -147,4 +170,80 @@ func TestInterviewResultLimitInput(t *testing.T) {
 	a, err = iv.result()
 	assert.Error(t, err)
 	assert.Zero(t, a.Limit)
+}
+
+func TestInterviewEditingLimitHasNoRace(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		DefaultExcludes: true,
+	}, testSpecs())
+	// Languages -> Project type -> type and erase digits on ICP limit -> accept the rest.
+	edits := strings.Repeat("12\x7f\x7f34\x7f\x7f", 10) + "15"
+	keys := "\r\r" + edits + strings.Repeat("\r", 20)
+
+	err := iv.form(detect.Detected{}, testSpecs()).
+		WithInput(strings.NewReader(keys)).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+
+	require.NoError(t, err)
+	_, err = iv.result()
+	require.NoError(t, err)
+}
+
+func TestInterviewSwitchingProjectTypeFromLimitHasNoRace(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		DefaultExcludes: true,
+	}, testSpecs())
+	// Enter the limit page, shift+tab back to project type, toggle down/up, repeat.
+	const (
+		shiftTab = "\x1b[Z"
+		down     = "\x1b[B"
+		up       = "\x1b[A"
+	)
+	keys := "\r" + strings.Repeat("\r"+shiftTab+down+up, 15) + strings.Repeat("\r", 20)
+
+	err := iv.form(detect.Detected{}, testSpecs()).
+		WithInput(strings.NewReader(keys)).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+
+	require.NoError(t, err)
+	a, err := iv.result()
+	require.NoError(t, err)
+	assert.Contains(t, []string{config.ProjectGreenfield, config.ProjectLegacy}, a.ProjectType)
+}
+
+func TestInterviewTogglingLanguagesWithExcludesHasNoRace(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages:       []config.Language{langAlpha, langBeta},
+		Items:           []config.ItemID{config.ItemConditionalBranch},
+		DefaultExcludes: true,
+	}, testSpecs())
+	pages := iv.pages(detect.Detected{}, testSpecs())
+	langPage := pages[0]
+	excludesPage := pages[len(pages)-1]
+	excludesPage.Init()
+	// Confirm.Update returns a tea.Cmd that evaluates excludesGroup's
+	// DescriptionFunc on a Bubble Tea worker goroutine; run it concurrently
+	// with languagesGroup toggling a.Languages on the event-loop goroutine.
+	_, descCmd := excludesPage.Update(nil)
+	require.NotNil(t, descCmd)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 500 {
+			descCmd()
+		}
+	}()
+
+	keys := strings.Repeat(" ", 40) + "\r"
+	err := huh.NewForm(langPage).WithKeyMap(keyMap()).
+		WithInput(strings.NewReader(keys)).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+	<-done
+
+	require.NoError(t, err)
+	a, err := iv.result()
+	require.NoError(t, err)
+	assert.Contains(t, a.Languages, langBeta)
 }

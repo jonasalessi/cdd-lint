@@ -58,19 +58,22 @@ func withFormDefaults(a initcmd.Answers) initcmd.Answers {
 // project and a per-language page only while its language is selected.
 func (iv *interview) pages(det detect.Detected, specs []config.LanguageSpec) []*huh.Group {
 	a := &iv.answers
+	langs := newLockedValue(&a.Languages)
+	projectType := newLockedValue(&a.ProjectType)
+	limitRaw := newLockedValue(&iv.limitRaw)
 	groups := []*huh.Group{
-		languagesGroup(a, det, specs),
-		projectTypeGroup(a),
-		legacyModeGroup(a).WithHideFunc(func() bool { return hideLegacyMode(a.ProjectType) }),
-		limitGroup(a, &iv.limitRaw),
+		languagesGroup(langs, det, specs),
+		projectTypeGroup(projectType),
+		legacyModeGroup(a).WithHideFunc(func() bool { return hideLegacyMode(projectType.Get()) }),
+		limitGroup(projectType, limitRaw),
 	}
 	for _, spec := range specs {
-		groups = append(groups, iv.languagePage(spec.ID, itemsGroup(spec, iv.selections[spec.ID])))
+		groups = append(groups, languagePage(spec.ID, langs, itemsGroup(spec, iv.selections[spec.ID])))
 	}
 	for _, spec := range specs {
-		groups = append(groups, iv.languagePage(spec.ID, packagesGroup(spec, iv.pkgRaws[spec.ID])))
+		groups = append(groups, languagePage(spec.ID, langs, packagesGroup(spec, iv.pkgRaws[spec.ID])))
 	}
-	return append(groups, excludesGroup(a, specs))
+	return append(groups, excludesGroup(a, langs, specs))
 }
 
 // form joins the pages into the one form the interview runs, with the
@@ -80,8 +83,8 @@ func (iv *interview) form(det detect.Detected, specs []config.LanguageSpec) *huh
 }
 
 // languagePage hides page while lang is not among the selected languages.
-func (iv *interview) languagePage(lang config.Language, page *huh.Group) *huh.Group {
-	return page.WithHideFunc(func() bool { return hideLanguagePage(lang, iv.answers.Languages) })
+func languagePage(lang config.Language, langs *lockedValue[[]config.Language], page *huh.Group) *huh.Group {
+	return page.WithHideFunc(func() bool { return hideLanguagePage(lang, langs.Get()) })
 }
 
 // result reads the raw inputs back into the answers: the limit, and the
