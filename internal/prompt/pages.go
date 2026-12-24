@@ -29,12 +29,13 @@ func languagesGroup(
 	if det.Truncated {
 		description += "; " + truncatedNotice(det.Elapsed)
 	}
-	return huh.NewGroup(huh.NewMultiSelect[config.Language]().
-		Title(sectionTitle("Languages")).
-		Description(description).
-		Options(languageOptions(det, langs.Get(), specs)...).
-		Validate(validateLanguages).
-		Accessor(langs))
+	ms := newSizedMultiSelect(
+		sectionTitle("Languages"),
+		description,
+		languageOptions(det, langs.Get(), specs),
+	)
+	ms.Validate(validateLanguages).Accessor(langs)
+	return huh.NewGroup(ms)
 }
 
 // projectTypeGroup asks whether the project is greenfield or legacy.
@@ -84,13 +85,14 @@ func limitGroup(projectType, raw *lockedValue[string]) *huh.Group {
 // itemsGroup asks which items the language of spec counts.
 func itemsGroup(spec config.LanguageSpec, sel *[]config.ItemID) *huh.Group {
 	name := languageLabel(spec, 0)
-	return huh.NewGroup(huh.NewMultiSelect[config.ItemID]().
-		Title(sectionTitle("Items — " + name)).
-		Description(fmt.Sprintf("The %s template is pre-checked; each item costs its default points "+
-			"(edit them in the file); pick at least one", name)).
-		Options(itemOptionsFor(spec, *sel)...).
-		Validate(validateItems).
-		Value(sel))
+	ms := newSizedMultiSelect(
+		sectionTitle("Items — "+name),
+		fmt.Sprintf("The %s template is pre-checked; each item costs its default points "+
+			"(edit them in the file); pick at least one", name),
+		itemOptionsFor(spec, *sel),
+	)
+	ms.Validate(validateItems).Value(sel)
+	return huh.NewGroup(ms)
 }
 
 // packagesGroup asks for the internal package prefixes of the language of
