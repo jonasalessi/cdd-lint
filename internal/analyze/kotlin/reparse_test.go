@@ -2,14 +2,18 @@ package kotlin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	ts "github.com/tree-sitter/go-tree-sitter"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -43,7 +47,7 @@ func TestStringTemplateBraceIsNeverPatched(t *testing.T) {
 	assert.Len(t, resolve(t, a, facts, config.UnitType).Units, 1)
 }
 
-func TestReparseStoppedByTheRunGivesNoTreeAndKeepsTheFirst(t *testing.T) {
+func TestReparseStoppedByTheRunPropagatesErrorAndKeepsTheFirst(t *testing.T) {
 	g := sharedGrammar()
 	parser := ts.NewParser()
 	t.Cleanup(parser.Close)
@@ -52,8 +56,9 @@ func TestReparseStoppedByTheRunGivesNoTreeAndKeepsTheFirst(t *testing.T) {
 	first := parser.Parse(src, nil)
 	t.Cleanup(first.Close)
 	require.True(t, first.RootNode().HasError(), "the pinned grammar rejects the one-line body")
-	stopped := func([]byte) (*ts.Tree, error) { return nil, context.DeadlineExceeded }
-	tree, patched := reparsePatched(g, first, src, stopped)
+	stopped := func([]byte, *ts.Tree) (*ts.Tree, error) { return nil, context.DeadlineExceeded }
+	tree, patched, err := reparsePatched(g, first, src, stopped)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Nil(t, tree)
 	assert.Nil(t, patched)
 	assert.True(t, first.RootNode().HasError(), "the first tree is the caller's and stays open")
@@ -241,8 +246,9 @@ func TestReparseStoppedDuringCommentBlankingKeepsFirstTree(t *testing.T) {
 	first := parser.Parse(src, nil)
 	t.Cleanup(first.Close)
 	require.True(t, first.RootNode().HasError())
-	stopped := func([]byte) (*ts.Tree, error) { return nil, context.DeadlineExceeded }
-	tree, patched := reparsePatched(g, first, src, stopped)
+	stopped := func([]byte, *ts.Tree) (*ts.Tree, error) { return nil, context.DeadlineExceeded }
+	tree, patched, err := reparsePatched(g, first, src, stopped)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Nil(t, tree)
 	assert.Nil(t, patched)
 	assert.True(t, first.RootNode().HasError())
@@ -260,4 +266,209 @@ func TestInlineCommentReparsePreservesCommentLikeLiterals(t *testing.T) {
 	u := unitNamed(t, res, "Literals")
 	assert.Equal(t, 2, count(u, config.ItemLocalVariable))
 	assert.Equal(t, 2, count(u, config.ItemConditionalBranch))
+}
+
+func TestSealedClassWithEightOneLineSubclassesIsMeasured(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("package com.acme\n\nsealed class Result {\n")
+	for i := range 8 {
+		fmt.Fprintf(&b, "    class Case%d : Result() { val code = %d }\n", i+1, i+1)
+	}
+	b.WriteString("}\n")
+	res := measure(t, b.String())
+	require.Len(t, res.Units, 1)
+	u := unitNamed(t, res, "Result")
+	assert.Equal(t, []int{3, 8}, []int{u.Line, u.Col})
+	assert.Equal(t, 8, count(u, config.ItemInheritance))
+	assert.Equal(t, 8, count(u, config.ItemLocalVariable))
+	var inheritLines []int
+	for _, o := range u.Occurrences {
+		if o.Item == config.ItemInheritance {
+			inheritLines = append(inheritLines, o.Line)
+		}
+	}
+	assert.Equal(t, []int{4, 5, 6, 7, 8, 9, 10, 11}, inheritLines)
+}
+
+func TestManyOneLineEnumEntriesAndTopLevelClassesAreMeasured(t *testing.T) {
+	t.Run("enum with six one-line entries", func(t *testing.T) {
+		var b strings.Builder
+		b.WriteString("enum class Step {\n")
+		for i := range 6 {
+			sep := ","
+			if i == 5 {
+				sep = ";"
+			}
+			fmt.Fprintf(&b, "    S%d { override fun id() = %d }%s\n", i+1, i+1, sep)
+		}
+		b.WriteString("    abstract fun id(): Int\n}\n")
+		res := measure(t, b.String())
+		require.Len(t, res.Units, 1)
+		u := unitNamed(t, res, "Step")
+		assert.Equal(t, []int{1, 6}, []int{u.Line, u.Col})
+	})
+
+	t.Run("six top-level one-line classes including UTF-8", func(t *testing.T) {
+		var b strings.Builder
+		for i := range 6 {
+			fmt.Fprintf(&b, "class Café%d { val label = \"日本語%d\" }\n", i+1, i+1)
+		}
+		res := measure(t, b.String())
+		require.Len(t, res.Units, 6)
+		for i := range 6 {
+			u := unitNamed(t, res, fmt.Sprintf("Café%d", i+1))
+			assert.Equal(t, []int{i + 1, 1}, []int{u.Line, u.Col})
+			assert.Equal(t, 1, count(u, config.ItemLocalVariable))
+		}
+	})
+}
+
+func TestManyOneLineSubclassesWithInlineCommentsAreMeasured(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("sealed class Event {\n")
+	for i := range 6 {
+		fmt.Fprintf(&b, "    /** case %d */ class E%d : Event() { val v = %d }\n", i+1, i+1, i+1)
+	}
+	b.WriteString("}\n")
+	res := measure(t, b.String())
+	require.Len(t, res.Units, 1)
+	u := unitNamed(t, res, "Event")
+	assert.Equal(t, 6, count(u, config.ItemInheritance))
+	assert.Equal(t, 6, count(u, config.ItemLocalVariable))
+}
+
+func TestReparseReusesPreviousTreeAfterFirstRound(t *testing.T) {
+	g := sharedGrammar()
+	parser := ts.NewParser()
+	t.Cleanup(parser.Close)
+	require.NoError(t, parser.SetLanguage(g.lang))
+
+	orig := "sealed class S {\n" +
+		"    class A : S() { val x = 1 }\n" +
+		"    class B : S() { val x = 2 }\n" +
+		"    class C : S() { val x = 3 }\n" +
+		"    class D : S() { val x = 4 }\n" +
+		"    class E : S() { val x = 5 }\n" +
+		"}\n"
+	src := []byte(orig)
+	first := parser.Parse(src, nil)
+	t.Cleanup(first.Close)
+	require.True(t, first.RootNode().HasError())
+
+	var reused []bool
+	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) {
+		reused = append(reused, old != nil)
+		return parser.Parse(patched, old), nil
+	}
+	tree, patched, err := reparsePatched(g, first, src, parse)
+	require.NoError(t, err)
+	require.NotNil(t, tree)
+	defer tree.Close()
+	assert.False(t, tree.RootNode().HasError())
+	assert.Equal(t, orig, string(src), "the caller's source buffer stays unchanged")
+	assert.True(t, first.RootNode().HasError(), "the first tree stays untouched")
+	assert.NotEqual(t, orig, string(patched))
+	require.Greater(t, len(reused), 1)
+	assert.False(t, reused[0], "round 1 parses from scratch so first is untouched")
+	for _, used := range reused[1:] {
+		assert.True(t, used, "rounds 2+ reuse the edited previous tree")
+	}
+}
+
+func TestReparseRoundLimitStopsBoundedlyAndKeepsSyntaxWarning(t *testing.T) {
+	g := sharedGrammar()
+	parser := ts.NewParser()
+	t.Cleanup(parser.Close)
+	require.NoError(t, parser.SetLanguage(g.lang))
+
+	var b strings.Builder
+	b.WriteString("sealed class S {\n")
+	for i := range 8 {
+		fmt.Fprintf(&b, "    class C%d : S() { val x = %d }\n", i+1, i+1)
+	}
+	b.WriteString("}\n")
+	src := []byte(b.String())
+	first := parser.Parse(src, nil)
+	t.Cleanup(first.Close)
+
+	rounds := 0
+	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) {
+		rounds++
+		return parser.Parse(patched, old), nil
+	}
+	tree, patched, err := reparsing{g: g, first: first, parse: parse, maxRounds: 3}.run(src)
+	require.NoError(t, err)
+	assert.Nil(t, tree)
+	assert.Nil(t, patched)
+	assert.Equal(t, 3, rounds)
+	assert.Equal(t, "syntax error at 1:1", treesitter.SyntaxWarning(first.RootNode()))
+}
+
+func TestReparseErrorOnLaterRoundPropagatesAndKeepsFirst(t *testing.T) {
+	g := sharedGrammar()
+	parser := ts.NewParser()
+	t.Cleanup(parser.Close)
+	require.NoError(t, parser.SetLanguage(g.lang))
+
+	src := []byte("sealed class S {\n    class A : S() { val x = 1 }\n    class B : S() { val x = 2 }\n}\n")
+	first := parser.Parse(src, nil)
+	t.Cleanup(first.Close)
+
+	calls := 0
+	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) {
+		calls++
+		if calls == 2 {
+			return nil, context.Canceled
+		}
+		return parser.Parse(patched, old), nil
+	}
+	tree, patched, err := reparsePatched(g, first, src, parse)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, tree)
+	assert.Nil(t, patched)
+	assert.True(t, first.RootNode().HasError())
+}
+
+func TestCollectPropagatesReparseDeadlineError(t *testing.T) {
+	a := newTestAnalyzer(t).(*analyzer)
+	src := []byte("class A { val x = 1 }\n")
+	calls := 0
+	run := func(ctx context.Context, s []byte, old *ts.Tree) (*ts.Tree, error) {
+		calls++
+		if calls == 1 {
+			return a.parse(ctx, s, old)
+		}
+		return nil, context.DeadlineExceeded
+	}
+	tree, patched, err := a.parseFileWith(t.Context(), src, run)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, context.DeadlineExceeded)
+	assert.Nil(t, tree)
+	assert.Nil(t, patched)
+	assert.Equal(t, 2, calls)
+}
+
+func TestParseAfterCloseReturnsError(t *testing.T) {
+	a := newTestAnalyzer(t).(*analyzer)
+	require.NoError(t, a.Close())
+	_, err := a.Collect(t.Context(), analyze.CollectInput{
+		Path: inlinePath, Src: []byte("class A\n"), Full: true,
+	})
+	require.Error(t, err)
+}
+
+func TestFileParseErrorDistinguishesCallerAndFileBudgets(t *testing.T) {
+	canceled, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.ErrorIs(t, fileParseError(canceled, treesitter.ParseBudget, context.DeadlineExceeded), context.Canceled)
+
+	shortErr := fileParseError(t.Context(), time.Second, context.DeadlineExceeded)
+	require.ErrorIs(t, shortErr, context.DeadlineExceeded)
+
+	ownBudgetErr := fileParseError(t.Context(), treesitter.ParseBudget, context.DeadlineExceeded)
+	require.Error(t, ownBudgetErr)
+	require.NotErrorIs(t, ownBudgetErr, context.DeadlineExceeded)
+
+	otherErr := errors.New("boom")
+	require.ErrorIs(t, fileParseError(t.Context(), treesitter.ParseBudget, otherErr), otherErr)
 }

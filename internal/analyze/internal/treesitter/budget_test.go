@@ -53,6 +53,28 @@ func TestParse(t *testing.T) {
 	require.False(t, tree.RootNode().HasError())
 }
 
+func TestReparse(t *testing.T) {
+	p := newParser(t)
+	src := []byte("class A { x = 1 }\n")
+	first, err := Parse(context.Background(), p, src)
+	require.NoError(t, err)
+	defer first.Close()
+
+	src[14] = '2'
+	first.Edit(&ts.InputEdit{
+		StartByte:      14,
+		OldEndByte:     15,
+		NewEndByte:     15,
+		StartPosition:  ts.Point{Row: 0, Column: 14},
+		OldEndPosition: ts.Point{Row: 0, Column: 15},
+		NewEndPosition: ts.Point{Row: 0, Column: 15},
+	})
+	next, err := Reparse(context.Background(), p, src, first)
+	require.NoError(t, err)
+	defer next.Close()
+	require.False(t, next.RootNode().HasError())
+}
+
 func TestParseCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

@@ -189,3 +189,28 @@ func TestAcceptanceKotlinInlineKDocBeforePropertiesIsMeasured(t *testing.T) {
 	assert.Equal(t, 8, sample.count("conditional_branch"))
 	assert.Equal(t, "violation", sample.Status)
 }
+
+func TestAcceptanceKotlinSealedClassWithEightOneLineSubclassesFailsOverLimit(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin, limit: 7}, map[string]string{
+		kotlinDir + "State.kt": "package com.acme.app\n\n" +
+			"sealed class State {\n" +
+			"    class S1 : State() { fun id() = 1 }\n" +
+			"    class S2 : State() { fun id() = 2 }\n" +
+			"    class S3 : State() { fun id() = 3 }\n" +
+			"    class S4 : State() { fun id() = 4 }\n" +
+			"    class S5 : State() { fun id() = 5 }\n" +
+			"    class S6 : State() { fun id() = 6 }\n" +
+			"    class S7 : State() { fun id() = 7 }\n" +
+			"    class S8 : State() { fun id() = 8 }\n" +
+			"}\n",
+	})
+	assert.Equal(t, 1, run.code)
+	assert.Empty(t, run.report.Warnings)
+	assert.NotContains(t, run.stdout, "syntax error")
+	assert.True(t, run.report.Blocked)
+	state := run.unit(t, "State")
+	assert.Equal(t, "class", state.Kind)
+	assert.Equal(t, 3, state.Line)
+	assert.Equal(t, 8, state.count("inheritance"))
+	assert.Equal(t, "violation", state.Status)
+}

@@ -45,6 +45,14 @@ func TimeoutMicros(d time.Duration) uint64 {
 // reset, so the next file starts from the beginning instead of resuming this
 // one.
 func Parse(ctx context.Context, parser *ts.Parser, src []byte) (*ts.Tree, error) {
+	return Reparse(ctx, parser, src, nil)
+}
+
+// Reparse runs parser over src, reusing unchanged subtrees from oldTree when
+// oldTree is non-nil. The caller must have applied matching oldTree.Edit
+// calls before calling Reparse. It uses the same deadline and reset
+// guarantees as Parse.
+func Reparse(ctx context.Context, parser *ts.Parser, src []byte, oldTree *ts.Tree) (*ts.Tree, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -54,7 +62,7 @@ func Parse(ctx context.Context, parser *ts.Parser, src []byte) (*ts.Tree, error)
 	// so a run that is running out of time does not wait for a whole file.
 	budget := Budget(ctx)
 	parser.SetTimeoutMicros(TimeoutMicros(budget))
-	tree := parser.Parse(src, nil)
+	tree := parser.Parse(src, oldTree)
 	if tree == nil {
 		parser.Reset()
 		return nil, parseStopped(ctx, budget)

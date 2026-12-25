@@ -2,9 +2,11 @@ package kotlin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
+	"time"
 
 	ts "github.com/tree-sitter/go-tree-sitter"
 
@@ -92,24 +94,60 @@ func (a *analyzer) Resolve(
 }
 
 // parseFile parses src and, when the grammar rejects it, patched copies of
-// it. It returns the tree to read and the source that tree was parsed
-// from: a patched copy only when its parse has no error.
+// it within one shared parse budget. It returns the tree to read and the
+// source that tree was parsed from: a patched copy only when its parse has
+// no error.
 func (a *analyzer) parseFile(ctx context.Context, src []byte) (*ts.Tree, []byte, error) {
-	tree, err := a.parse(ctx, src)
-	if err != nil || !tree.RootNode().HasError() {
-		return tree, src, err
+	return a.parseFileWith(ctx, src, a.parse)
+}
+
+func (a *analyzer) parseFileWith(
+	ctx context.Context,
+	src []byte,
+	run func(context.Context, []byte, *ts.Tree) (*ts.Tree, error),
+) (*ts.Tree, []byte, error) {
+	fileBudget := treesitter.Budget(ctx)
+	fileCtx, cancel := context.WithTimeout(ctx, fileBudget)
+	defer cancel()
+	tree, err := run(fileCtx, src, nil)
+	if err != nil {
+		return nil, nil, fileParseError(ctx, fileBudget, err)
 	}
-	parse := func(patched []byte) (*ts.Tree, error) { return a.parse(ctx, patched) }
-	if retried, patched := reparsePatched(a.grammar, tree, src, parse); retried != nil {
+	if !tree.RootNode().HasError() {
+		return tree, src, nil
+	}
+	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) { return run(fileCtx, patched, old) }
+	retried, patched, err := reparsePatched(a.grammar, tree, src, parse)
+	if err != nil {
+		tree.Close()
+		return nil, nil, fileParseError(ctx, fileBudget, err)
+	}
+	if retried != nil {
 		tree.Close()
 		return retried, patched, nil
 	}
 	return tree, src, nil
 }
 
+// fileParseError translates an error from the per-file timeout context so a
+// file that exhausts its own ParseBudget stays a file error rather than
+// signaling a run-wide DeadlineExceeded.
+func fileParseError(ctx context.Context, fileBudget time.Duration, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if fileBudget < treesitter.ParseBudget {
+		return err
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("parsing did not finish within %s", treesitter.ParseBudget)
+	}
+	return err
+}
+
 // parse binds the grammar on first use and runs the parser over src within
-// the shared parse budget.
-func (a *analyzer) parse(ctx context.Context, src []byte) (*ts.Tree, error) {
+// the shared parse budget, reusing old when non-nil.
+func (a *analyzer) parse(ctx context.Context, src []byte, old *ts.Tree) (*ts.Tree, error) {
 	if a.parser == nil {
 		return nil, fmt.Errorf("analyzer is closed")
 	}
@@ -118,7 +156,7 @@ func (a *analyzer) parse(ctx context.Context, src []byte) (*ts.Tree, error) {
 			return nil, fmt.Errorf("set grammar: %w", err)
 		}
 	}
-	return treesitter.Parse(ctx, a.parser, src)
+	return treesitter.Reparse(ctx, a.parser, src, old)
 }
 
 // treeCursor returns the analyzer's cursor, creating it on first use. A
