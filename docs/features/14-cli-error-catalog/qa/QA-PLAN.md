@@ -2,7 +2,7 @@
 
 - Status: Approved 2026-12-25
 - Mode: verify
-- Source: the approved implementation plan, `.superpowers/cli-error-catalog-plan.md` (REQ-1 to REQ-22 below; "plan:N" is its line N). Git ignores that file, so the requirements are restated here.
+- Source: the approved implementation plan, [task.md](../task.md) (REQ-1 to REQ-22 below; "plan:N" is its line N)
 - Basis: `feat/cli-error-catalog` @ 7f09041 (after implementation), base e899fa3
 
 ## Objective
