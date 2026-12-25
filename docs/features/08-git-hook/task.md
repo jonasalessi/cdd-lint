@@ -97,8 +97,8 @@ changes the process's own.
 - Outside a repository every function returns `ErrNotRepository`, wrapped,
   so a command can report `[E2003] Not a git repository` rather than git's
   own stderr. git runs with `LC_ALL=C`, so its message is recognized
-  whatever language the user reads. Any other git failure returns an error that carries git's stderr
-  trimmed to one line.
+  whatever language the user reads. Any other git failure returns an error
+  that carries git's stderr trimmed to one line.
 - A missing `git` binary is an error naming it, not a panic.
 
 ### FR-2 — `analyze.Request.SkipUnclaimed`
