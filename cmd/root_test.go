@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
@@ -75,6 +76,20 @@ func TestCheckHelpFlagSet(t *testing.T) {
 	assert.Contains(t, out, "--all")
 	assert.Contains(t, out, "--explain")
 	assert.Contains(t, out, "list every counted construct with its position and ICPs")
+}
+
+func TestCheckHelpExitCodes(t *testing.T) {
+	out, _, code := run(t, "check", "--help")
+	require.Equal(t, 0, code)
+	_, section, ok := strings.Cut(out, "Exit codes:")
+	require.True(t, ok, "expected Exit codes section in check --help")
+	flat := strings.Join(strings.Fields(section), " ")
+	assert.Contains(t, flat, "0 no unit is above its limit")
+	assert.Contains(t, flat, "1 a unit is above its limit and the enforcement blocks on it")
+	assert.Contains(t, flat, "configuration could not be read or is invalid")
+	assert.Contains(t, flat, "a measured file could not be read")
+	assert.Contains(t, flat, "or the command was used wrongly")
+	assert.Contains(t, flat, "2 the timeout elapsed")
 }
 
 func TestConfigFlag(t *testing.T) {
