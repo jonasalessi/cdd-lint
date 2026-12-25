@@ -83,7 +83,7 @@ func (a *analyzer) Collect(ctx context.Context, in analyze.CollectInput) (analyz
 	if err != nil {
 		return analyze.Facts{}, err
 	}
-	tree, err := a.parse(ctx, g, in.Src)
+	tree, err := parseFile(ctx, g, in.Src, a.parse)
 	if err != nil {
 		return analyze.Facts{}, fmt.Errorf("%s: %w", in.Path, err)
 	}

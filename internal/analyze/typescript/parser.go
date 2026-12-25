@@ -35,6 +35,7 @@ const kindOther kind = 0
 const (
 	kindProgram kind = iota + 1
 	kindEmptyStatement
+	kindExpressionStatement
 	kindExportStatement
 	kindExportClause
 	kindExportSpecifier
@@ -46,6 +47,7 @@ const (
 	kindImportSpecifier
 	kindNamespaceImport
 	kindAmbientDeclaration
+	kindModule
 	kindInternalModule
 	kindClassDeclaration
 	kindAbstractClassDeclaration
@@ -144,6 +146,7 @@ const firstToken = kindTokenOptionalChain
 var kindNames = [kindCount]string{
 	kindProgram:                            "program",
 	kindEmptyStatement:                     "empty_statement",
+	kindExpressionStatement:                "expression_statement",
 	kindExportStatement:                    "export_statement",
 	kindExportClause:                       "export_clause",
 	kindExportSpecifier:                    "export_specifier",
@@ -155,6 +158,7 @@ var kindNames = [kindCount]string{
 	kindImportSpecifier:                    "import_specifier",
 	kindNamespaceImport:                    "namespace_import",
 	kindAmbientDeclaration:                 "ambient_declaration",
+	kindModule:                             "module",
 	kindInternalModule:                     "internal_module",
 	kindClassDeclaration:                   "class_declaration",
 	kindAbstractClassDeclaration:           "abstract_class_declaration",

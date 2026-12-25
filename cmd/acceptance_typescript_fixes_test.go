@@ -107,3 +107,23 @@ func TestAcceptanceTypeScriptTypeOfADeclarationFileIsAProjectType(t *testing.T) 
 	_, doubted := run.report.uncovered("unresolved_import")
 	assert.False(t, doubted)
 }
+
+func TestAcceptanceTypeScriptExportDefaultNewlineIsMeasured(t *testing.T) {
+	dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceTS, unit: "file"}, map[string]string{
+		"src/a.ts": "export\ndefault class Q {\n  f(x: number) {\n    if (x) return 1;\n    return 2;\n  }\n}\n",
+	})
+
+	run := checkJSON(t, dir)
+	assert.Equal(t, 0, run.code)
+	assert.Empty(t, run.report.Warnings)
+	assert.NotContains(t, run.stdout, "syntax error")
+	u := run.unit(t, "src/a.ts")
+	assert.Equal(t, 1, u.Line)
+	assert.Equal(t, 1, u.count("conditional_branch"))
+
+	stdout, stderr, code := runCdd(t, dir, "check", "--all", "--explain")
+	assert.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.NotContains(t, stdout, "syntax error")
+	assert.NotContains(t, stderr, "syntax error")
+	assert.Contains(t, stdout, "src/a.ts:4:5-4:7 conditional_branch +1")
+}
