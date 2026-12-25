@@ -25,8 +25,11 @@ type configTarget struct {
 // print the one-line receipt.
 func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpec, target configTarget) error {
 	cfg, warnings, err := initcmd.Build(a, specs)
-	if err != nil {
+	if errors.Is(err, initcmd.ErrInternal) {
 		return err
+	}
+	if err != nil {
+		return usageError(c, err)
 	}
 	warnings = append(warnings, unavailableAnalyzerWarnings(cfg, languages.All())...)
 	for _, warning := range warnings {

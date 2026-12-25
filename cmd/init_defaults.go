@@ -2,33 +2,31 @@ package cmd
 
 import (
 	"context"
+	"time"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 )
 
-// gatherDefaults runs language and package detection and folds the flags in;
-// a flag always wins over a detected value.
+// gatherDefaults runs language and package detection and fills what the
+// flags left open; a given answer always wins over a detected value.
 func gatherDefaults(
 	ctx context.Context,
-	opts *initOptions,
+	given initcmd.Answers,
+	scanTimeout time.Duration,
 	specs []config.LanguageSpec,
 ) (initcmd.Answers, detect.Detected, error) {
-	if opts.scanTimeout > 0 {
+	if scanTimeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, opts.scanTimeout)
+		ctx, cancel = context.WithTimeout(ctx, scanTimeout)
 		defer cancel()
 	}
 	det, err := detect.Languages(ctx, ".", specs)
 	if err != nil {
 		return initcmd.Answers{}, det, err
 	}
-	a, err := flagAnswers(opts)
-	if err != nil {
-		return initcmd.Answers{}, det, err
-	}
-	return withDetected(ctx, a, det, specs)
+	return withDetected(ctx, given, det, specs)
 }
 
 // withDetected fills what the flags left open from detection: the languages

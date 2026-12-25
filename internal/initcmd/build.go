@@ -1,10 +1,15 @@
 package initcmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
+
+// ErrInternal reports a bug: Build produced a configuration that does not
+// pass its own validation. Any other error of Build is about the answers.
+var ErrInternal = errors.New("internal: built config is invalid")
 
 // ErrNoItems reports a language left without an item it supports, so an
 // interactive caller can re-ask the item question naming the language.
@@ -33,7 +38,7 @@ func Build(a Answers, specs []config.LanguageSpec) (*config.Config, []string, er
 	}
 	cfg := assemble(a, items, specs)
 	if issues := config.Validate(cfg, specs).Errors(); len(issues) > 0 {
-		return nil, nil, fmt.Errorf("internal: built config is invalid: %v", issues)
+		return nil, nil, fmt.Errorf("%w: %v", ErrInternal, issues)
 	}
 	return cfg, warnings, nil
 }

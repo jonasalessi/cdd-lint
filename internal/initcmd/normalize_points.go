@@ -7,18 +7,11 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// checkPoints rejects an override for an unknown item, for an item no
-// language selected, and a negative value.
-func checkPoints(a Answers) error {
+// checkPointsAreUsed rejects an override for an item no language selected.
+func checkPointsAreUsed(a Answers) error {
 	for _, id := range sortedKeys(a.Points) {
-		if !config.IsItem(id) {
-			return fmt.Errorf("points for unknown item %q; known ids: %s", id, join(config.Items()))
-		}
 		if !selectedAnywhere(a.ItemsByLanguage, id) {
 			return fmt.Errorf("points for item %q, which no selected language counts", id)
-		}
-		if p := a.Points[id]; p < 0 {
-			return fmt.Errorf("points %d for %s must be 0 or more", p, id)
 		}
 	}
 	return nil

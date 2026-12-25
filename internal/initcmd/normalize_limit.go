@@ -6,22 +6,18 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
-// normalizeLimit resolves the ICP limit: 0 becomes the default, below 1 is
-// an error, and a value outside the recommended band is accepted with a
-// warning.
-func normalizeLimit(a Answers, specs []config.LanguageSpec) (int, []string, error) {
+// normalizeLimit resolves the ICP limit: 0 becomes the default, and a value
+// outside the recommended band is accepted with a warning.
+func normalizeLimit(a Answers, specs []config.LanguageSpec) (int, []string) {
 	limit := a.Limit
 	if limit == 0 {
 		limit = defaultLimit(a, specs)
 	}
-	if limit < 1 {
-		return 0, nil, fmt.Errorf("limit %d must be at least 1", limit)
-	}
 	lo, hi := config.LimitBand(a.ProjectType)
 	if limit < lo || limit > hi {
-		return limit, []string{fmt.Sprintf("limit %d is outside the %s band %d-%d", limit, a.ProjectType, lo, hi)}, nil
+		return limit, []string{fmt.Sprintf("limit %d is outside the %s band %d-%d", limit, a.ProjectType, lo, hi)}
 	}
-	return limit, nil, nil
+	return limit, nil
 }
 
 // defaultLimit is the template limit of the first language for a

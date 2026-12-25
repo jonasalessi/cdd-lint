@@ -35,6 +35,7 @@ to measure it.`,
 		SilenceErrors: true,
 	}
 	c.PersistentFlags().StringVar(&configPath, "config", defaultConfigPath, "path to the cdd configuration file")
+	c.SetFlagErrorFunc(usageError)
 	c.Version = versionLine()
 	c.SetVersionTemplate("{{.Version}}\n")
 	c.AddCommand(newVersionCmd(), newInitCmd(), newCheckCmd(), newHookCmd())

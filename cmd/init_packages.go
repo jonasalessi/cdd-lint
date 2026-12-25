@@ -19,7 +19,7 @@ func detectPackages(
 	for _, lang := range langs {
 		spec, ok := config.FindSpec(specs, lang)
 		if !ok {
-			continue // initcmd.Build reports the unknown id
+			continue // flagAnswers reports the unknown id
 		}
 		pkgs, scanErr := spec.DetectPackages(ctx, ".")
 		if len(pkgs) > 0 {

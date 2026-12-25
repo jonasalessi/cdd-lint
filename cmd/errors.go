@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/spf13/cobra"
+
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/report"
 )
@@ -18,4 +20,9 @@ func printError(stderr io.Writer, err error) {
 		text = known.Text()
 	}
 	fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(text))
+}
+
+// usageError reports flags or arguments that c cannot accept.
+func usageError(c *cobra.Command, err error) error {
+	return clierror.NewInvalidUsage(err, fmt.Sprintf("Run `%s --help` to see its flags.", c.CommandPath()))
 }

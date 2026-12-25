@@ -145,7 +145,9 @@ func bakedConfig(top, path string) (string, error) {
 	}
 	rel, ok := relativeTo(top, abs)
 	if !ok {
-		return "", fmt.Errorf("%s is outside the repository %s", path, top)
+		return "", clierror.NewInvalidUsage(
+			fmt.Errorf("%s is outside the repository %s", path, top),
+			"Pass the `--config` of a project inside the repository.")
 	}
 	if rel == defaultConfigPath {
 		return "", nil

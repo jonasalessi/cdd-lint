@@ -2,7 +2,8 @@
 
 ## Changed
 
-- A missing, invalid or already existing configuration and a project without a detected language are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
+- A missing, invalid or already existing configuration, a project without a detected language and wrong flags or paths are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
+- `cdd init` rejects an unknown or out-of-range flag value before it scans the project or asks a question
 
 ## Changed
 

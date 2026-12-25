@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 )
 
 // selectPaths resolves the files of the run: the staged ones when --staged
@@ -16,7 +18,10 @@ func selectPaths(ctx context.Context, root string, in checkInput) ([]string, err
 		return checkPaths(root, in.args)
 	}
 	if len(in.args) > 0 {
-		return nil, errors.New("--staged takes no paths")
+		return nil, clierror.NewInvalidUsage(
+			errors.New("--staged takes no paths"),
+			"Drop the paths, or drop `--staged`.",
+		)
 	}
 	return stagedPaths(ctx, root)
 }
@@ -40,7 +45,9 @@ func checkPaths(root string, args []string) ([]string, error) {
 		}
 		rel, ok := relativeTo(absRoot, abs)
 		if !ok {
-			return nil, fmt.Errorf("%s is outside %s, the directory of the configuration", arg, root)
+			return nil, clierror.NewInvalidUsage(
+				fmt.Errorf("%s is outside %s, the directory of the configuration", arg, root),
+				"Name paths under that directory, or pass the `--config` of the project that holds them.")
 		}
 		paths = append(paths, filepath.ToSlash(rel))
 	}

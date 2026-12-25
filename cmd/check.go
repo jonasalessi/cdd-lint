@@ -103,7 +103,7 @@ Exit codes:
 // tree check.
 func runCheck(c *cobra.Command, path string, in checkInput) error {
 	if err := validateFormat(in.format); err != nil {
-		return err
+		return usageError(c, err)
 	}
 	return runTreeCheck(c, path, in)
 }
