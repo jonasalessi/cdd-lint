@@ -159,6 +159,7 @@ func TestNamedChildren(t *testing.T) {
 	wideKids := NamedChildren(wide)
 	require.Len(t, wideKids, 1)
 	require.Equal(t, "class_declaration", wideKids[0].Kind())
+	require.Nil(t, NamedChildren(nil))
 }
 
 func TestNamedChildrenInField(t *testing.T) {
@@ -177,6 +178,10 @@ func TestNamedChildrenInField(t *testing.T) {
 	require.Len(t, NamedChildrenInField(extends, ""), 2, "the parent and its type arguments")
 	require.Len(t, NamedChildrenInField(extends, "value"), 1)
 	require.Equal(t, "Base", NamedChildrenInField(extends, "value")[0].Utf8Text([]byte("class A extends Base<T> {}\n")))
+	require.Nil(t, NamedChildrenInField(nil, "value"))
+	for range childrenInField(nil, "value") {
+		t.Fatal("nil node must yield no children")
+	}
 }
 
 func TestFirstNamedChildAndText(t *testing.T) {
