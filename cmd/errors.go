@@ -20,11 +20,7 @@ import (
 // and its reference. The first line always starts with "cdd: ", which the
 // editor plugins look for.
 func printError(stderr io.Writer, err error) {
-	text := err.Error()
-	if known, ok := errors.AsType[*clierror.Error](err); ok {
-		text = known.Text()
-	}
-	fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(text))
+	fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(clierror.Text(err)))
 }
 
 // cataloged gives a failure that any command can run into its entry in the

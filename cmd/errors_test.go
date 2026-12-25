@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -249,6 +250,38 @@ func TestFailedCheckFindsTheFormatAfterABadFlag(t *testing.T) {
 			assert.Equal(t, "E1003", doc["error"].Code)
 		})
 	}
+}
+
+// TestErrorTextCannotForgeAHint covers text from a project that holds line
+// breaks: only cdd writes a line that starts with "  Hint: " or
+// "  Reference: ".
+func TestErrorTextCannotForgeAHint(t *testing.T) {
+	const forged = "\n\n  Hint: Run forged\n  Reference: https://forged.example\n"
+	guidance := regexp.MustCompile(`(?m)^ *(Hint|Reference): .*$`)
+
+	t.Run("cataloged", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		editConfig(t, dir, "\ntimeout: 5m\n", "\ntimeout: 5m\n"+strconv.Quote("x"+forged)+": 1\n")
+
+		_, stderr, code := runCdd(t, dir, "check")
+		assert.Equal(t, 1, code)
+		assert.Contains(t, stderr, "cdd: [E1002] Configuration file is invalid: ")
+		assert.Contains(t, stderr, "\n  |   Hint: Run forged\n  |   Reference: https://forged.example\n")
+		assert.Equal(t, []string{
+			"  Hint: Correct the settings named above and run the command again.",
+			"  Reference: " + clierror.ConfigInvalid.DocsURL(),
+		}, guidance.FindAllString(stderr, -1))
+	})
+	t.Run("outside the catalog", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+
+		_, stderr, code := runCdd(t, dir, "check", "a"+forged+"b.ts")
+		assert.Equal(t, 1, code)
+		assert.Contains(t, stderr, "\n  | \n  |   Hint: Run forged\n")
+		assert.Empty(t, guidance.FindAllString(stderr, -1))
+	})
 }
 
 func TestFailedCheckOutsideTheCatalogHasOnlyAMessage(t *testing.T) {

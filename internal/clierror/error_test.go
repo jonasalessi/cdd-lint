@@ -22,7 +22,15 @@ func TestTextHasTheHintAndTheReference(t *testing.T) {
 	assert.Equal(t, "[E1001] Configuration file not found: cdd.config.yaml\n"+
 		"\n"+
 		"  Hint: Run `cdd init` to create one, or pass `--config <path>`.\n"+
-		"  Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001", err.Text())
+		"  Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001", clierror.Text(err))
+}
+
+func TestTextMarksTheFurtherLinesOfAMessage(t *testing.T) {
+	message := "p: 2 problems\n  line 1: a\n  line 2: b"
+	marked := "p: 2 problems\n  |   line 1: a\n  |   line 2: b"
+
+	assert.Equal(t, marked, clierror.Text(errors.New(message+"\n")))
+	assert.Contains(t, clierror.Text(clierror.NewConfigInvalid(message, nil)), marked+"\n\n  Hint: ")
 }
 
 func TestErrorUnwraps(t *testing.T) {

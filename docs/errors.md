@@ -10,7 +10,9 @@ cdd: [E1001] Configuration file not found: cdd.config.yaml
   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
 ```
 
-Any other failure is one message without a code. The
+Any other failure is one message without a code. When a message has more
+than one line, each further line starts with `  | `, so a name from your
+project cannot pass for the hint or the reference. The
 [exit codes](cli.md#exit-codes) are in the command reference.
 
 ## Input
