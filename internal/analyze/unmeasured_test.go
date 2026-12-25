@@ -199,3 +199,11 @@ func TestRunFailsOnOversizedFileWithoutSkipper(t *testing.T) {
 
 	require.ErrorIs(t, err, regularfile.ErrTooLarge)
 }
+
+func TestSkipOversizedFailsClosedWhenPrefixReadFails(t *testing.T) {
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
+	lang := skipperLanguage(alpha, func(string, []byte) bool { return true })
+	a := lang.NewAnalyzer(Options{})
+	job := collectJob{path: "missing.alpha", lang: langAlpha, measured: true}
+	assert.False(t, job.skipOversized(a, t.TempDir(), regularfile.ErrTooLarge))
+}

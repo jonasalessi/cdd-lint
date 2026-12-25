@@ -30,10 +30,7 @@ var (
 // before it is opened, so a device is never opened, and again on the opened
 // file, so a path replaced in between is never read.
 func Read(path string) ([]byte, error) {
-	if err := requireReadablePath(path); err != nil {
-		return nil, err
-	}
-	return readCapped(path)
+	return readChecked(path, requireReadable, readUpToCap)
 }
 
 // ReadPrefix returns up to limit bytes of the regular file at path, without
@@ -41,18 +38,42 @@ func Read(path string) ([]byte, error) {
 // anything but a regular file wraps ErrNotRegular, checked before and after
 // opening path.
 func ReadPrefix(path string, limit int64) ([]byte, error) {
-	if err := requireRegularPath(path); err != nil {
-		return nil, err
-	}
-	return readPrefixOpened(path, limit)
+	return readChecked(path, requireRegular, prefixReader(limit))
 }
 
-func requireRegularPath(path string) error {
+func readChecked(
+	path string,
+	check func(string, fs.FileInfo) error,
+	read func(*os.File) ([]byte, error),
+) ([]byte, error) {
 	info, err := os.Stat(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return requireRegular(path, info)
+	if err := check(path, info); err != nil {
+		return nil, err
+	}
+	return openAndRead(path, check, read)
+}
+
+func openAndRead(
+	path string,
+	check func(string, fs.FileInfo) error,
+	read func(*os.File) ([]byte, error),
+) ([]byte, error) {
+	f, err := open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if err := check(f.Name(), info); err != nil {
+		return nil, err
+	}
+	return read(f)
 }
 
 func requireRegular(path string, info fs.FileInfo) error {
@@ -60,14 +81,6 @@ func requireRegular(path string, info fs.FileInfo) error {
 		return refused(path, ErrNotRegular)
 	}
 	return nil
-}
-
-func requireReadablePath(path string) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	return requireReadable(path, info)
 }
 
 // requireReadable refuses the file at path, described by info, unless it is
@@ -82,44 +95,18 @@ func requireReadable(path string, info fs.FileInfo) error {
 	return nil
 }
 
-func readPrefixOpened(path string, limit int64) ([]byte, error) {
-	f, err := open(path)
-	if err != nil {
-		return nil, err
+func prefixReader(limit int64) func(*os.File) ([]byte, error) {
+	return func(f *os.File) ([]byte, error) {
+		return io.ReadAll(io.LimitReader(f, limit))
 	}
-	defer f.Close()
-	if err := requireRegularFile(f); err != nil {
-		return nil, err
-	}
-	return io.ReadAll(io.LimitReader(f, limit))
 }
 
-func requireRegularFile(f *os.File) error {
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	return requireRegular(f.Name(), info)
+func readPrefixOpened(path string, limit int64) ([]byte, error) {
+	return openAndRead(path, requireRegular, prefixReader(limit))
 }
 
 func readCapped(path string) ([]byte, error) {
-	f, err := open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if err := requireReadableFile(f); err != nil {
-		return nil, err
-	}
-	return readUpToCap(f)
-}
-
-func requireReadableFile(f *os.File) error {
-	info, err := f.Stat()
-	if err != nil {
-		return err
-	}
-	return requireReadable(f.Name(), info)
+	return openAndRead(path, requireReadable, readUpToCap)
 }
 
 // readUpToCap reads f, failing when it holds more than MaxSize bytes because
