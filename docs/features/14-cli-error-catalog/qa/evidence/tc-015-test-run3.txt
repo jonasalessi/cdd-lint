@@ -1,0 +1,24 @@
+$ GOFLAGS=-count=1 make test
+go test ./... -race
+ok  	github.com/jonasalessi/cdd-lint/cmd	6.689s
+?   	github.com/jonasalessi/cdd-lint/cmd/cdd	[no test files]
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze	2.193s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/golang	1.640s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm	2.003s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter	1.262s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/java	2.420s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/kotlin	2.887s
+ok  	github.com/jonasalessi/cdd-lint/internal/analyze/typescript	17.750s
+ok  	github.com/jonasalessi/cdd-lint/internal/atomicfile	1.408s
+ok  	github.com/jonasalessi/cdd-lint/internal/clierror	1.208s
+ok  	github.com/jonasalessi/cdd-lint/internal/config	1.270s
+ok  	github.com/jonasalessi/cdd-lint/internal/detect	1.231s
+ok  	github.com/jonasalessi/cdd-lint/internal/git	1.736s
+ok  	github.com/jonasalessi/cdd-lint/internal/githook	1.232s
+ok  	github.com/jonasalessi/cdd-lint/internal/initcmd	1.483s
+ok  	github.com/jonasalessi/cdd-lint/internal/languages	1.343s
+ok  	github.com/jonasalessi/cdd-lint/internal/prompt	5.712s
+ok  	github.com/jonasalessi/cdd-lint/internal/regularfile	1.252s
+ok  	github.com/jonasalessi/cdd-lint/internal/report	1.213s
+ok  	github.com/jonasalessi/cdd-lint/internal/testenv	1.210s
+exit=0

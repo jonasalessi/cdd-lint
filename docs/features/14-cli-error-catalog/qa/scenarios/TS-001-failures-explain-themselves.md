@@ -8,7 +8,7 @@
 | TC | Source | Priority | Mode | Steps | Expected | Evidence |
 |---|---|---|---|---|---|---|
 | TC-002 | REQ-8, F-4 | Medium | automated | Take away access to one of these at a time and run the command that needs it: configuration, source file, existing report, report folder, existing hook, hooks folder, folder `init` writes to | `E2001`, exit 1. The message names that file or its folder, not a temporary file | stderr and exit code of each input |
-| TC-003 | REQ-10, F-3 | Low | automated | Run `check --staged` and `hook git` with a stand-in `git` that fails with exit 128 and a non-English message. Control: the same stand-in with the English message | `E2003` each time | stderr and exit code of each input |
+| TC-003 | REQ-10, F-3 | Low | automated | Run `check --staged` and `hook git` under a non-English locale, with a stand-in `git` that fails with exit 128 and a message in the language of the locale it gets. Control: the same stand-in under `LC_ALL=C`, which gives the English message | `E2003` each time | stderr and exit code of each input |
 
 ## TC-001: every code outside the permission cases
 

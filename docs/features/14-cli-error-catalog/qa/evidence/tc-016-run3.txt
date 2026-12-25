@@ -1,0 +1,158 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_016_same_as_base.py
+build under test: ba95fec (tree)
+build under test: e899fa3 (e899fa3)
+
+file of no language
+  $ cdd check README.md
+    exit 1
+    stdout: (empty)
+    stderr: cdd: README.md: no configured language claims this file
+  $ cdd check README.md
+    exit 1
+    stdout: (empty)
+    stderr: cdd: README.md: no configured language claims this file
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: README.md: no configured language claims this file\n, want cdd: README.md: no configured language claims this file\n
+  ok   exit code: got 1, want 1
+
+excluded file
+  $ cdd check src/skip/b.ts
+    exit 1
+    stdout: (empty)
+    stderr: cdd: src/skip/b.ts is excluded by the configuration
+  $ cdd check src/skip/b.ts
+    exit 1
+    stdout: (empty)
+    stderr: cdd: src/skip/b.ts is excluded by the configuration
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: src/skip/b.ts is excluded by the configuration\n, want cdd: src/skip/b.ts is excluded by the configuration\n
+  ok   exit code: got 1, want 1
+
+missing file
+  $ cdd check missing.ts
+    exit 1
+    stdout: (empty)
+    stderr: cdd: missing.ts: no such file or directory
+  $ cdd check missing.ts
+    exit 1
+    stdout: (empty)
+    stderr: cdd: missing.ts: no such file or directory
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: missing.ts: no such file or directory\n, want cdd: missing.ts: no such file or directory\n
+  ok   exit code: got 1, want 1
+
+unknown command
+  $ cdd nope
+    exit 1
+    stdout: (empty)
+    stderr: cdd: unknown command "nope" for "cdd"
+  $ cdd nope
+    exit 1
+    stdout: (empty)
+    stderr: cdd: unknown command "nope" for "cdd"
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: unknown command "nope" for "cdd"\n, want cdd: unknown command "nope" for "cdd"\n
+  ok   exit code: got 1, want 1
+
+extra argument
+  $ cdd init extra
+    exit 1
+    stdout: (empty)
+    stderr: cdd: unknown command "extra" for "cdd init"
+  $ cdd init extra
+    exit 1
+    stdout: (empty)
+    stderr: cdd: unknown command "extra" for "cdd init"
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: unknown command "extra" for "cdd init"\n, want cdd: unknown command "extra" for "cdd init"\n
+  ok   exit code: got 1, want 1
+
+symlinked hook
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: <tmp>/project-6/shared-hook not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: <tmp>/project-6/shared-hook not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: /private/var/folders/y7/9cxjyw5x2yq02d3ldx7lp2lw0000gn/T/cdd-qa-sgnc86ah/project-6/shared-hook not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched\n, want cdd: /private/var/folders/y7/9cxjyw5x2yq02d3ldx7lp2lw0000gn/T/cdd-qa-sgnc86ah/project-6/shared-hook not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched\n
+  ok   exit code: got 1, want 1
+
+node hook
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: <tmp>/project-7/.git/hooks/pre-commit not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: <tmp>/project-7/.git/hooks/pre-commit not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: /private/var/folders/y7/9cxjyw5x2yq02d3ldx7lp2lw0000gn/T/cdd-qa-sgnc86ah/project-7/.git/hooks/pre-commit not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched\n, want cdd: /private/var/folders/y7/9cxjyw5x2yq02d3ldx7lp2lw0000gn/T/cdd-qa-sgnc86ah/project-7/.git/hooks/pre-commit not a shell script: its first line is "#!/usr/bin/env node"; the file was left untouched\n
+  ok   exit code: got 1, want 1
+
+outputFile: ../x
+  $ cdd check
+    exit 1
+    stdout: (empty)
+    stderr: cdd: outputFile ../x: leaves the project directory
+  $ cdd check
+    exit 1
+    stdout: (empty)
+    stderr: cdd: outputFile ../x: leaves the project directory
+  ok   stderr has something to judge: got True, want True
+  ok   stderr: got cdd: outputFile ../x: leaves the project directory\n, want cdd: outputFile ../x: leaves the project directory\n
+  ok   exit code: got 1, want 1
+
+violation
+  $ cdd check
+    exit 1
+    stdout: cdd check: FAIL violations=1 at_limit=0 units=1 blocked=true root=. elapsed=0s
+      | 
+      | violation: src/order.ts:1:1 file src/order.ts icp=12 limit=7 over=5 side=production
+      |   items: conditional_branch=6x1=6 logical_operator=6x1=6
+    stderr: (empty)
+  $ cdd check
+    exit 1
+    stdout: cdd check: FAIL violations=1 at_limit=0 units=1 blocked=true root=. elapsed=0s
+      | 
+      | violation: src/order.ts:1:1 file src/order.ts icp=12 limit=7 over=5 side=production
+      |   items: conditional_branch=6x1=6 logical_operator=6x1=6
+    stderr: (empty)
+  ok   stderr: got , want 
+  ok   exit code: got 1, want 1
+
+clean run
+  $ cdd check
+    exit 0
+    stdout: cdd check: PASS violations=0 at_limit=0 units=1 blocked=false root=. elapsed=0s
+    stderr: (empty)
+  $ cdd check
+    exit 0
+    stdout: cdd check: PASS violations=0 at_limit=0 units=1 blocked=false root=. elapsed=0s
+    stderr: (empty)
+  ok   stderr: got , want 
+  ok   exit code: got 0, want 0
+
+exit codes of the TC-001 inputs
+  ok   E1001 check without a configuration: got 1, want 1
+  ok   E1001 hook git without a configuration: got 1, want 1
+  ok   E1002 version: [: got 1, want 1
+  ok   E1002 version: 1: got 1, want 1
+  ok   E1002 timeout: -5m: got 1, want 1
+  ok   E1003 unknown flag: got 1, want 1
+  ok   E1003 flag of the wrong type: got 1, want 1
+  ok   E1003 unknown format: got 1, want 1
+  ok   E1003 staged with a path: got 1, want 1
+  ok   E1003 path outside the project: got 1, want 1
+  ok   E1003 configuration outside the repository: got 1, want 1
+  ok   E1004 init over a file: got 1, want 1
+  ok   E1005 init in an empty folder: got 1, want 1
+  ok   E2002 timeout: 1ns: got 2, want 2
+  ok   E2003 check --staged outside a repository: got 1, want 1
+  ok   E2003 hook git outside a repository: got 1, want 1
+
+44 held, 0 failed
+exit=0

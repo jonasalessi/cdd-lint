@@ -1,0 +1,17 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_014_question_first.py
+build under test: ba95fec (tree)
+  [terminal] $ cdd init --languages go --points exception_handling=2
+    exit 130, question on screen: True
+    screen:
+      | ┃ ================= Languages =================
+      | ┃ Detected languages are pre-checked
+      | ┃ > ✓ Go (1 file)
+      | ┃   • Java
+      | ┃   • Kotlin
+      | ┃   • TypeScript
+      | x toggle • ↑ up • ↓ down • / filter • enter confirm • ctrl+a select all
+  ok   the screen has something to judge: got True, want True
+  ok   the first question, Languages, appears: got True, want True
+
+2 held, 0 failed
+exit=0

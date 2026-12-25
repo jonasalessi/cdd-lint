@@ -1,0 +1,208 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_006_one_document.py
+build under test: ba95fec (tree)
+
+violation
+  $ cdd check --format json
+    exit 1
+    stdout: {
+      |   "root": ".",
+      |   "blocked": true,
+      |   "filter": "violations",
+      |   "explain": false,
+      |   "partial": false,
+      |   "elapsed_ms": 1,
+      |   "files": [
+      |     {
+      |       "path": "src/order.ts",
+      |       "language": "typescript",
+      |       "units": [
+      |         {
+      |           "name": "src/order.ts",
+      |           "kind": "file",
+      |           "files": [
+      |             "src/order.ts"
+      |           ],
+      |           "line": 1,
+      |           "col": 1,
+      |           "side": "production",
+      |           "limit": 7,
+      |           "total": 12,
+      |           "status": "violation",
+      |           "items": [
+      |             {
+      |               "id": "conditional_branch",
+      |               "count": 6,
+      |               "points": 1,
+      |               "subtotal": 6
+      |             },
+      |             {
+      |               "id": "switch_case",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "conditional_expression",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "loop",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "logical_operator",
+      |               "count": 6,
+      |               "points": 1,
+      |               "subtotal": 6
+      |             },
+      |             {
+      |               "id": "optional_chaining",
+      |               "count": 0,
+      |               "points": 0,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "exception_handling",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "contextual_coupling",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "function_argument",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "inheritance",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             }
+      |           ]
+      |         }
+      |       ]
+      |     }
+      |   ],
+      |   "uncovered": [],
+      |   "summary": {
+      |     "units": 1,
+      |     "violations": 1,
+      |     "at_limit": 0
+      |   }
+      | }
+    stderr: (empty)
+  ok   json: one report: got (True, False), want (True, False)
+  ok   json: blocked: got True, want True
+  ok   json: exit code: got 1, want 1
+  $ cdd check --format xml
+    exit 1
+    stdout: <?xml version="1.0" encoding="UTF-8"?>
+      | <report root="." blocked="true" filter="violations" explain="false" partial="false" elapsed_ms="0">
+      |   <files>
+      |     <file path="src/order.ts" language="typescript">
+      |       <units>
+      |         <unit name="src/order.ts" kind="file" line="1" col="1" side="production" limit="7" total="12" status="violation">
+      |           <files>
+      |             <file>src/order.ts</file>
+      |           </files>
+      |           <items>
+      |             <item id="conditional_branch" count="6" points="1" subtotal="6"></item>
+      |             <item id="switch_case" count="0" points="1" subtotal="0"></item>
+      |             <item id="conditional_expression" count="0" points="1" subtotal="0"></item>
+      |             <item id="loop" count="0" points="1" subtotal="0"></item>
+      |             <item id="logical_operator" count="6" points="1" subtotal="6"></item>
+      |             <item id="optional_chaining" count="0" points="0" subtotal="0"></item>
+      |             <item id="exception_handling" count="0" points="1" subtotal="0"></item>
+      |             <item id="contextual_coupling" count="0" points="1" subtotal="0"></item>
+      |             <item id="function_argument" count="0" points="1" subtotal="0"></item>
+      |             <item id="inheritance" count="0" points="1" subtotal="0"></item>
+      |           </items>
+      |         </unit>
+      |       </units>
+      |       <warnings></warnings>
+      |     </file>
+      |   </files>
+      |   <uncovered></uncovered>
+      |   <warnings></warnings>
+      |   <summary units="1" violations="1" at_limit="0"></summary>
+      | </report>
+    stderr: (empty)
+  ok   xml: one report: got ('report', 'true', 0), want ('report', 'true', 0)
+  ok   xml: exit code: got 1, want 1
+
+timeout: 1ns
+  $ cdd check --format json
+    exit 2
+    stdout: {
+      |   "root": ".",
+      |   "blocked": false,
+      |   "filter": "violations",
+      |   "explain": false,
+      |   "partial": true,
+      |   "elapsed_ms": 0,
+      |   "files": [],
+      |   "uncovered": [],
+      |   "warnings": [
+      |     "timeout of 1ns elapsed; 0 files analyzed, 0 skipped"
+      |   ],
+      |   "summary": {
+      |     "units": 0,
+      |     "violations": 0,
+      |     "at_limit": 0
+      |   }
+      | }
+    stderr: cdd: [E2002] Analysis timeout: timeout of 1ns elapsed; 0 files analyzed, 0 skipped: analysis stopped before every file was analyzed
+      | 
+      |   Hint: Raise `timeout` in the configuration, or check fewer paths.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2002
+  ok   json: one report: got (True, False), want (True, False)
+  ok   json: partial: got True, want True
+  ok   json: exit code: got 2, want 2
+  $ cdd check --format xml
+    exit 2
+    stdout: <?xml version="1.0" encoding="UTF-8"?>
+      | <report root="." blocked="false" filter="violations" explain="false" partial="true" elapsed_ms="0">
+      |   <files></files>
+      |   <uncovered></uncovered>
+      |   <warnings>
+      |     <warning>timeout of 1ns elapsed; 0 files analyzed, 0 skipped</warning>
+      |   </warnings>
+      |   <summary units="0" violations="0" at_limit="0"></summary>
+      | </report>
+    stderr: cdd: [E2002] Analysis timeout: timeout of 1ns elapsed; 0 files analyzed, 0 skipped: analysis stopped before every file was analyzed
+      | 
+      |   Hint: Raise `timeout` in the configuration, or check fewer paths.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2002
+  ok   xml: one report: got ('report', 'true', 0), want ('report', 'true', 0)
+  ok   xml: exit code: got 2, want 2
+
+outputFile
+  $ cdd check --format json missing.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "message": "missing.ts: no such file or directory"
+      |   }
+      | }
+    stderr: cdd: missing.ts: no such file or directory
+  ok   an error document on stdout: got True, want True
+  ok   the file: got old, want old
+  $ cdd check --format json
+    exit 0
+    stdout: Report written to report.json
+    stderr: (empty)
+  ok   control: a run that works replaces the file: got True, want True
+
+13 held, 0 failed
+exit=0

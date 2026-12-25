@@ -1,0 +1,6 @@
+$ make lint
+go test ./internal/languages -count=1 -run '^TestLiterals$'
+ok  	github.com/jonasalessi/cdd-lint/internal/languages	0.131s
+bin/golangci-lint run
+0 issues.
+exit=0

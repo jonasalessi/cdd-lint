@@ -1,0 +1,11 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_019_cost.py
+build under test: ba95fec (tree)
+  1 ids: 9.4 4.1 3.9 3.7 3.4 3.4 3.2 3.8 3.6 ms CPU
+  40000 ids: 11.0 10.0 11.1 11.9 12.8 12.8 12.1 10.6 9.2 ms CPU
+  160000 ids: 21.2 27.2 21.9 22.4 22.6 22.5 23.0 25.7 20.8 ms CPU
+  medians: 3.7, 11.1, 22.5 ms
+  ok   the small run is measurable above startup: got 7.5, want over 1 ms
+  ok   growth for 4 times the ids: got 2.5, want under 8
+
+2 held, 0 failed
+exit=0

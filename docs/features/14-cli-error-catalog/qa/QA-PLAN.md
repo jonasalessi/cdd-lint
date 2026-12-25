@@ -1,6 +1,6 @@
 # QA Plan: actionable error catalog for `cdd`
 
-- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md))
+- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md)) · Amended 2026-12-25 (TC-003: the stand-in `git` follows the locale)
 - Mode: verify
 - Source: the approved implementation plan, [task.md](../task.md) (REQ-1 to REQ-22 below; "plan:N" is its line N)
 - Basis: `feat/cli-error-catalog` @ 7f09041 (after implementation), base e899fa3

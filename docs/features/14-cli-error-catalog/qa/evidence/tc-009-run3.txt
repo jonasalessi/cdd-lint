@@ -1,0 +1,271 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_009_extension.py
+build under test: ba95fec (tree)
+
+clean file
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 0
+    stdout: {
+      |   "root": ".",
+      |   "blocked": false,
+      |   "filter": "all",
+      |   "explain": true,
+      |   "partial": false,
+      |   "elapsed_ms": 1,
+      |   "files": [
+      |     {
+      |       "path": "src/a.ts",
+      |       "language": "typescript",
+      |       "units": [
+      |         {
+      |           "name": "src/a.ts",
+      |           "kind": "file",
+      |           "files": [
+      |             "src/a.ts"
+      |           ],
+      |           "line": 1,
+      |           "col": 1,
+      |           "side": "production",
+      |           "limit": 7,
+      |           "total": 1,
+      |           "status": "ok",
+      |           "items": [
+      |             {
+      |               "id": "conditional_branch",
+      |               "count": 1,
+      |               "points": 1,
+      |               "subtotal": 1
+      |             },
+      |             {
+      |               "id": "switch_case",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "conditional_expression",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "loop",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "logical_operator",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "optional_chaining",
+      |               "count": 0,
+      |               "points": 0,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "exception_handling",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "contextual_coupling",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "function_argument",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             },
+      |             {
+      |               "id": "inheritance",
+      |               "count": 0,
+      |               "points": 1,
+      |               "subtotal": 0
+      |             }
+      |           ],
+      |           "occurrences": [
+      |             {
+      |               "item": "conditional_branch",
+      |               "path": "src/a.ts",
+      |               "line": 3,
+      |               "col": 5,
+      |               "end_line": 3,
+      |               "end_col": 7,
+      |               "count": 1,
+      |               "points": 1
+      |             }
+      |           ]
+      |         }
+      |       ]
+      |     }
+      |   ],
+      |   "uncovered": [],
+      |   "summary": {
+      |     "units": 1,
+      |     "violations": 0,
+      |     "at_limit": 0
+      |   }
+      | }
+    stderr: (empty)
+  ok   classified as: got measured, want measured
+
+excluded file
+  $ cdd check --all --explain --format json -- src/skip/b.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "message": "src/skip/b.ts is excluded by the configuration"
+      |   }
+      | }
+    stderr: cdd: src/skip/b.ts is excluded by the configuration
+  ok   classified as: got not-applicable, want not-applicable
+
+README.md
+  $ cdd check --all --explain --format json -- README.md
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "message": "README.md: no configured language claims this file"
+      |   }
+      | }
+    stderr: cdd: README.md: no configured language claims this file
+  ok   classified as: got not-applicable, want not-applicable
+
+../x.ts
+  $ cdd check --all --explain --format json -- ../x.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1003",
+      |     "title": "Invalid usage",
+      |     "message": "../x.ts is outside ., the directory of the configuration",
+      |     "hint": "Name paths under that directory, or pass the `--config` of the project that holds them.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003"
+      |   }
+      | }
+    stderr: cdd: [E1003] Invalid usage: ../x.ts is outside ., the directory of the configuration
+      | 
+      |   Hint: Name paths under that directory, or pass the `--config` of the project that holds them.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   classified as: got not-applicable, want not-applicable
+
+missing source
+  $ cdd check --all --explain --format json -- src/missing.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "message": "src/missing.ts: no such file or directory"
+      |   }
+      | }
+    stderr: cdd: src/missing.ts: no such file or directory
+  ok   classified as: got failed, want failed
+
+missing configuration
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1001",
+      |     "title": "Configuration file not found",
+      |     "message": "cdd.config.yaml",
+      |     "hint": "Run `cdd init` to create one, or pass `--config \u003cpath\u003e`.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001"
+      |   }
+      | }
+    stderr: cdd: [E1001] Configuration file not found: cdd.config.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   classified as: got failed, want failed
+
+version: [
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1002",
+      |     "title": "Configuration file is invalid",
+      |     "message": "cdd.config.yaml: yaml: line 1: did not find expected node content",
+      |     "hint": "Correct the settings named above and run the command again.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002"
+      |   }
+      | }
+    stderr: cdd: [E1002] Configuration file is invalid: cdd.config.yaml: yaml: line 1: did not find expected node content
+      | 
+      |   Hint: Correct the settings named above and run the command again.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002
+  ok   classified as: got config-error, want config-error
+
+version: 1
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1002",
+      |     "title": "Configuration file is invalid",
+      |     "message": "cdd.config.yaml: version: got 1, want 2",
+      |     "hint": "Run `cdd init --force` to replace the file with a configuration of version 2. It keeps none of the old settings: https://github.com/jonasalessi/cdd-lint/blob/main/docs/upgrading.md maps them.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002"
+      |   }
+      | }
+    stderr: cdd: [E1002] Configuration file is invalid: cdd.config.yaml: version: got 1, want 2
+      | 
+      |   Hint: Run `cdd init --force` to replace the file with a configuration of version 2. It keeps none of the old settings: https://github.com/jonasalessi/cdd-lint/blob/main/docs/upgrading.md maps them.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002
+  ok   classified as: got config-error, want config-error
+
+timeout: -5m
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1002",
+      |     "title": "Configuration file is invalid",
+      |     "message": "cdd.config.yaml\nV12 [error]: timeout: -5m0s must be \u003e= 0",
+      |     "hint": "Correct the settings named above and run the command again.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002"
+      |   }
+      | }
+    stderr: cdd: [E1002] Configuration file is invalid: cdd.config.yaml
+      | V12 [error]: timeout: -5m0s must be >= 0
+      | 
+      |   Hint: Correct the settings named above and run the command again.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1002
+  ok   classified as: got config-error, want config-error
+
+timeout: 1ns
+  $ cdd check --all --explain --format json -- src/a.ts
+    exit 2
+    stdout: {
+      |   "root": ".",
+      |   "blocked": false,
+      |   "filter": "all",
+      |   "explain": true,
+      |   "partial": true,
+      |   "elapsed_ms": 0,
+      |   "files": [],
+      |   "uncovered": [],
+      |   "warnings": [
+      |     "timeout of 1ns elapsed; 0 files analyzed, 0 skipped"
+      |   ],
+      |   "summary": {
+      |     "units": 0,
+      |     "violations": 0,
+      |     "at_limit": 0
+      |   }
+      | }
+    stderr: cdd: [E2002] Analysis timeout: timeout of 1ns elapsed; 0 files analyzed, 0 skipped: analysis stopped before every file was analyzed
+      | 
+      |   Hint: Raise `timeout` in the configuration, or check fewer paths.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2002
+  ok   classified as: got not-measured, want not-measured
+
+10 held, 0 failed
+exit=0
