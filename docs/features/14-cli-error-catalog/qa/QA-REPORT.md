@@ -1,7 +1,7 @@
 # QA Report: actionable error catalog for `cdd`
 
 - Plan: [QA-PLAN.md](QA-PLAN.md) · approved 2026-12-25 · amended 2026-12-25 (stand-in of TC-003)
-- Executed: 2026-12-25 · Claude (automated)
+- Executed: 2026-12-25 · automated
 - Environment: macOS (arm64), Go 1.27.5, git 2.54.0, Python 3.12.8, Node v24.13.0, in a separate git worktree. TC-003 uses a stand-in `git`; its non-English message is made up.
 - Builds: run 1 and run 2 = `feat/cli-error-catalog` @ 4db672f (its Go code is that of 7f09041) · run 3 = ba95fec (fixes of D-1 to D-4) · base = e899fa3
 - Commands: line 1 of each file in [evidence/](evidence/), run from the project root. Scripts are in [checks/](checks/).
