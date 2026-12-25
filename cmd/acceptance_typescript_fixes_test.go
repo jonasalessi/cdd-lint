@@ -12,13 +12,12 @@ type tsDoubtCase struct {
 	src, construct, item string
 }
 
-var tsDoubtCases = []tsDoubtCase{
+var tsDoubtCases = []tsDoubtCase{ // TC-L5
 	{
 		"import { Ghost } from \"./missing\";\nexport const f = (g: Ghost) => g;\n",
 		"unresolved_import", "contextual_coupling",
 	},
 	{"export function f(xs: number[], cb: () => void) { xs.forEach(cb); }\n", "function_argument", "function_argument"},
-	{"export function f(o: { a?: boolean }) { o.a &&= true; }\n", "logical_assignment", "logical_operator"},
 	{
 		"export function f(m: number[][]) { for (const r of m) { r.forEach(() => { while (false) {} }); } }\n",
 		"nested_loop", "nested_loop",

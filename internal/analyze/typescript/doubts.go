@@ -27,12 +27,6 @@ var (
 		text:      "Is this argument a function? cdd sees a sign of one but no proof.",
 		instead:   config.ItemFunctionArgument,
 	}
-	// logicalAssignment is `&&=` or `||=`.
-	logicalAssignment = question{
-		construct: config.ConstructLogicalAssignment,
-		text:      "Is &&= or ||= a logical operator? No item says, so it is not counted.",
-		instead:   config.ItemLogicalOperator,
-	}
 	// loopAcrossFunction is a loop in a function that a loop encloses.
 	loopAcrossFunction = question{
 		construct: config.ConstructNestedLoop,

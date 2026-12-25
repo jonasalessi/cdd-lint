@@ -60,7 +60,7 @@ items:
       loop: 1                                                # each for, for...of, for...in, for await, while and do...while, nested loops included; not map, filter, forEach and other iteration methods
       # nested_loop: 1                                       # one more for each loop inside another loop of the same function
       exception_handling: 1                                  # the try, each catch and the finally; not throw, not a Promise .catch()
-      logical_operator: 1                                    # each && and ||; not !, ?? or ?.; &&= and ||= are doubts
+      logical_operator: 1                                    # each &&, ||, &&= and ||=; not !, ?? or ?.
       optional_chaining: 0                                   # each ?., ?? and ??=
       contextual_coupling: 1                                 # each distinct project class, interface, type alias or enum the unit names outside import lines, through relative paths, tsconfig paths or internal prefixes; not project functions, constants or function components
       function_argument: {points: 1, applies_to: production} # each arrow function, function expression or function name passed as a call argument, then/catch and hook callbacks included; not a JSX prop
