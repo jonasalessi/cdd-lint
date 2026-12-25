@@ -79,8 +79,9 @@ partially staged file is judged on edits that are not in the commit.
 Exit codes:
 
   0  no unit is above its limit, or the enforcement only reports them
-  1  a unit is above its limit and the enforcement blocks on it, or the
-     configuration could not be read or is invalid
+  1  a unit is above its limit and the enforcement blocks on it, the
+     configuration could not be read or is invalid, a measured file could
+     not be read, or the command was used wrongly
   2  the timeout elapsed; the printed report covers the files analyzed in time`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
