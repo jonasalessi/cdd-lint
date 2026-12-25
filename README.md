@@ -116,6 +116,7 @@ macOS says it could not verify `cdd`? See the
 ## Documentation
 
 - [Command reference](docs/cli.md): commands, flags, configuration and exit codes.
+- [Error reference](docs/errors.md): what each error code means and how to fix it.
 - [Language rules](docs/languages.md): supported constructs and analyzer limitations.
 - [CDD method](docs/cdd.md): units, points and limits.
 - [Upgrading](docs/upgrading.md): move a version 1 configuration to version 2.
