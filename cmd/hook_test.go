@@ -195,3 +195,8 @@ func TestHookGitRemoveOutsideARepository(t *testing.T) {
 	assert.Equal(t, 1, code)
 	assert.Contains(t, stderr, "cdd: [E2003] Not a git repository: ")
 }
+
+func TestResolvePrefixFallsBackWhenRootCannotBeEvaluated(t *testing.T) {
+	fail := func(string) (string, error) { return "", os.ErrNotExist }
+	assert.Equal(t, filepath.FromSlash("/a/b"), resolvePrefix(filepath.FromSlash("/a/b"), fail))
+}
