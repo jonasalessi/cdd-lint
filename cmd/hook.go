@@ -69,7 +69,7 @@ func runHookGit(c *cobra.Command, path string) error {
 	if err != nil {
 		return err
 	}
-	hook, err := hookPath(c)
+	hook, err := hookPath(c, top)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,11 @@ func installBlock(c *cobra.Command, hook, block string) error {
 
 // runHookGitRemove implements cdd hook git --remove.
 func runHookGitRemove(c *cobra.Command) error {
-	hook, err := hookPath(c)
+	top, err := git.Toplevel(c.Context(), ".")
+	if err != nil {
+		return err
+	}
+	hook, err := hookPath(c, top)
 	if err != nil {
 		return err
 	}
@@ -120,12 +124,12 @@ func runHookGitRemove(c *cobra.Command) error {
 
 // hookPath is the pre-commit hook of the repository around the working
 // directory.
-func hookPath(c *cobra.Command) (string, error) {
+func hookPath(c *cobra.Command, top string) (string, error) {
 	dir, err := git.HooksDir(c.Context(), ".")
 	if err != nil {
 		return "", err
 	}
-	return resolvedAbs(filepath.Join(dir, preCommitHook))
+	return resolveHookPath(top, dir)
 }
 
 // bakedConfig is the --config value the block carries: the configuration's

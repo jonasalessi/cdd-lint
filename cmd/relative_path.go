@@ -13,13 +13,19 @@ func resolvedAbs(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return resolveExistingPrefix(abs), nil
+}
+
+// resolveExistingPrefix follows symlinks in the longest existing prefix of an
+// absolute path so nonexistent descendants stay un-evaluated.
+func resolveExistingPrefix(abs string) string {
 	var rest []string
 	for dir := abs; ; dir = filepath.Dir(dir) {
 		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			return filepath.Join(append([]string{resolved}, rest...)...), nil
+			return filepath.Join(append([]string{resolved}, rest...)...)
 		}
 		if filepath.Dir(dir) == dir {
-			return abs, nil
+			return abs
 		}
 		rest = append([]string{filepath.Base(dir)}, rest...)
 	}

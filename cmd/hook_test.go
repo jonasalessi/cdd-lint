@@ -189,3 +189,9 @@ func TestHookGitRejectsArguments(t *testing.T) { // TC-C14
 	_, _, code := runCdd(t, hookRepo(t), "hook", "git", "extra")
 	assert.Equal(t, 1, code)
 }
+
+func TestHookGitRemoveOutsideARepository(t *testing.T) {
+	_, stderr, code := runCdd(t, t.TempDir(), "hook", "git", "--remove")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E2003] Not a git repository: ")
+}

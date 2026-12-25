@@ -28,3 +28,4 @@
 - `cdd check --help` lists unreadable measured files and usage errors alongside blocking violations and configuration errors as causes of exit code `1`, matching `docs/cli.md` (#101)
 - `cdd init` and `cdd hook git` name the file they could not write instead of a temporary file beside it
 - `cdd check --staged` and `cdd hook git` recognize a missing repository also when git speaks another language than English
+- `cdd hook git` and `cdd hook git --remove` leave symlinked `pre-commit` hooks and repo-relative `core.hooksPath` symlinks escaping the repository untouched instead of following them to their targets
