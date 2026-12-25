@@ -95,8 +95,9 @@ changes the process's own.
   `--diff-filter=ACMR` leaves deleted files out; a rename yields its new
   name. `-z` keeps non-ASCII names unquoted whatever `core.quotePath` says.
 - Outside a repository every function returns `ErrNotRepository`, wrapped,
-  so a command can print `not a git repository` rather than git's own
-  stderr. Any other git failure returns an error that carries git's stderr
+  so a command can report `[E2003] Not a git repository` rather than git's
+  own stderr. git runs with `LC_ALL=C`, so its message is recognized
+  whatever language the user reads. Any other git failure returns an error that carries git's stderr
   trimmed to one line.
 - A missing `git` binary is an error naming it, not a panic.
 

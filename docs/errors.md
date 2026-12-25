@@ -1,7 +1,7 @@
 # Error reference
 
-A failure that you can fix has a stable code. `cdd` prints it on stderr,
-with the reason, the next step and a link to this page:
+Each failure on this page has a stable code. `cdd` prints it on stderr, with
+the reason, the next step and a link to this page:
 
 ```text
 cdd: [E1001] Configuration file not found: cdd.config.yaml
