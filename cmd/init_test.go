@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
@@ -51,8 +52,7 @@ func runCdd(t *testing.T, dir string, args ...string) (stdout, stderr string, co
 	root.SetIn(strings.NewReader(""))
 	root.SetOut(&outBuf)
 	root.SetErr(&errBuf)
-	root.SetArgs(args)
-	code = execute(root, &errBuf)
+	code = execute(root, args, &errBuf)
 	return outBuf.String(), errBuf.String(), code
 }
 
@@ -266,7 +266,7 @@ func TestInitUnreadableDirectoryFails(t *testing.T) {
 	_, stderr, code := runCdd(t, dir, "init", "--yes")
 
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "detect:")
+	assert.Contains(t, stderr, "cdd: [E2001] Permission denied: detect: ")
 	assert.Contains(t, stderr, "locked")
 	assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
 }
@@ -279,6 +279,7 @@ func TestInitExistingFileGuard(t *testing.T) {
 
 	_, stderr, code := runCdd(t, dir, "init", "--yes")
 	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E1004] Configuration file already exists: cdd.config.yaml\n")
 	assert.Contains(t, stderr, "--force")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -433,7 +434,8 @@ func TestGuardExisting(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
 		c, _, _ := silentCmd()
 		_, _, err := guardExisting(c, path, false, false)
-		assert.ErrorContains(t, err, "--force")
+		assertCataloged(t, clierror.ConfigExists, err)
+		assert.ErrorIs(t, err, initcmd.ErrExists)
 	})
 }
 
@@ -471,7 +473,7 @@ func TestGatherDefaults(t *testing.T) {
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		t.Chdir(dir)
-		a, det, err := gatherDefaults(t.Context(), &initOptions{scanTimeout: 4 * time.Second}, specs())
+		a, det, err := gatherDefaults(t.Context(), initcmd.Answers{}, 4*time.Second, specs())
 		require.NoError(t, err)
 		assert.False(t, det.Truncated)
 		assert.Equal(t, []config.Language{langGo}, a.Languages)
@@ -482,23 +484,20 @@ func TestGatherDefaults(t *testing.T) {
 		dir := t.TempDir()
 		writeGoFixture(t, dir)
 		t.Chdir(dir)
-		a, _, err := gatherDefaults(t.Context(), &initOptions{
+		given, err := flagAnswers(&initOptions{
 			languages: []string{" java ", ""},
 			items:     []string{"loop", " switch_case "},
 			packages:  []string{"com.acme"},
 			points:    []string{"loop = 2"},
 		}, specs())
 		require.NoError(t, err)
+		a, _, err := gatherDefaults(t.Context(), given, 0, specs())
+		require.NoError(t, err)
 		assert.Equal(t, []config.Language{langJava}, a.Languages)
 		assert.Equal(t, []config.ItemID{config.ItemLoop, config.ItemSwitchCase}, a.Items)
 		assert.Equal(t, []string{"com.acme"}, a.Packages)
 		assert.Nil(t, a.PackagesByLanguage, "an explicit --packages skips package detection")
 		assert.Equal(t, map[config.ItemID]int{config.ItemLoop: 2}, a.Points)
-	})
-	t.Run("a bad points flag stops before detection", func(t *testing.T) {
-		t.Chdir(t.TempDir())
-		_, _, err := gatherDefaults(t.Context(), &initOptions{points: []string{"oops"}}, specs())
-		assert.ErrorContains(t, err, "expected id=value")
 	})
 }
 
@@ -513,10 +512,8 @@ func TestGatherDefaultsScanTimeoutCancelsPackageDetection(t *testing.T) {
 		},
 	}
 
-	a, det, err := gatherDefaults(t.Context(), &initOptions{
-		languages:   []string{"alpha"},
-		scanTimeout: 20 * time.Millisecond,
-	}, []config.LanguageSpec{spec})
+	a, det, err := gatherDefaults(t.Context(), initcmd.Answers{Languages: []config.Language{"alpha"}},
+		20*time.Millisecond, []config.LanguageSpec{spec})
 
 	require.NoError(t, err)
 	assert.True(t, det.Truncated)
@@ -534,8 +531,8 @@ func TestGatherDefaultsPassesAPackageDetectionFailureOn(t *testing.T) {
 		},
 	}
 
-	_, det, err := gatherDefaults(t.Context(), &initOptions{languages: []string{"alpha"}},
-		[]config.LanguageSpec{spec})
+	_, det, err := gatherDefaults(t.Context(), initcmd.Answers{Languages: []config.Language{"alpha"}},
+		0, []config.LanguageSpec{spec})
 
 	require.ErrorIs(t, err, unreadable)
 	assert.False(t, det.Truncated, "a failure is not a scan cut short")
@@ -583,7 +580,7 @@ func TestWriteConfig(t *testing.T) {
 		path := filepath.Join(dir, "cdd.config.yaml")
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
 		c, _, _ := silentCmd()
-		assert.ErrorContains(t, writeConfig(c, answers(), specs(), configTarget{path: path}), "--force")
+		assertCataloged(t, clierror.ConfigExists, writeConfig(c, answers(), specs(), configTarget{path: path}))
 	})
 	t.Run("a write failure is passed through", func(t *testing.T) {
 		c, _, _ := silentCmd()

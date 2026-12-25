@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/git"
 	"github.com/jonasalessi/cdd-lint/internal/githook"
 	"github.com/jonasalessi/cdd-lint/internal/report"
@@ -134,7 +135,7 @@ func hookPath(c *cobra.Command) (string, error) {
 func bakedConfig(top, path string) (string, error) {
 	if _, err := os.Stat(path); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return "", fmt.Errorf("%s not found; run cdd init first", path)
+			return "", clierror.NewConfigNotFound(path, err)
 		}
 		return "", err
 	}
@@ -144,7 +145,9 @@ func bakedConfig(top, path string) (string, error) {
 	}
 	rel, ok := relativeTo(top, abs)
 	if !ok {
-		return "", fmt.Errorf("%s is outside the repository %s", path, top)
+		return "", clierror.NewInvalidUsage(
+			fmt.Errorf("%s is outside the repository %s", path, top),
+			"Pass the `--config` of a project inside the repository.")
 	}
 	if rel == defaultConfigPath {
 		return "", nil

@@ -141,7 +141,7 @@ Overwrite confirm (`FR-1`) is a separate `func ConfirmOverwrite(path string) (bo
 Flow:
 1. Resolve `path` (`--output` else root `--config`).
 2. `interactive := !yes && term.IsTerminal(stdin)`.
-3. Guard: if exists and `!force`: interactive → `prompt.ConfirmOverwrite`; No → print "aborted", return nil (exit 0); non-interactive → error `"<path> exists; pass --force to overwrite"` (exit 1).
+3. Guard: if exists and `!force`: interactive → `prompt.ConfirmOverwrite`; No → print "aborted", return nil (exit 0); non-interactive → error `[E1004] Configuration file already exists: <path>`, with a hint that names `--force` (exit 1).
 4. Defaults: `detect.Languages(ctx)` with `context.WithTimeout(--scan-timeout)` + `detect.Packages` → `Answers` defaults (flags override each field); in non-interactive mode a truncated scan prints the notice to stderr.
 5. Interactive → `prompt.Run(defaults)`; else → require `Languages` non-empty (from flags or detection) — if still empty, error listing the missing flags; `--legacy-mode` with greenfield → warning printed, ignored.
 6. `initcmd.Build` → print warnings to stderr → `initcmd.Write` → print `Created cdd.config.yaml — languages: go, typescript · project: legacy · limit: 25 · metrics: 5`.

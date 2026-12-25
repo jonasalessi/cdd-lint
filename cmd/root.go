@@ -8,8 +8,6 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-
-	"github.com/jonasalessi/cdd-lint/internal/report"
 )
 
 // defaultConfigPath is where every subcommand looks for the project
@@ -37,6 +35,7 @@ to measure it.`,
 		SilenceErrors: true,
 	}
 	c.PersistentFlags().StringVar(&configPath, "config", defaultConfigPath, "path to the cdd configuration file")
+	c.SetFlagErrorFunc(usageError)
 	c.Version = versionLine()
 	c.SetVersionTemplate("{{.Version}}\n")
 	c.AddCommand(newVersionCmd(), newInitCmd(), newCheckCmd(), newHookCmd())
@@ -46,18 +45,24 @@ to measure it.`,
 // Execute runs the command tree with os.Args. Errors go to stderr and turn
 // into exit code 1; success returns 0.
 func Execute() int {
-	return execute(newRootCmd(), os.Stderr)
+	return execute(newRootCmd(), os.Args[1:], os.Stderr)
 }
 
-func execute(c *cobra.Command, stderr io.Writer) int {
-	if err := c.Execute(); err != nil {
-		if ec, ok := errors.AsType[exitCodeError](err); ok {
-			return ec.code
-		}
-		fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(err.Error()))
-		return 1
+func execute(c *cobra.Command, args []string, stderr io.Writer) int {
+	c.SetArgs(args)
+	ran, err := c.ExecuteC()
+	if err == nil {
+		return 0
 	}
-	return 0
+	if ec, ok := errors.AsType[exitCodeError](err); ok {
+		return ec.code
+	}
+	err = cataloged(err)
+	if docErr := writeFailureDocument(ran, args, err); docErr != nil {
+		printError(stderr, docErr)
+	}
+	printError(stderr, err)
+	return 1
 }
 
 // exitCodeError carries a specific exit code out of a RunE without printing

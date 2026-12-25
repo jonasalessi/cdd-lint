@@ -22,6 +22,10 @@ const (
 	exitTimeout = 2
 )
 
+// formatFlag is the flag that names the format of the report, and of the
+// error document when there is no report.
+const formatFlag = "format"
+
 // checkInput is what the flags and arguments of one "cdd check" ask for.
 type checkInput struct {
 	// args are the positional paths, empty for the whole tree.
@@ -67,7 +71,9 @@ report into inline hints.
 
 --format renders the report in the given format instead of the configured
 reporter.format. The destination still comes from the configuration, so a
-configured outputFile keeps receiving the report.
+configured outputFile keeps receiving the report. When the command fails
+before it has a report, json, xml and markdown also put the error on stdout
+in that format; the message on stderr stays the same.
 
 --staged analyzes the files staged in git instead of the named paths, which
 is what the pre-commit hook of "cdd hook git" runs. Staged files outside the
@@ -94,7 +100,7 @@ Exit codes:
 	c.Flags().BoolVar(&all, "all", false, "list every unit, not only the ones over their limit")
 	c.Flags().BoolVar(&staged, "staged", false, "analyze the files staged in git instead of the named paths")
 	c.Flags().BoolVar(&explain, "explain", false, "list every counted construct with its position and ICPs")
-	c.Flags().StringVar(&format, "format", "",
+	c.Flags().StringVar(&format, formatFlag, "",
 		"report format, overriding reporter.format: "+strings.Join(config.ReporterFormats(), ", "))
 	return c
 }
@@ -103,7 +109,7 @@ Exit codes:
 // tree check.
 func runCheck(c *cobra.Command, path string, in checkInput) error {
 	if err := validateFormat(in.format); err != nil {
-		return err
+		return usageError(c, err)
 	}
 	return runTreeCheck(c, path, in)
 }

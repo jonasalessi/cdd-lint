@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
@@ -24,8 +25,11 @@ type configTarget struct {
 // print the one-line receipt.
 func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpec, target configTarget) error {
 	cfg, warnings, err := initcmd.Build(a, specs)
-	if err != nil {
+	if errors.Is(err, initcmd.ErrInternal) {
 		return err
+	}
+	if err != nil {
+		return usageError(c, err)
 	}
 	warnings = append(warnings, unavailableAnalyzerWarnings(cfg, languages.All())...)
 	for _, warning := range warnings {
@@ -33,7 +37,7 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 	}
 	if err := initcmd.Write(cfg, specs, target.path, target.force); err != nil {
 		if errors.Is(err, initcmd.ErrExists) {
-			return fmt.Errorf("%s exists; pass --force to overwrite", target.path)
+			return clierror.NewConfigExists(target.path, err)
 		}
 		return err
 	}

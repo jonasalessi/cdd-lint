@@ -95,9 +95,14 @@ func languageList(specs []config.LanguageSpec) string {
 	return strings.Join(parts, ", ")
 }
 
-// runInit implements cdd init: guard the target file, detect defaults, ask
-// or read the answers, then build and write the configuration.
+// runInit implements cdd init: check the flags, guard the target file,
+// detect defaults, ask for the rest, then build and write the
+// configuration.
 func runInit(c *cobra.Command, opts *initOptions, specs []config.LanguageSpec) error {
+	given, err := flagAnswers(opts, specs)
+	if err != nil {
+		return usageError(c, err)
+	}
 	path := opts.output
 	if path == "" {
 		path = configPath
@@ -107,7 +112,7 @@ func runInit(c *cobra.Command, opts *initOptions, specs []config.LanguageSpec) e
 	if err != nil || done {
 		return err
 	}
-	answers, err := initAnswers(c, opts, specs, interactive)
+	answers, err := initAnswers(c, given, opts.scanTimeout, specs, interactive)
 	if err != nil {
 		return err
 	}

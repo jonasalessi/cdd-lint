@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // initRepo creates a repository in dir with an identity, so commits work
@@ -65,6 +67,24 @@ func TestNotRepository(t *testing.T) { // TC-G3
 	_, err = HooksDir(ctx, dir)
 	assert.ErrorIs(t, err, ErrNotRepository)
 	_, err = Staged(ctx, dir)
+	assert.ErrorIs(t, err, ErrNotRepository)
+}
+
+// A git with translations answers in the user's language unless the locale
+// says otherwise. The stand-in does so without needing one installed; its
+// text is made up.
+func TestNotRepositoryInAnotherLanguage(t *testing.T) {
+	testenv.SkipOnWindows(t, "the stand-in is a shell script")
+	bin := t.TempDir()
+	script := `#!/bin/sh
+if [ "$LC_ALL" = C ]; then echo "fatal: not a git repository" >&2; else echo "fatal: kein Git-Repository" >&2; fi
+exit 128
+`
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755))
+	t.Setenv("PATH", bin)
+	t.Setenv("LC_ALL", "de_DE.UTF-8")
+
+	_, err := Toplevel(ctx, t.TempDir())
 	assert.ErrorIs(t, err, ErrNotRepository)
 }
 

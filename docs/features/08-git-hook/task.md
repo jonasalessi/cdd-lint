@@ -95,9 +95,10 @@ changes the process's own.
   `--diff-filter=ACMR` leaves deleted files out; a rename yields its new
   name. `-z` keeps non-ASCII names unquoted whatever `core.quotePath` says.
 - Outside a repository every function returns `ErrNotRepository`, wrapped,
-  so a command can print `not a git repository` rather than git's own
-  stderr. Any other git failure returns an error that carries git's stderr
-  trimmed to one line.
+  so a command can report `[E2003] Not a git repository` rather than git's
+  own stderr. git runs with `LC_ALL=C`, so its message is recognized
+  whatever language the user reads. Any other git failure returns an error
+  that carries git's stderr trimmed to one line.
 - A missing `git` binary is an error naming it, not a panic.
 
 ### FR-2 — `analyze.Request.SkipUnclaimed`
@@ -124,7 +125,7 @@ compose with it as usual.
 The command:
 
 1. Asks `git.Toplevel` and `git.Staged` from the working directory. Outside
-   a repository: `cdd: not a git repository`, exit 1.
+   a repository: `cdd: [E2003] Not a git repository: <reason>`, exit 1.
 2. Resolves every staged name against the top level, keeps the ones under
    the configuration's directory, and turns them into slash-separated paths
    relative to that directory. A staged file elsewhere in the repository is
@@ -207,10 +208,11 @@ for a parent. `cdd hook git` takes no positional arguments and one flag,
 
 1. Locates the repository with `git.Toplevel` and the hook with
    `git.HooksDir` from the working directory. Outside a repository:
-   `cdd: not a git repository`, exit 1.
+   `cdd: [E2003] Not a git repository: <reason>`, exit 1.
 2. Resolves `--config` from the working directory and requires the file to
-   exist: `cdd: <path> not found; run cdd init first`, exit 1. A hook that
-   blocks every commit with a missing configuration is worse than no hook.
+   exist: `cdd: [E1001] Configuration file not found: <path>`, exit 1. A
+   hook that blocks every commit with a missing configuration is worse than
+   no hook.
 3. Makes the configuration path relative to the top level. A configuration
    outside the repository is an error. When the relative path is exactly
    `cdd.config.yaml`, the block carries no `--config`; otherwise it carries

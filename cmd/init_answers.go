@@ -1,12 +1,12 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
@@ -17,16 +17,17 @@ import (
 // adjust them; without one the defaults are the answers.
 func initAnswers(
 	c *cobra.Command,
-	opts *initOptions,
+	given initcmd.Answers,
+	scanTimeout time.Duration,
 	specs []config.LanguageSpec,
 	interactive bool,
 ) (initcmd.Answers, error) {
-	answers, det, err := gatherDefaults(c.Context(), opts, specs)
+	answers, det, err := gatherDefaults(c.Context(), given, scanTimeout, specs)
 	if err != nil {
 		return answers, err
 	}
 	if !interactive {
-		return acceptedDefaults(c, answers, det, opts.scanTimeout)
+		return acceptedDefaults(c, answers, det, scanTimeout)
 	}
 	answers, err = prompt.Run(answers, det, specs)
 	return answers, interviewError(err)
@@ -46,7 +47,7 @@ func acceptedDefaults(
 			scanTimeout)
 	}
 	if len(answers.Languages) == 0 {
-		return answers, errors.New("no languages detected; pass --languages to pick them")
+		return answers, clierror.NewNoLanguage()
 	}
 	return answers, nil
 }

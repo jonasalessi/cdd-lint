@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -90,12 +91,22 @@ func TestFailedRenameLeavesNoTempFile(t *testing.T) {
 	path := filepath.Join(dir, "settings.json")
 	require.NoError(t, os.Mkdir(path, 0o755))
 
-	require.Error(t, Write(path, []byte("{}\n"), 0o644))
+	assertNames(t, path, Write(path, []byte("{}\n"), 0o644))
 
 	assert.Equal(t, []string{"settings.json"}, entries(t, dir))
 }
 
 func TestWriteIntoAMissingDirectoryFails(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "missing", "settings.json")
-	assert.Error(t, Write(path, []byte("{}\n"), 0o644))
+	err := Write(path, []byte("{}\n"), 0o644)
+	assertNames(t, path, err)
+	assert.ErrorIs(t, err, fs.ErrNotExist)
+}
+
+// assertNames checks that err blames path and not the temporary file.
+func assertNames(t *testing.T, path string, err error) {
+	t.Helper()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "write "+path+": ")
+	assert.NotContains(t, err.Error(), ".tmp")
 }

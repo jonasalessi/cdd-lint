@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/report"
 )
@@ -28,7 +29,7 @@ func emitReport(c *cobra.Command, r config.Reporter, res analyze.RunResult, opts
 // analysis short, the violation outcome otherwise.
 func outcomeExit(c *cobra.Command, res analyze.RunResult, runErr error) error {
 	if runErr != nil {
-		fmt.Fprintf(c.ErrOrStderr(), "cdd: %s\n", report.EscapeControlMultiline(runErr.Error()))
+		printError(c.ErrOrStderr(), clierror.NewAnalysisTimeout(runErr))
 		return exitCodeError{code: exitTimeout}
 	}
 	return violationExit(res)

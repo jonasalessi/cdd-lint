@@ -9,13 +9,14 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 )
 
-// flagAnswers reads the answers the flags of "cdd init" already give.
-func flagAnswers(opts *initOptions) (initcmd.Answers, error) {
+// flagAnswers reads the answers the flags of "cdd init" already give and
+// rejects a value no project could accept.
+func flagAnswers(opts *initOptions, specs []config.LanguageSpec) (initcmd.Answers, error) {
 	points, err := parsePointsFlags(opts.points)
 	if err != nil {
 		return initcmd.Answers{}, err
 	}
-	return initcmd.Answers{
+	a := initcmd.Answers{
 		Languages:       toLanguages(opts.languages),
 		ProjectType:     opts.projectType,
 		LegacyMode:      opts.legacyMode,
@@ -25,7 +26,8 @@ func flagAnswers(opts *initOptions) (initcmd.Answers, error) {
 		Packages:        opts.packages,
 		DefaultExcludes: !opts.noDefaultExcludes,
 		Timeout:         opts.timeout,
-	}, nil
+	}
+	return a, initcmd.CheckValues(a, specs)
 }
 
 // toLanguages converts the --languages values, trimming stray spaces.

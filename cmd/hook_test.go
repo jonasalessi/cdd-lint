@@ -45,7 +45,7 @@ func TestHookGitOutsideARepository(t *testing.T) { // TC-C2
 
 	_, stderr, code := runCdd(t, dir, "hook", "git")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "cdd: not a git repository")
+	assert.Contains(t, stderr, "cdd: [E2003] Not a git repository: ")
 }
 
 func TestHookGitWithoutConfiguration(t *testing.T) { // TC-C3
@@ -54,7 +54,7 @@ func TestHookGitWithoutConfiguration(t *testing.T) { // TC-C3
 
 	_, stderr, code := runCdd(t, dir, "hook", "git")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "cdd: cdd.config.yaml not found; run cdd init first")
+	assert.Contains(t, stderr, "cdd: [E1001] Configuration file not found: cdd.config.yaml\n")
 	assert.NoFileExists(t, defaultHook(dir))
 }
 

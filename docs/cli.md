@@ -178,8 +178,8 @@ cdd init --yes \
 | `--yes` | Skips every question. |
 
 `init` never overwrites a `cdd.config.yaml` by accident. In a terminal it
-asks first. With `--yes` or in CI it fails with `cdd.config.yaml exists;
-pass --force to overwrite`. Pass `--force` to overwrite without a question.
+asks first. With `--yes` or in CI it fails with
+[`E1004`](errors.md#e1004). Pass `--force` to overwrite without a question.
 
 ### cdd check
 
@@ -279,7 +279,7 @@ declarations. Any other such file, such as an excluded file or a
 | `[path...]` | Files or directories to report on instead of the whole tree, separated by spaces or commas. Must be under the directory of the configuration. |
 | `--all` | Lists every unit, not only the violations and the units at their limit. |
 | `--explain` | Lists every counted occurrence of each listed unit, with its file, its span and its points. |
-| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, and ignores the configured `reporter.format`. |
+| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, and ignores the configured `reporter.format`. A run that fails before it has a report writes [the error](editor-integration.md#the-error-document) to stdout in that format, except for `console`. |
 | `--staged` | Analyzes the files staged in git instead of `[path...]`. Files that no configured language claims, files that `exclude` matches and files outside the directory of the configuration are dropped. When nothing is left, the command prints nothing and exits `0`. |
 | `--config` | Path to the configuration file. Default `cdd.config.yaml`. |
 
@@ -298,6 +298,9 @@ their violations and say that they are not enforced.
 | `1` | A unit is over its limit while `block_on_ci` is true and `legacy_mode` is `strict_all`. |
 | `2` | The timeout elapsed. The report printed first covers the files analyzed before it, and the parsed files resolved in the grace that follows it (see `timeout`). |
 | `1` | Usage error, missing configuration file, a configuration that fails validation, or a measured file that cannot be read. |
+
+A failure that you can fix prints a code such as `E1001`, the next step and
+a link to the [error reference](errors.md).
 
 ### cdd hook git
 
