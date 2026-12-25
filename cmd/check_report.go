@@ -28,7 +28,7 @@ func emitReport(c *cobra.Command, r config.Reporter, res analyze.RunResult, opts
 // analysis short, the violation outcome otherwise.
 func outcomeExit(c *cobra.Command, res analyze.RunResult, runErr error) error {
 	if runErr != nil {
-		fmt.Fprintf(c.ErrOrStderr(), "cdd: %s\n", report.EscapeControlMultiline(runErr.Error()))
+		printError(c.ErrOrStderr(), runErr)
 		return exitCodeError{code: exitTimeout}
 	}
 	return violationExit(res)

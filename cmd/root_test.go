@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 )
 
 // run executes the root command with args and returns stdout, stderr and the
@@ -134,6 +137,23 @@ func TestExecuteEscapesControlCharactersInMultilineErrors(t *testing.T) {
 	var stderr bytes.Buffer
 	assert.Equal(t, 1, execute(c, &stderr))
 	assert.Equal(t, "cdd: line 1 \\x1b[31mRED\\x1b[0m\nline 2\\rbad\n", stderr.String())
+}
+
+func TestExecutePrintsTheHintOfACatalogedError(t *testing.T) {
+	cause := clierror.NewConfigNotFound("bad\x1b[31m.yaml", os.ErrNotExist)
+	c := &cobra.Command{
+		RunE:          func(*cobra.Command, []string) error { return fmt.Errorf("wrapped: %w", cause) },
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	c.SetArgs([]string{})
+
+	var stderr bytes.Buffer
+	assert.Equal(t, 1, execute(c, &stderr))
+	assert.Equal(t, "cdd: [E1001] Configuration file not found: bad\\x1b[31m.yaml\n"+
+		"\n"+
+		"  Hint: Run `cdd init` to create one, or pass `--config <path>`.\n"+
+		"  Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001\n", stderr.String())
 }
 
 func TestCheckUnknownYAMLKeyEscapesControlCharacters(t *testing.T) {
