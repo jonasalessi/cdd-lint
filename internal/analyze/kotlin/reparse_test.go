@@ -2,6 +2,7 @@ package kotlin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -429,20 +430,31 @@ func TestReparseErrorOnLaterRoundPropagatesAndKeepsFirst(t *testing.T) {
 }
 
 func TestCollectPropagatesReparseDeadlineError(t *testing.T) {
-	var b strings.Builder
-	b.WriteString("sealed class Huge {\n")
-	for i := range 400 {
-		fmt.Fprintf(&b, "    class C%d : Huge() { val x = %d }\n", i+1, i+1)
+	a := newTestAnalyzer(t).(*analyzer)
+	src := []byte("class A { val x = 1 }\n")
+	calls := 0
+	run := func(ctx context.Context, s []byte, old *ts.Tree) (*ts.Tree, error) {
+		calls++
+		if calls == 1 {
+			return a.parse(ctx, s, old)
+		}
+		return nil, context.DeadlineExceeded
 	}
-	b.WriteString("}\n")
+	tree, patched, err := a.parseFileWith(t.Context(), src, run)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, context.DeadlineExceeded)
+	assert.Nil(t, tree)
+	assert.Nil(t, patched)
+	assert.Equal(t, 2, calls)
+}
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Millisecond)
-	defer cancel()
-	facts, err := newTestAnalyzer(t).Collect(ctx, analyze.CollectInput{
-		Path: inlinePath, Src: []byte(b.String()), Full: true,
+func TestParseAfterCloseReturnsError(t *testing.T) {
+	a := newTestAnalyzer(t).(*analyzer)
+	require.NoError(t, a.Close())
+	_, err := a.Collect(t.Context(), analyze.CollectInput{
+		Path: inlinePath, Src: []byte("class A\n"), Full: true,
 	})
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Empty(t, facts.Warnings)
+	require.Error(t, err)
 }
 
 func TestFileParseErrorDistinguishesCallerAndFileBudgets(t *testing.T) {
@@ -456,4 +468,7 @@ func TestFileParseErrorDistinguishesCallerAndFileBudgets(t *testing.T) {
 	ownBudgetErr := fileParseError(t.Context(), treesitter.ParseBudget, context.DeadlineExceeded)
 	require.Error(t, ownBudgetErr)
 	require.NotErrorIs(t, ownBudgetErr, context.DeadlineExceeded)
+
+	otherErr := errors.New("boom")
+	require.ErrorIs(t, fileParseError(t.Context(), treesitter.ParseBudget, otherErr), otherErr)
 }

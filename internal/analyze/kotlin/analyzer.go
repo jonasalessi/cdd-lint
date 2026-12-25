@@ -98,17 +98,25 @@ func (a *analyzer) Resolve(
 // source that tree was parsed from: a patched copy only when its parse has
 // no error.
 func (a *analyzer) parseFile(ctx context.Context, src []byte) (*ts.Tree, []byte, error) {
+	return a.parseFileWith(ctx, src, a.parse)
+}
+
+func (a *analyzer) parseFileWith(
+	ctx context.Context,
+	src []byte,
+	run func(context.Context, []byte, *ts.Tree) (*ts.Tree, error),
+) (*ts.Tree, []byte, error) {
 	fileBudget := treesitter.Budget(ctx)
 	fileCtx, cancel := context.WithTimeout(ctx, fileBudget)
 	defer cancel()
-	tree, err := a.parse(fileCtx, src, nil)
+	tree, err := run(fileCtx, src, nil)
 	if err != nil {
 		return nil, nil, fileParseError(ctx, fileBudget, err)
 	}
 	if !tree.RootNode().HasError() {
 		return tree, src, nil
 	}
-	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) { return a.parse(fileCtx, patched, old) }
+	parse := func(patched []byte, old *ts.Tree) (*ts.Tree, error) { return run(fileCtx, patched, old) }
 	retried, patched, err := reparsePatched(a.grammar, tree, src, parse)
 	if err != nil {
 		tree.Close()
