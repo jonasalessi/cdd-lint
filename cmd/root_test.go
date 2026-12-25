@@ -135,7 +135,7 @@ func TestExecuteEscapesControlCharactersInMultilineErrors(t *testing.T) {
 
 	var stderr bytes.Buffer
 	assert.Equal(t, 1, execute(c, []string{}, &stderr))
-	assert.Equal(t, "cdd: line 1 \\x1b[31mRED\\x1b[0m\nline 2\\rbad\n", stderr.String())
+	assert.Equal(t, "cdd: line 1 \\x1b[31mRED\\x1b[0m\n  | line 2\\rbad\n", stderr.String())
 }
 
 func TestExecutePrintsTheHintOfACatalogedError(t *testing.T) {
@@ -163,5 +163,5 @@ func TestCheckUnknownYAMLKeyEscapesControlCharacters(t *testing.T) {
 	assert.Equal(t, 1, code)
 	assert.NotContains(t, stderr, "\x1b")
 	assert.Contains(t, stderr, `\x1b[31mRED\x1b[0m`)
-	assert.Contains(t, stderr, "\n  line 2:")
+	assert.Contains(t, stderr, "\n  |   line 2:")
 }

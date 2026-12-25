@@ -28,3 +28,4 @@
 - `cdd check --help` lists unreadable measured files and usage errors alongside blocking violations and configuration errors as causes of exit code `1`, matching `docs/cli.md` (#101)
 - `cdd init` and `cdd hook git` name the file they could not write instead of a temporary file beside it (#121)
 - `cdd check --staged` and `cdd hook git` recognize a missing repository also when git speaks another language than English (#121)
+- Error messages on stderr start every line after the first with `  | `, so a line break in a configuration key or file name cannot imitate the hint, the reference or another error (#123)

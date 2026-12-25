@@ -4,6 +4,7 @@
 package clierror
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -44,8 +45,23 @@ func (e *Error) Error() string {
 // Unwrap returns the error behind this one.
 func (e *Error) Unwrap() error { return e.Cause }
 
-// Text is what the terminal shows: the failure, its hint and the link to
-// the reference page.
-func (e *Error) Text() string {
-	return fmt.Sprintf("%s\n\n  Hint: %s\n  Reference: %s", e.Error(), e.Hint, e.Def.DocsURL())
+// Text is what the terminal shows for err. A cataloged failure comes with
+// its hint and the link to the reference page; any other is its message.
+func Text(err error) string {
+	known, ok := errors.AsType[*Error](err)
+	if !ok {
+		return markContinuation(err.Error())
+	}
+	return fmt.Sprintf("%s\n\n  Hint: %s\n  Reference: %s",
+		markContinuation(known.Error()), known.Hint, known.Def.DocsURL())
+}
+
+// continuationMark starts every line of a message after the first.
+const continuationMark = "\n  | "
+
+// markContinuation sets the further lines of a message apart from the hint
+// and the reference. A message can quote a name from the project under
+// analysis, and a line break in that name must not forge either of them.
+func markContinuation(message string) string {
+	return strings.ReplaceAll(strings.TrimRight(message, "\n"), "\n", continuationMark)
 }

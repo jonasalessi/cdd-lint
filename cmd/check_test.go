@@ -546,7 +546,7 @@ func TestCheckConfigurationThatFailsValidation(t *testing.T) {
 	_, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, stderr, "cdd: [E1002] Configuration file is invalid: cdd.config.yaml\n")
-	assert.Regexp(t, `(?m)^V\d+ \[error\]: `, stderr)
+	assert.Regexp(t, `(?m)^  \| V\d+ \[error\]: `, stderr)
 }
 
 func TestCheckUnwritableReport(t *testing.T) {

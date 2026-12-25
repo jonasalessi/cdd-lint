@@ -193,7 +193,8 @@ Read `error` before the fields of a report. There is no error document when:
   `cdd --nope check --format json`.
 
 Every failure is also on stderr, in every format, as text that starts with
-`cdd: `.
+`cdd: `. Further lines of a message start with `  | ` there; `message` in the
+document has them without that mark.
 
 ## The console report
 
