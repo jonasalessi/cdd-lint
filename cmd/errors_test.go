@@ -91,15 +91,33 @@ func TestInitChecksFlagsBeforeTheProject(t *testing.T) {
 	}
 }
 
-// lock takes every permission from path until the test ends, and skips the
-// test for a user that no permission stops.
-func lock(t *testing.T, path string) {
+// setMode gives path another mode until the test ends.
+func setMode(t *testing.T, path string, mode os.FileMode) {
 	t.Helper()
 	testenv.SkipOnWindows(t, "a file mode does not keep its owner out")
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	require.NoError(t, os.Chmod(path, 0))
+	require.NoError(t, os.Chmod(path, mode))
 	t.Cleanup(func() { _ = os.Chmod(path, info.Mode().Perm()) })
+}
+
+// lockWrites makes the folder dir read-only until the test ends, and skips
+// the test for a user that no permission stops.
+func lockWrites(t *testing.T, dir string) {
+	t.Helper()
+	setMode(t, dir, 0o555)
+	probe := filepath.Join(dir, "probe")
+	if err := os.WriteFile(probe, nil, 0o600); err == nil {
+		_ = os.Remove(probe)
+		t.Skip("the test user writes to any folder")
+	}
+}
+
+// lock takes every permission from path until the test ends, and skips the
+// test for a user that no permission stops.
+func lock(t *testing.T, path string) {
+	t.Helper()
+	setMode(t, path, 0)
 	if f, err := os.Open(path); err == nil {
 		_ = f.Close()
 		t.Skip("the test user opens any file")
@@ -134,6 +152,18 @@ func TestPermissionDenied(t *testing.T) {
 		writeFixtureFile(t, dir, ".git/hooks/pre-commit", "#!/bin/sh\n")
 		lock(t, defaultHook(dir))
 		assertPermissionDenied(t, dir, "pre-commit", "hook", "git")
+	})
+	t.Run("hooks folder", func(t *testing.T) {
+		dir := hookRepo(t)
+		hooks := filepath.Dir(defaultHook(dir))
+		require.NoError(t, os.MkdirAll(hooks, 0o755))
+		lockWrites(t, hooks)
+		assertPermissionDenied(t, dir, "/pre-commit", "hook", "git")
+	})
+	t.Run("folder of the configuration", func(t *testing.T) {
+		dir := t.TempDir()
+		lockWrites(t, dir)
+		assertPermissionDenied(t, dir, "write cdd.config.yaml", "init", "--yes", "--languages", "go")
 	})
 }
 

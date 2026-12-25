@@ -26,3 +26,4 @@
 - Generated Go files larger than 16 MiB are passed over instead of failing `cdd check` (#98)
 - A root `go.mod` that is not a regular file or is larger than 16 MiB is passed over instead of failing `cdd check` and `cdd init` (#92)
 - `cdd check --help` lists unreadable measured files and usage errors alongside blocking violations and configuration errors as causes of exit code `1`, matching `docs/cli.md` (#101)
+- `cdd init` and `cdd hook git` name the file they could not write instead of a temporary file beside it

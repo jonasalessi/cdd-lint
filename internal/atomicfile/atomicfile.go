@@ -12,21 +12,33 @@ import (
 // Write stores data at path with mode. The data goes to a temporary file
 // beside path that is created exclusively under a fresh name, so it can
 // never be a link someone planted, and is then renamed over path. A rename
-// replaces a symlink at path instead of writing through it.
+// replaces a symlink at path instead of writing through it. An error names
+// path, since the caller never chose the temporary file.
 func Write(path string, data []byte, mode fs.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
-		return err
+		return writeError(path, err)
 	}
 	if err := fill(tmp, data, mode); err != nil {
 		_ = os.Remove(tmp.Name())
-		return err
+		return writeError(path, err)
 	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		_ = os.Remove(tmp.Name())
-		return err
+		return writeError(path, err)
 	}
 	return nil
+}
+
+// writeError reports the reason of err as a failure to write path.
+func writeError(path string, err error) error {
+	reason := err
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		reason = pathErr.Err
+	} else if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
+		reason = linkErr.Err
+	}
+	return &fs.PathError{Op: "write", Path: path, Err: reason}
 }
 
 // fill writes data into f, gives it mode and closes it.
