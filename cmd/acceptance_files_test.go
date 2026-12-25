@@ -99,3 +99,26 @@ func TestInitTSConfigExtendsOverTheSizeCapAddsNoPackage(t *testing.T) {
 	require.Equal(t, 0, code, "stderr: %s", stderr)
 	assert.Empty(t, loadConfig(t, dir).InternalCoupling.Packages)
 }
+
+func TestAcceptanceRootGoModOverTheSizeCapIsIgnored(t *testing.T) {
+	dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+		"a.go": "package main\n\ntype T struct{}\n",
+	})
+	writePastTheCap(t, dir, "go.mod", "module example.com/m\n")
+
+	run := checkJSON(t, dir)
+
+	assert.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+	assert.True(t, run.hasUnit("T"))
+}
+
+func TestInitRootGoModOverTheSizeCapAddsNoPackage(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureFile(t, dir, "a.go", "package main\n\ntype T struct{}\n")
+	writePastTheCap(t, dir, "go.mod", "module example.com/m\n")
+
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "go")
+
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Empty(t, loadConfig(t, dir).InternalCoupling.Packages)
+}

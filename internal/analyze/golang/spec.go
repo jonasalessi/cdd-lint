@@ -114,8 +114,9 @@ func defaultItems() map[config.ItemID]config.ItemSetting {
 	return out
 }
 
-// detectPackages reads the module line of <root>/go.mod. A missing file or
-// a file without a module line yields no prefixes.
+// detectPackages reads the module line of <root>/go.mod. A missing,
+// non-regular or oversized file, or a file without a module line, yields no
+// prefixes.
 func detectPackages(ctx context.Context, root string) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
