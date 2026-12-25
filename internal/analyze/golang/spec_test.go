@@ -74,13 +74,26 @@ func TestDetectPackagesReadsTheModuleLine(t *testing.T) {
 	assert.Equal(t, []string{testModule}, got)
 }
 
-func TestDetectPackagesRefusesAGoModThatIsNotARegularFile(t *testing.T) {
+func TestDetectPackagesPassesOverGoModThatIsNotARegularFile(t *testing.T) {
 	root := t.TempDir()
 	require.NoError(t, os.Mkdir(filepath.Join(root, goModFile), 0o755))
 
-	_, err := detectPackages(t.Context(), root)
+	got, err := detectPackages(t.Context(), root)
 
-	require.ErrorIs(t, err, regularfile.ErrNotRegular)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestDetectPackagesPassesOverGoModOverTheSizeCap(t *testing.T) {
+	root := t.TempDir()
+	modPath := filepath.Join(root, goModFile)
+	require.NoError(t, os.WriteFile(modPath, []byte("module "+testModule+"\n"), 0o600))
+	require.NoError(t, os.Truncate(modPath, regularfile.MaxSize+1))
+
+	got, err := detectPackages(t.Context(), root)
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
 
 func TestDetectPackagesWithoutGoModFindsNothing(t *testing.T) {

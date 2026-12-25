@@ -99,11 +99,13 @@ func (m *moduleIndex) find(dir string) moduleRoot {
 	return m.nearest(path.Dir(dir))
 }
 
-// readModulePath reads the module line of the go.mod in dir. A missing file
-// or a file without a module line yields "".
+// readModulePath reads the module line of the go.mod in dir. A missing,
+// non-regular or oversized file, or a file without a module line, yields "".
 func readModulePath(dir string) (string, error) {
 	data, err := regularfile.Read(filepath.Join(dir, goModFile))
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) ||
+		errors.Is(err, regularfile.ErrNotRegular) ||
+		errors.Is(err, regularfile.ErrTooLarge) {
 		return "", nil
 	}
 	if err != nil {

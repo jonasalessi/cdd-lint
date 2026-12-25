@@ -72,6 +72,32 @@ func TestAcceptanceGoModThatIsNotARegularFileIsIgnored(t *testing.T) {
 	assert.True(t, run.hasUnit("T"))
 }
 
+func TestAcceptanceRootGoModThatIsNotARegularFileIsIgnored(t *testing.T) {
+	t.Run("check", func(t *testing.T) {
+		dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceGo}, map[string]string{
+			"a.go": "package main\n\ntype T struct{}\n",
+		})
+		require.NoError(t, os.Remove(filepath.Join(dir, "go.mod")))
+		linkToFifo(t, dir, "go.mod", "gomod.pipe")
+
+		run := checkJSON(t, dir)
+
+		assert.Equal(t, 0, run.code, "stderr: %s", run.stderr)
+		assert.True(t, run.hasUnit("T"))
+	})
+
+	t.Run("init", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFixtureFile(t, dir, "a.go", "package main\n\ntype T struct{}\n")
+		linkToFifo(t, dir, "go.mod", "gomod.pipe")
+
+		_, stderr, code := runCdd(t, dir, "init", "--yes", "--languages", "go")
+
+		require.Equal(t, 0, code, "stderr: %s", stderr)
+		assert.Empty(t, loadConfig(t, dir).InternalCoupling.Packages)
+	})
+}
+
 func TestAcceptanceControlCharsInPathsAreEscaped(t *testing.T) {
 	const ansi = "\x1b[31mRED\x1b[0m"
 	const escaped = `\x1b[31mRED\x1b[0m`
