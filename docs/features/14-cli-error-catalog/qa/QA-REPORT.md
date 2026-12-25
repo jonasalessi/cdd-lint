@@ -4,7 +4,8 @@
 - Executed: 2026-12-25 · automated
 - Environment: macOS (arm64), Go 1.27.5, git 2.54.0, Python 3.12.8, Node v24.13.0, in a separate git worktree. TC-003 uses a stand-in `git`; its non-English message is made up.
 - Builds: run 1 and run 2 = `feat/cli-error-catalog` @ 4db672f (its Go code is that of 7f09041) · run 3 = ba95fec (fixes of D-1 to D-4) · base = e899fa3
-- Commands: line 1 of each file in [evidence/](evidence/), run from the project root. Scripts are in [checks/](checks/).
+- Commands: `python3 -B docs/features/14-cli-error-catalog/qa/checks/<script>` from the project root, with `e899fa3` as argument for the base; TC-015 runs the parts of `make check`. Scripts are in [checks/](checks/).
+- Evidence: the Evidence columns name files of raw output. They are kept outside the repository; the scripts reproduce them.
 
 ## Summary (latest status per case)
 
@@ -52,72 +53,72 @@ As of ba95fec. Before the fixes, REQ-8, REQ-10, REQ-12 and REQ-22 were Divergent
 
 | Case | Attempt · build | Status | Actual vs expected | Evidence |
 |---|---|---|---|---|
-| TC-001 | 1 · run 1 | Passed | All 16 inputs gave the expected code, title, hint, link and exit code; `timeout: 1ns` exited 2 with `partial=true`; the `version: 1` hint names `cdd init --force` | [tc-001-run1](evidence/tc-001-run1.txt) line 232 |
-| TC-001 | 2 · run 3 | Passed | Same | [tc-001-run3](evidence/tc-001-run3.txt) line 232 |
-| TC-002 | 1 · run 1 | Failed | All seven inputs gave `E2001` and exit 1. Five named the denied file; the hooks folder and the folder `init` writes to gave a temporary file name | D-2, [tc-002-run1](evidence/tc-002-run1.txt) lines 75, 88 |
-| TC-002 | 2 · run 2 | Failed | Same | D-2, [tc-002-run2](evidence/tc-002-run2.txt) lines 81-82, 94-95 |
-| TC-002 | 3 · run 3 | Passed | The two inputs now give `write <hooks folder>/pre-commit` and `write cdd.config.yaml`; the other five are unchanged | [tc-002-run3](evidence/tc-002-run3.txt) lines 75, 88 |
-| TC-003 | 1 · run 1 | Failed | English message: `E2003` for both commands. `fatal: kein Git-Repository`: `cdd: git: kein Git-Repository` for both, no code | D-3, [tc-003-run1](evidence/tc-003-run1.txt) lines 30, 38 |
-| TC-003 | 2 · run 2 | Failed | Same | D-3, [tc-003-run2](evidence/tc-003-run2.txt) lines 31, 39 |
-| TC-003 | 3 · run 3 | Passed | Script version 2, whose stand-in follows the locale: `E2003` for both commands with `LC_ALL=C`, `LC_ALL=de_DE.UTF-8` and `LANG=de_DE.UTF-8` | [tc-003-run3](evidence/tc-003-run3.txt) line 67 |
+| TC-001 | 1 · run 1 | Passed | All 16 inputs gave the expected code, title, hint, link and exit code; `timeout: 1ns` exited 2 with `partial=true`; the `version: 1` hint names `cdd init --force` | tc-001-run1 line 232 |
+| TC-001 | 2 · run 3 | Passed | Same | tc-001-run3 line 232 |
+| TC-002 | 1 · run 1 | Failed | All seven inputs gave `E2001` and exit 1. Five named the denied file; the hooks folder and the folder `init` writes to gave a temporary file name | D-2, tc-002-run1 lines 75, 88 |
+| TC-002 | 2 · run 2 | Failed | Same | D-2, tc-002-run2 lines 81-82, 94-95 |
+| TC-002 | 3 · run 3 | Passed | The two inputs now give `write <hooks folder>/pre-commit` and `write cdd.config.yaml`; the other five are unchanged | tc-002-run3 lines 75, 88 |
+| TC-003 | 1 · run 1 | Failed | English message: `E2003` for both commands. `fatal: kein Git-Repository`: `cdd: git: kein Git-Repository` for both, no code | D-3, tc-003-run1 lines 30, 38 |
+| TC-003 | 2 · run 2 | Failed | Same | D-3, tc-003-run2 lines 31, 39 |
+| TC-003 | 3 · run 3 | Passed | Script version 2, whose stand-in follows the locale: `E2003` for both commands with `LC_ALL=C`, `LC_ALL=de_DE.UTF-8` and `LANG=de_DE.UTF-8` | tc-003-run3 line 67 |
 
 ### TS-002 Failed check follows `--format`: Passed
 
 | Case | Attempt · build | Status | Actual vs expected | Evidence |
 |---|---|---|---|---|
-| TC-004 | 1 · run 1 | Passed | Nine runs gave one document each, equal to the text on stderr; `README.md` gave only a message | [tc-004-run1](evidence/tc-004-run1.txt) line 190 |
-| TC-004 | 2 · run 2 | Passed | Same, with script version 2 (see TC-020) | [tc-004-run2](evidence/tc-004-run2.txt) |
-| TC-004 | 3 · run 3 | Passed | Same | [tc-004-run3](evidence/tc-004-run3.txt) line 190 |
-| TC-005 | 1 · run 1 | Passed | The three inputs left stdout empty, with text on stderr | [tc-005-run1](evidence/tc-005-run1.txt) line 48 |
-| TC-005 | 2 · run 3 | Passed | Same | [tc-005-run3](evidence/tc-005-run3.txt) line 48 |
-| TC-006 | 1 · run 1 | Passed | The violation and `timeout: 1ns` gave one report and no error, in json and xml; `missing.ts` gave an error document and the file still held `old` | [tc-006-run1](evidence/tc-006-run1.txt) line 207 |
-| TC-006 | 2 · run 3 | Passed | Same | [tc-006-run3](evidence/tc-006-run3.txt) line 207 |
-| TC-007 | 1 · run 1 | Failed | `--format json --nope`: an `E1003` document. `--nope --format json`: empty stdout | D-1, [tc-007-run1](evidence/tc-007-run1.txt) lines 8, 25 |
-| TC-007 | 2 · run 2 | Failed | Same | D-1, [tc-007-run2](evidence/tc-007-run2.txt) line 30 |
-| TC-007 | 3 · run 3 | Passed | An `E1003` document for both | [tc-007-run3](evidence/tc-007-run3.txt) line 42 |
-| TC-008 | 1 · run 1 | Passed | No raw ESC in the four outputs; json and xml parse | [tc-008-run1](evidence/tc-008-run1.txt) line 81 |
-| TC-008 | 2 · run 3 | Passed | Same | [tc-008-run3](evidence/tc-008-run3.txt) line 81 |
+| TC-004 | 1 · run 1 | Passed | Nine runs gave one document each, equal to the text on stderr; `README.md` gave only a message | tc-004-run1 line 190 |
+| TC-004 | 2 · run 2 | Passed | Same, with script version 2 (see TC-020) | tc-004-run2 |
+| TC-004 | 3 · run 3 | Passed | Same | tc-004-run3 line 190 |
+| TC-005 | 1 · run 1 | Passed | The three inputs left stdout empty, with text on stderr | tc-005-run1 line 48 |
+| TC-005 | 2 · run 3 | Passed | Same | tc-005-run3 line 48 |
+| TC-006 | 1 · run 1 | Passed | The violation and `timeout: 1ns` gave one report and no error, in json and xml; `missing.ts` gave an error document and the file still held `old` | tc-006-run1 line 207 |
+| TC-006 | 2 · run 3 | Passed | Same | tc-006-run3 line 207 |
+| TC-007 | 1 · run 1 | Failed | `--format json --nope`: an `E1003` document. `--nope --format json`: empty stdout | D-1, tc-007-run1 lines 8, 25 |
+| TC-007 | 2 · run 2 | Failed | Same | D-1, tc-007-run2 line 30 |
+| TC-007 | 3 · run 3 | Passed | An `E1003` document for both | tc-007-run3 line 42 |
+| TC-008 | 1 · run 1 | Passed | No raw ESC in the four outputs; json and xml parse | tc-008-run1 line 81 |
+| TC-008 | 2 · run 3 | Passed | Same | tc-008-run3 line 81 |
 
 ### TS-003 Released extension: Passed
 
 | Case | Attempt · build | Status | Actual vs expected | Evidence |
 |---|---|---|---|---|
-| TC-009 | 1 · run 1 | Passed | The ten inputs were classified as expected; the base gives the same ten | [tc-009-run1](evidence/tc-009-run1.txt) line 270 |
-| TC-009 | 2 · run 3 | Passed | Same | [tc-009-run3](evidence/tc-009-run3.txt) line 270 |
+| TC-009 | 1 · run 1 | Passed | The ten inputs were classified as expected; the base gives the same ten | tc-009-run1 line 270 |
+| TC-009 | 2 · run 3 | Passed | Same | tc-009-run3 line 270 |
 
 ### TS-004 `init` checks flags first: Passed
 
 | Case | Attempt · build | Status | Actual vs expected | Evidence |
 |---|---|---|---|---|
-| TC-010 | 1 · run 1 | Passed | The nine bad values gave `E1003` before the scan; the control reached it (`E2001`) | [tc-010-run1](evidence/tc-010-run1.txt) line 123 |
-| TC-010 | 2 · run 3 | Passed | Same | [tc-010-run3](evidence/tc-010-run3.txt) line 123 |
-| TC-011 | 1 · run 1 | Passed | `--limit -1`: `E1003`, no question, exit 1. Control: asked to overwrite, exit 130 | [tc-011-run1](evidence/tc-011-run1.txt) line 26 |
-| TC-011 | 2 · run 3 | Passed | Same | [tc-011-run3](evidence/tc-011-run3.txt) line 26 |
-| TC-012 | 1 · run 1 | Passed | The six inputs exited 0 and wrote the same bytes as the base | [tc-012-run1](evidence/tc-012-run1.txt) line 83 |
-| TC-012 | 2 · run 3 | Passed | Same | [tc-012-run3](evidence/tc-012-run3.txt) line 83 |
-| TC-013 | 1 · run 1 | Passed | Both inputs gave `E1003`, exit 1 and no file | [tc-013-run1](evidence/tc-013-run1.txt) line 35 |
-| TC-013 | 2 · run 3 | Passed | Same | [tc-013-run3](evidence/tc-013-run3.txt) line 35 |
-| TC-014 | 1 · run 1 | Passed | The Languages question appeared | [tc-014-run1](evidence/tc-014-run1.txt) line 14 |
-| TC-014 | 2 · run 3 | Passed | Same | [tc-014-run3](evidence/tc-014-run3.txt) line 14 |
+| TC-010 | 1 · run 1 | Passed | The nine bad values gave `E1003` before the scan; the control reached it (`E2001`) | tc-010-run1 line 123 |
+| TC-010 | 2 · run 3 | Passed | Same | tc-010-run3 line 123 |
+| TC-011 | 1 · run 1 | Passed | `--limit -1`: `E1003`, no question, exit 1. Control: asked to overwrite, exit 130 | tc-011-run1 line 26 |
+| TC-011 | 2 · run 3 | Passed | Same | tc-011-run3 line 26 |
+| TC-012 | 1 · run 1 | Passed | The six inputs exited 0 and wrote the same bytes as the base | tc-012-run1 line 83 |
+| TC-012 | 2 · run 3 | Passed | Same | tc-012-run3 line 83 |
+| TC-013 | 1 · run 1 | Passed | Both inputs gave `E1003`, exit 1 and no file | tc-013-run1 line 35 |
+| TC-013 | 2 · run 3 | Passed | Same | tc-013-run3 line 35 |
+| TC-014 | 1 · run 1 | Passed | The Languages question appeared | tc-014-run1 line 14 |
+| TC-014 | 2 · run 3 | Passed | Same | tc-014-run3 line 14 |
 
 ### TS-005 Nothing else moved: Passed
 
 | Case | Attempt · build | Status | Actual vs expected | Evidence |
 |---|---|---|---|---|
-| TC-015 | 1 · run 1 | Passed | Build, 20 test packages with `-race`, script tests, lint (0 issues), gofmt and `cdd check` (violations=0) passed, with the QA scripts in the tree | [build](evidence/tc-015-build-run1.txt), [test](evidence/tc-015-test-run1.txt), [test-scripts](evidence/tc-015-test-scripts-run1.txt), [lint](evidence/tc-015-lint-run1.txt), [gofmt](evidence/tc-015-gofmt-run1.txt), [cdd check](evidence/tc-015-cdd-check-run1.txt) |
-| TC-015 | 2 · run 3 | Passed | Same | [build](evidence/tc-015-build-run3.txt), [test](evidence/tc-015-test-run3.txt), [test-scripts](evidence/tc-015-test-scripts-run3.txt), [lint](evidence/tc-015-lint-run3.txt), [gofmt](evidence/tc-015-gofmt-run3.txt), [cdd check](evidence/tc-015-cdd-check-run3.txt) |
-| TC-016 | 1 · run 1 | Passed | The ten runs gave the same stderr and exit code as the base; the 16 inputs of TC-001 gave the same exit codes | [tc-016-run1](evidence/tc-016-run1.txt) line 157 |
-| TC-016 | 2 · run 3 | Passed | Same | [tc-016-run3](evidence/tc-016-run3.txt) line 157 |
-| TC-017 | 1 · run 1 | Failed | All three sentences are still there | D-4, [tc-017-run1](evidence/tc-017-run1.txt) |
-| TC-017 | 2 · run 2 | Failed | Same | D-4, [tc-017-run2](evidence/tc-017-run2.txt) lines 2, 4, 6 |
-| TC-017 | 3 · run 3 | Passed | None of the three is left | [tc-017-run3](evidence/tc-017-run3.txt) lines 2-4 |
-| TC-018 | 1 · run 1 | Passed | The eight printed links and the six page links have a target in the working tree | [tc-018-run1](evidence/tc-018-run1.txt) line 30 |
-| TC-018 | 2 · run 3 | Passed | Same | [tc-018-run3](evidence/tc-018-run3.txt) line 30 |
-| TC-019 | 1 · run 1 | Passed | 6.0 ms for 40,000 ids; 3.8 times that for 160,000 | [tc-019-run1](evidence/tc-019-run1.txt) |
-| TC-019 | 2 · run 3 | Passed | 7.5 ms for 40,000 ids; 2.5 times that for 160,000 | [tc-019-run3](evidence/tc-019-run3.txt) |
-| TC-020 | 1 · base | Failed | Script defect, not a product one: two markdown checks of TC-004 held on the base because their expected value was empty | [tc-020-base-004-run1](evidence/tc-020-base-004-run1.txt) |
-| TC-020 | 2 · base | Passed | With version 2 of that script, each check of changed text, documents and flag order fails on the base. The other scripts did so in attempt 1; TC-009 holds on the base, as a regression case | [tc-020-base-004-run2](evidence/tc-020-base-004-run2.txt), `evidence/tc-020-base-*-run1.txt` |
-| TC-020 | 3 · base | Passed | Version 2 of the TC-003 script: its six checks of the code fail on the base | [tc-020-base-003-run3](evidence/tc-020-base-003-run3.txt) line 49 |
+| TC-015 | 1 · run 1 | Passed | Build, 20 test packages with `-race`, script tests, lint (0 issues), gofmt and `cdd check` (violations=0) passed, with the QA scripts in the tree | tc-015-build-run1, tc-015-test-run1, tc-015-test-scripts-run1, tc-015-lint-run1, tc-015-gofmt-run1, tc-015-cdd-check-run1 |
+| TC-015 | 2 · run 3 | Passed | Same | tc-015-build-run3, tc-015-test-run3, tc-015-test-scripts-run3, tc-015-lint-run3, tc-015-gofmt-run3, tc-015-cdd-check-run3 |
+| TC-016 | 1 · run 1 | Passed | The ten runs gave the same stderr and exit code as the base; the 16 inputs of TC-001 gave the same exit codes | tc-016-run1 line 157 |
+| TC-016 | 2 · run 3 | Passed | Same | tc-016-run3 line 157 |
+| TC-017 | 1 · run 1 | Failed | All three sentences are still there | D-4, tc-017-run1 |
+| TC-017 | 2 · run 2 | Failed | Same | D-4, tc-017-run2 lines 2, 4, 6 |
+| TC-017 | 3 · run 3 | Passed | None of the three is left | tc-017-run3 lines 2-4 |
+| TC-018 | 1 · run 1 | Passed | The eight printed links and the six page links have a target in the working tree | tc-018-run1 line 30 |
+| TC-018 | 2 · run 3 | Passed | Same | tc-018-run3 line 30 |
+| TC-019 | 1 · run 1 | Passed | 6.0 ms for 40,000 ids; 3.8 times that for 160,000 | tc-019-run1 |
+| TC-019 | 2 · run 3 | Passed | 7.5 ms for 40,000 ids; 2.5 times that for 160,000 | tc-019-run3 |
+| TC-020 | 1 · base | Failed | Script defect, not a product one: two markdown checks of TC-004 held on the base because their expected value was empty | tc-020-base-004-run1 |
+| TC-020 | 2 · base | Passed | With version 2 of that script, each check of changed text, documents and flag order fails on the base. The other scripts did so in attempt 1; TC-009 holds on the base, as a regression case | tc-020-base-004-run2, tc-020-base-*-run1 |
+| TC-020 | 3 · base | Passed | Version 2 of the TC-003 script: its six checks of the code fail on the base | tc-020-base-003-run3 line 49 |
 
 Retest scope of run 3: every case, because the fixes touch how each command reports a failure, how `init` and `hook git` write, and how git is run. On the base only the new TC-003 script ran again; neither the base nor the other scripts changed.
 
@@ -136,8 +137,8 @@ Locations are those of 4db672f, before the fixes.
 
 | Finding | Probe and evidence | Proposed case (needs approval) |
 |---|---|---|
-| `cdd --nope check --format json`, with the bad flag before the word `check`, prints `E1003` on stderr with the hint `cdd --help`, and no document | [probe-flag-before-check-run1](evidence/probe-flag-before-check-run1.txt) | — |
-| In XML, the ESC character of a file name becomes `�`; text, markdown and json show it as an escape | [tc-008-run1](evidence/tc-008-run1.txt) line 67 | — |
+| `cdd --nope check --format json`, with the bad flag before the word `check`, prints `E1003` on stderr with the hint `cdd --help`, and no document | probe-flag-before-check-run1 | — |
+| In XML, the ESC character of a file name becomes `�`; text, markdown and json show it as an escape | tc-008-run1 line 67 | — |
 
 ## Exit criteria
 

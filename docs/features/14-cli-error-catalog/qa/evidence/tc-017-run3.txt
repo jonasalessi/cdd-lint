@@ -1,7 +1,0 @@
-$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_017_stale_sentences.py
-ok   docs/features/01-init/task2.md (188 lines): "exists; pass --force to overwrite" found 0 times, want 0
-ok   docs/features/08-git-hook/task.md (287 lines): "so a command can print `not a git repository`" found 0 times, want 0
-ok   docs/errors.md (92 lines): "A failure that you can fix has a stable code." found 0 times, want 0
-
-3 held, 0 failed
-exit=0

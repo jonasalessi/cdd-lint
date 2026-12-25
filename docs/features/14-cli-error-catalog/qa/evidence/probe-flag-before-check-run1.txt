@@ -1,6 +1,0 @@
-$ bin/cdd --nope check --format json
-cdd: [E1003] Invalid usage: unknown flag: --nope
-
-  Hint: Run `cdd --help` to see its flags.
-  Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
-exit=1

@@ -1,6 +1,6 @@
 # QA Plan: actionable error catalog for `cdd`
 
-- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md)) · Amended 2026-12-25 (TC-003: the stand-in `git` follows the locale)
+- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md)) · Amended 2026-12-25 (TC-003: the stand-in `git` follows the locale; evidence is not committed)
 - Mode: verify
 - Source: the approved implementation plan, [task.md](../task.md) (REQ-1 to REQ-22 below; "plan:N" is its line N)
 - Basis: `feat/cli-error-catalog` @ 7f09041 (after implementation), base e899fa3
@@ -103,9 +103,9 @@ Open questions: none.
 ## Test data and environment
 
 - Data: each script builds its own binary and project in a `mktemp` folder, sets `HOME` to a scratch folder, and removes both.
-- Environment: a separate git worktree on the feature branch, because another session uses the main checkout. The plan and evidence are committed there.
+- Environment: a separate git worktree on the feature branch, because another session uses the main checkout. The plan, checks and report are committed there.
 - Dependencies: Go, git, Python 3 and Node, all present. Without the sibling `cdd-lint-vs-code` checkout, TC-009 is Blocked.
-- Evidence: command, stdout, stderr and exit code of each run in `evidence/`, plus the base's output for the same inputs.
+- Evidence: command, stdout, stderr and exit code of each run, plus the base's output for the same inputs. Kept outside the repository.
 
 ## Execution order
 

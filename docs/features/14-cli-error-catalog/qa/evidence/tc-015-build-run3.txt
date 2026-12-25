@@ -1,3 +1,0 @@
-$ make build
-go build -ldflags "-X github.com/jonasalessi/cdd-lint/cmd.version=v0.6.1-dev.57+gba95fec.dirty -X github.com/jonasalessi/cdd-lint/cmd.commit=ba95fec -X github.com/jonasalessi/cdd-lint/cmd.date=2026-12-25T20:44:20Z" -o bin/cdd ./cmd/cdd
-exit=0
