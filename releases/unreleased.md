@@ -1,5 +1,9 @@
 # Unreleased
 
+## Added
+
+- `cdd check --format json`, `xml` or `markdown` also writes a failure to stdout in that format, with its code, hint and reference, when the run ends before it has a report
+
 ## Changed
 
 - A missing, invalid or already existing configuration, a project without a detected language, wrong flags or paths, a denied permission, an elapsed analysis timeout and a missing git repository are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)

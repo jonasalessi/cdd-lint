@@ -49,14 +49,19 @@ func Execute() int {
 }
 
 func execute(c *cobra.Command, stderr io.Writer) int {
-	if err := c.Execute(); err != nil {
-		if ec, ok := errors.AsType[exitCodeError](err); ok {
-			return ec.code
-		}
-		printError(stderr, cataloged(err))
-		return 1
+	ran, err := c.ExecuteC()
+	if err == nil {
+		return 0
 	}
-	return 0
+	if ec, ok := errors.AsType[exitCodeError](err); ok {
+		return ec.code
+	}
+	err = cataloged(err)
+	if docErr := writeFailureDocument(ran, err); docErr != nil {
+		printError(stderr, docErr)
+	}
+	printError(stderr, err)
+	return 1
 }
 
 // exitCodeError carries a specific exit code out of a RunE without printing

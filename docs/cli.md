@@ -279,7 +279,7 @@ declarations. Any other such file, such as an excluded file or a
 | `[path...]` | Files or directories to report on instead of the whole tree, separated by spaces or commas. Must be under the directory of the configuration. |
 | `--all` | Lists every unit, not only the violations and the units at their limit. |
 | `--explain` | Lists every counted occurrence of each listed unit, with its file, its span and its points. |
-| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, and ignores the configured `reporter.format`. |
+| `--format` | Renders the report as `console`, `json`, `xml` or `markdown`, and ignores the configured `reporter.format`. A run that fails before it has a report writes [the error](editor-integration.md#the-error-document) to stdout in that format, except for `console`. |
 | `--staged` | Analyzes the files staged in git instead of `[path...]`. Files that no configured language claims, files that `exclude` matches and files outside the directory of the configuration are dropped. When nothing is left, the command prints nothing and exits `0`. |
 | `--config` | Path to the configuration file. Default `cdd.config.yaml`. |
 

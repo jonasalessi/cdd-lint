@@ -156,6 +156,43 @@ The lists are elements: `<files><file>`, `<units><unit>`, `<items><item>`,
 `<example>` child. The golden file is
 `internal/report/testdata/golden/report-explain.xml`.
 
+## The error document
+
+A run that fails before it has a report writes the error to stdout instead,
+in the format that `--format` names:
+
+```json
+{
+  "error": {
+    "code": "E1001",
+    "title": "Configuration file not found",
+    "message": "cdd.config.yaml",
+    "hint": "Run `cdd init` to create one, or pass `--config \u003cpath\u003e`.",
+    "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001"
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `code` | The entry in the [error reference](errors.md). It never changes meaning, so match this and not the texts. |
+| `title`, `hint`, `docs_url` | What happened, the next step and the section of the reference. |
+| `message` | Why, with the actual values and paths. |
+
+Only `message` is always present. The other fields are absent for a failure
+that is not in the reference. `--format xml` writes `<error code="...">` with
+the other fields as elements.
+
+Read `error` before the fields of a report. There is no error document when:
+
+- the run has a report, also a partial one after a timeout;
+- the format is `console`, or comes from `reporter.format` and not from the
+  flag;
+- the value of `--format` is unknown, or an unusable flag comes before it.
+
+Every failure is also on stderr, in every format, as text that starts with
+`cdd: `.
+
 ## The console report
 
 The console format is plain key-value text with no color. A coding agent

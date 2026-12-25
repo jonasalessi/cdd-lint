@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
+	"github.com/jonasalessi/cdd-lint/internal/report"
 	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
@@ -141,4 +144,93 @@ func assertPermissionDenied(t *testing.T, dir, path string, args ...string) {
 	assert.Equal(t, 1, code)
 	assert.Regexp(t, `cdd: \[E2001\] Permission denied: .*`+regexp.QuoteMeta(path)+"\n", stderr)
 	assert.Contains(t, stderr, "docs/errors.md#e2001\n")
+}
+
+// failedCheck runs a check without a configuration in the given format.
+func failedCheck(t *testing.T, format string) (stdout, stderr string) {
+	t.Helper()
+	stdout, stderr, code := runCdd(t, t.TempDir(), "check", "--format", format)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E1001] Configuration file not found: cdd.config.yaml\n",
+		"released editor plugins read the failure from stderr")
+	return stdout, stderr
+}
+
+func TestFailedCheckFollowsTheFormat(t *testing.T) {
+	want := report.Failure{
+		Code: "E1001", Title: "Configuration file not found", Message: "cdd.config.yaml",
+		Hint:    "Run `cdd init` to create one, or pass `--config <path>`.",
+		DocsURL: clierror.ConfigNotFound.DocsURL(),
+	}
+	t.Run("json", func(t *testing.T) {
+		stdout, _ := failedCheck(t, "json")
+		var doc map[string]report.Failure
+		require.NoError(t, json.Unmarshal([]byte(stdout), &doc))
+		assert.Equal(t, map[string]report.Failure{"error": want}, doc)
+	})
+	t.Run("xml", func(t *testing.T) {
+		stdout, _ := failedCheck(t, "xml")
+		var doc report.Failure
+		require.NoError(t, xml.Unmarshal([]byte(stdout), &doc))
+		doc.XMLName = xml.Name{}
+		assert.Equal(t, want, doc)
+	})
+	t.Run("markdown", func(t *testing.T) {
+		stdout, _ := failedCheck(t, "markdown")
+		assert.Contains(t, stdout, "**Configuration file not found** (`E1001`)")
+	})
+	t.Run("console", func(t *testing.T) {
+		stdout, _ := failedCheck(t, "console")
+		assert.Empty(t, stdout)
+	})
+}
+
+func TestFailedCheckOutsideTheCatalogHasOnlyAMessage(t *testing.T) {
+	dir := t.TempDir()
+	writeTSFixture(t, dir)
+	writeFixtureFile(t, dir, "README.md", "docs\n")
+
+	stdout, stderr, code := runCdd(t, dir, "check", "--format", "json", "README.md")
+	assert.Equal(t, 1, code)
+	message := "README.md: no configured language claims this file"
+	assert.JSONEq(t, `{"error": {"message": "`+message+`"}}`, stdout)
+	assert.Equal(t, "cdd: "+message+"\n", stderr)
+}
+
+// TestReportIsTheOnlyDocument covers the runs that end with an exit code
+// after their report: a second document would make stdout unreadable.
+func TestReportIsTheOnlyDocument(t *testing.T) {
+	t.Run("violation", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		writeFixtureFile(t, dir, "src/order.ts", overLimitSource)
+		run := checkJSON(t, dir)
+		assert.Equal(t, 1, run.code)
+		assert.NotContains(t, run.stdout, `"error"`)
+	})
+	t.Run("timeout", func(t *testing.T) {
+		testenv.SkipOnWindows(t, coarseTimer)
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)
+		editConfig(t, dir, "\ntimeout: 5m\n", "\ntimeout: 1ns\n")
+		run := checkJSON(t, dir)
+		assert.Equal(t, 2, run.code)
+		assert.NotContains(t, run.stdout, `"error"`)
+		assert.Contains(t, run.stderr, "cdd: [E2002] Analysis timeout: ")
+	})
+}
+
+func TestFailedCheckLeavesTheOutputFileAlone(t *testing.T) {
+	dir := t.TempDir()
+	writeTSFixture(t, dir)
+	editConfig(t, dir, "  outputFile: null", `  outputFile: "report.json"`)
+	writeFixtureFile(t, dir, "report.json", "old")
+
+	stdout, _, code := runCdd(t, dir, "check", "--format", "json", "missing.ts")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stdout, `"message": "missing.ts: `)
+	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	require.NoError(t, err)
+	assert.Equal(t, "old", string(data))
 }

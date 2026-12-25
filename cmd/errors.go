@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
+	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/git"
 	"github.com/jonasalessi/cdd-lint/internal/report"
 )
@@ -43,4 +44,35 @@ func cataloged(err error) error {
 // usageError reports flags or arguments that c cannot accept.
 func usageError(c *cobra.Command, err error) error {
 	return clierror.NewInvalidUsage(err, fmt.Sprintf("Run `%s --help` to see its flags.", c.CommandPath()))
+}
+
+// writeFailureDocument puts err on stdout in the format that --format asked
+// ran for, so a reader of the report always finds a document. The console
+// format has none, since stderr already shows the message, and a command
+// without the flag writes nothing.
+func writeFailureDocument(ran *cobra.Command, err error) error {
+	flag := ran.Flags().Lookup(formatFlag)
+	if flag == nil {
+		return nil
+	}
+	format := flag.Value.String()
+	if format == config.FormatConsole || !config.IsReporterFormat(format) {
+		return nil
+	}
+	return report.WriteFailure(ran.OutOrStdout(), format, failureOf(err))
+}
+
+// failureOf is the document of err.
+func failureOf(err error) report.Failure {
+	known, ok := errors.AsType[*clierror.Error](err)
+	if !ok {
+		return report.Failure{Message: err.Error()}
+	}
+	return report.Failure{
+		Code:    known.Def.Code,
+		Title:   known.Def.Title,
+		Message: known.Message,
+		Hint:    known.Hint,
+		DocsURL: known.Def.DocsURL(),
+	}
 }
