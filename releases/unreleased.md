@@ -10,3 +10,4 @@
 - `cdd init` queries the terminal background and renders unselected options in dark gray on light terminals instead of light gray (#102)
 - Interactive `cdd init` no longer warns about `strict_on_new_only` when a greenfield project keeps the default settings (#99)
 - Kotlin files with a block or KDoc comment on the same line before a declaration, statement or closing brace are measured instead of failing with a `syntax error` warning (#91)
+- Kotlin files with five or more one-line class or enum bodies are measured instead of skipped with a `syntax error` warning (#100)

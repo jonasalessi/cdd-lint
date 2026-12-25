@@ -405,7 +405,8 @@ The doubts are those of Java.
   the same line after a line break (`/** doc */ val x = 1`). The analyzer
   then reads a copy of the file with balanced block comments replaced by
   spaces (preserving line breaks) and `;` in place of the space before
-  that brace, which keeps every position, and uses it only when it parses.
+  that brace (up to 1,000 reparse rounds), which keeps every position, and
+  uses it only when it parses.
 - The grammar also rejects a call to a function named after a soft
   keyword (`open(x)`) and a guard in a `when` arm (`is String if c ->`).
   Such a file gets a `syntax error` warning, at its first error, and no
