@@ -53,7 +53,7 @@ func execute(c *cobra.Command, stderr io.Writer) int {
 		if ec, ok := errors.AsType[exitCodeError](err); ok {
 			return ec.code
 		}
-		printError(stderr, err)
+		printError(stderr, cataloged(err))
 		return 1
 	}
 	return 0

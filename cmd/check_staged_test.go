@@ -39,7 +39,7 @@ func TestCheckStagedOutsideARepository(t *testing.T) { // TC-S2
 
 	stdout, stderr, code := runCdd(t, dir, "check", "--staged")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "cdd: not a git repository")
+	assert.Contains(t, stderr, "cdd: [E2003] Not a git repository: ")
 	assert.Empty(t, stdout)
 }
 

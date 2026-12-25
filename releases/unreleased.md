@@ -2,11 +2,8 @@
 
 ## Changed
 
-- A missing, invalid or already existing configuration, a project without a detected language and wrong flags or paths are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
+- A missing, invalid or already existing configuration, a project without a detected language, wrong flags or paths, a denied permission, an elapsed analysis timeout and a missing git repository are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
 - `cdd init` rejects an unknown or out-of-range flag value before it scans the project or asks a question
-
-## Changed
-
 - TypeScript counts `&&=` and `||=` as `logical_operator` instead of reporting a `logical_assignment` doubt; units using those operators can score higher and exceed their ICP limit (#96)
 
 ## Fixed

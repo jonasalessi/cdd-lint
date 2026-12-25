@@ -4,12 +4,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
+	"github.com/jonasalessi/cdd-lint/internal/testenv"
 )
 
 // assertCataloged checks that err is one occurrence of def.
@@ -84,4 +86,59 @@ func TestInitChecksFlagsBeforeTheProject(t *testing.T) {
 			assert.Contains(t, stderr, tt.want)
 		})
 	}
+}
+
+// lock takes every permission from path until the test ends, and skips the
+// test for a user that no permission stops.
+func lock(t *testing.T, path string) {
+	t.Helper()
+	testenv.SkipOnWindows(t, "a file mode does not keep its owner out")
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(path, 0))
+	t.Cleanup(func() { _ = os.Chmod(path, info.Mode().Perm()) })
+	if f, err := os.Open(path); err == nil {
+		_ = f.Close()
+		t.Skip("the test user opens any file")
+	}
+}
+
+func TestPermissionDenied(t *testing.T) {
+	t.Run("configuration", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		lock(t, filepath.Join(dir, "cdd.config.yaml"))
+		assertPermissionDenied(t, dir, "cdd.config.yaml", "check")
+	})
+	t.Run("source file", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)
+		lock(t, filepath.Join(dir, "src", "greeter.ts"))
+		assertPermissionDenied(t, dir, "greeter.ts", "check")
+	})
+	t.Run("report", func(t *testing.T) {
+		dir := t.TempDir()
+		writeTSFixture(t, dir)
+		writeFixtureFile(t, dir, "src/greeter.ts", cleanSource)
+		editConfig(t, dir, "  outputFile: null", `  outputFile: "report.md"`)
+		writeFixtureFile(t, dir, "report.md", "old")
+		lock(t, filepath.Join(dir, "report.md"))
+		assertPermissionDenied(t, dir, "report.md", "check")
+	})
+	t.Run("git hook", func(t *testing.T) {
+		dir := hookRepo(t)
+		writeFixtureFile(t, dir, ".git/hooks/pre-commit", "#!/bin/sh\n")
+		lock(t, defaultHook(dir))
+		assertPermissionDenied(t, dir, "pre-commit", "hook", "git")
+	})
+}
+
+// assertPermissionDenied runs cdd in dir and expects it to name path.
+func assertPermissionDenied(t *testing.T, dir, path string, args ...string) {
+	t.Helper()
+	_, stderr, code := runCdd(t, dir, args...)
+	assert.Equal(t, 1, code)
+	assert.Regexp(t, `cdd: \[E2001\] Permission denied: .*`+regexp.QuoteMeta(path)+"\n", stderr)
+	assert.Contains(t, stderr, "docs/errors.md#e2001\n")
 }

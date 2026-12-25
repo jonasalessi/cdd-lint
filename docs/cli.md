@@ -299,6 +299,9 @@ their violations and say that they are not enforced.
 | `2` | The timeout elapsed. The report printed first covers the files analyzed before it, and the parsed files resolved in the grace that follows it (see `timeout`). |
 | `1` | Usage error, missing configuration file, a configuration that fails validation, or a measured file that cannot be read. |
 
+A failure that you can fix prints a code such as `E1001`, the next step and
+a link to the [error reference](errors.md).
+
 ### cdd hook git
 
 `hook git` writes a block into the repository's `pre-commit` hook that runs

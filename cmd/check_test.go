@@ -506,7 +506,8 @@ func TestCheckTimeoutReportsPartially(t *testing.T) {
 	stdout, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 2, code)
 	assert.Contains(t, stdout, "partial=true")
-	assert.Contains(t, stderr, "timeout")
+	assert.Contains(t, stderr, "cdd: [E2002] Analysis timeout: timeout of 1ns elapsed; ")
+	assert.Contains(t, stderr, "  Hint: Raise `timeout` in the configuration, or check fewer paths.\n")
 }
 
 func TestCheckMissingConfig(t *testing.T) {

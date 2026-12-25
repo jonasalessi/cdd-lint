@@ -267,7 +267,7 @@ func TestInitUnreadableDirectoryFails(t *testing.T) {
 	_, stderr, code := runCdd(t, dir, "init", "--yes")
 
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "detect:")
+	assert.Contains(t, stderr, "cdd: [E2001] Permission denied: detect: ")
 	assert.Contains(t, stderr, "locked")
 	assert.NoFileExists(t, filepath.Join(dir, "cdd.config.yaml"))
 }

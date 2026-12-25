@@ -4,10 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 
 	"github.com/spf13/cobra"
 
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
+	"github.com/jonasalessi/cdd-lint/internal/git"
 	"github.com/jonasalessi/cdd-lint/internal/report"
 )
 
@@ -20,6 +22,22 @@ func printError(stderr io.Writer, err error) {
 		text = known.Text()
 	}
 	fmt.Fprintf(stderr, "cdd: %s\n", report.EscapeControlMultiline(text))
+}
+
+// cataloged gives a failure that any command can run into its entry in the
+// catalog. An error that has one already, or that has none, is returned as
+// it is.
+func cataloged(err error) error {
+	if _, known := errors.AsType[*clierror.Error](err); known {
+		return err
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return clierror.NewPermissionDenied(err)
+	}
+	if errors.Is(err, git.ErrNotRepository) {
+		return clierror.NewNotRepository(err)
+	}
+	return err
 }
 
 // usageError reports flags or arguments that c cannot accept.

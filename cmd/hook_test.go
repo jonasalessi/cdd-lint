@@ -45,7 +45,7 @@ func TestHookGitOutsideARepository(t *testing.T) { // TC-C2
 
 	_, stderr, code := runCdd(t, dir, "hook", "git")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "cdd: not a git repository")
+	assert.Contains(t, stderr, "cdd: [E2003] Not a git repository: ")
 }
 
 func TestHookGitWithoutConfiguration(t *testing.T) { // TC-C3

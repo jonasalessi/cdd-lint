@@ -124,7 +124,7 @@ compose with it as usual.
 The command:
 
 1. Asks `git.Toplevel` and `git.Staged` from the working directory. Outside
-   a repository: `cdd: not a git repository`, exit 1.
+   a repository: `cdd: [E2003] Not a git repository: <reason>`, exit 1.
 2. Resolves every staged name against the top level, keeps the ones under
    the configuration's directory, and turns them into slash-separated paths
    relative to that directory. A staged file elsewhere in the repository is
@@ -207,7 +207,7 @@ for a parent. `cdd hook git` takes no positional arguments and one flag,
 
 1. Locates the repository with `git.Toplevel` and the hook with
    `git.HooksDir` from the working directory. Outside a repository:
-   `cdd: not a git repository`, exit 1.
+   `cdd: [E2003] Not a git repository: <reason>`, exit 1.
 2. Resolves `--config` from the working directory and requires the file to
    exist: `cdd: [E1001] Configuration file not found: <path>`, exit 1. A
    hook that blocks every commit with a missing configuration is worse than

@@ -78,7 +78,7 @@ with `writeTSFixture`-style helpers, and stages what it needs.
 - **TC-S1** `--staged` with a positional path exits 1 with
   `--staged takes no paths` on stderr; nothing is analyzed.
 - **TC-S2** `--staged` outside a repository exits 1 with
-  `cdd: not a git repository`.
+  `cdd: [E2003] Not a git repository`.
 - **TC-S3** Clean index: exit 0, empty stdout, empty stderr.
 - **TC-S4** Only `README.md` staged: exit 0, empty stdout (no `PASS` line).
 - **TC-S5** A file within its limit staged: exit 0, the console report
@@ -141,7 +141,7 @@ with `writeTSFixture`-style helpers, and stages what it needs.
 
 - **TC-C1** `cdd hook` prints help and exits 0.
 - **TC-C2** `cdd hook git` outside a repository: exit 1, stderr
-  `cdd: not a git repository`.
+  `cdd: [E2003] Not a git repository`.
 - **TC-C3** `cdd hook git` without a configuration file: exit 1, stderr
   `cdd: [E1001] Configuration file not found: cdd.config.yaml`, no hook
   written.
