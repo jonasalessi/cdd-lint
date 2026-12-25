@@ -161,6 +161,35 @@ func TestInterviewAcceptingEveryPageKeepsPrefilledChoices(t *testing.T) {
 	assert.Equal(t, 30, a.Limit)
 }
 
+// TC-M4, TC-M5
+func TestInterviewAcceptingEveryPageKeepsTheLegacyMode(t *testing.T) {
+	tests := map[string]struct {
+		given, want string
+	}{
+		"no mode given takes the default": {given: "", want: config.ModeStrictOnNewOnly},
+		"strict_all given is kept":        {given: config.ModeStrictAll, want: config.ModeStrictAll},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			iv := newInterview(initcmd.Answers{
+				Languages:   []config.Language{langAlpha},
+				ProjectType: config.ProjectLegacy,
+				LegacyMode:  tt.given,
+				Items:       []config.ItemID{config.ItemLoop},
+			}, testSpecs())
+			enterOnEveryPage := strings.NewReader(strings.Repeat("\r", 20))
+
+			err := iv.form(detect.Detected{}, testSpecs()).
+				WithInput(enterOnEveryPage).WithOutput(io.Discard).WithTimeout(10 * time.Second).Run()
+
+			require.NoError(t, err)
+			a, err := iv.result()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, a.LegacyMode)
+		})
+	}
+}
+
 func TestInterviewResultReadsTheRawInputs(t *testing.T) {
 	iv := newInterview(initcmd.Answers{Packages: []string{"stale"}}, testSpecs())
 	iv.answers.Languages = []config.Language{langAlpha, langBeta}
@@ -375,6 +404,7 @@ func TestInterviewAccessibleGreenfieldSkipsInapplicablePages(t *testing.T) {
 	assert.True(t, a.DefaultExcludes)
 }
 
+// TC-M3
 func TestInterviewAccessibleLegacyAsksEnforcementMode(t *testing.T) {
 	iv := newInterview(initcmd.Answers{
 		Languages:       []config.Language{langAlpha},
@@ -382,7 +412,7 @@ func TestInterviewAccessibleLegacyAsksEnforcementMode(t *testing.T) {
 		DefaultExcludes: true,
 	}, testSpecs())
 
-	a, out := runAccessibleDumb(t, iv, "0\n2\n3\n30\n0\n\nn\n")
+	a, out := runAccessibleDumb(t, iv, "0\n2\n4\n30\n0\n\nn\n")
 
 	assert.NotContains(t, out, "\x1b", "dumb terminal output must not contain ANSI escapes")
 	assert.Equal(t, []string{
@@ -398,6 +428,19 @@ func TestInterviewAccessibleLegacyAsksEnforcementMode(t *testing.T) {
 	assert.Equal(t, config.ModeMeasureOnly, a.LegacyMode)
 	assert.Equal(t, 30, a.Limit)
 	assert.False(t, a.DefaultExcludes)
+}
+
+// TC-M2
+func TestInterviewAccessibleLegacyOffersStrictAll(t *testing.T) {
+	iv := newInterview(initcmd.Answers{
+		Languages: []config.Language{langAlpha},
+		Items:     []config.ItemID{config.ItemLoop},
+	}, testSpecs())
+
+	a, out := runAccessibleDumb(t, iv, "0\n2\n1\n\n0\n\ny\n")
+
+	assert.Contains(t, out, "strict_all: every unit must comply")
+	assert.Equal(t, config.ModeStrictAll, a.LegacyMode)
 }
 
 func TestInterviewAccessibleChangingLanguagesUpdatesPages(t *testing.T) {
