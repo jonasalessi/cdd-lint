@@ -11,9 +11,9 @@ Root: `/projects/shop`
 Items:
 
 - `CheckoutService` — conditional_branch 4×1=4, logical_operator 1×1=1, optional_chaining 3×0=0, contextual_coupling 2×2=4
-  - src/checkout.ts:14:5-14:9 conditional_branch +1
-  - src/checkout.ts:15:9-15:13 contextual_coupling +2
-  - src/checkout.extra.ts:3:3-3:7 conditional_branch +1
+  - `src/checkout.ts:14:5-14:9 conditional_branch +1`
+  - `src/checkout.ts:15:9-15:13 contextual_coupling +2`
+  - `src/checkout.extra.ts:3:3-3:7 conditional_branch +1`
 
 ## At limit
 
@@ -39,12 +39,12 @@ Items:
 
 ## Uncovered
 
-- not_covered: typescript decorator count=2 example=src/checkout.ts:11
-- doubt: typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"
+- not_covered: `typescript decorator count=2 example=src/checkout.ts:11`
+- doubt: `typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"`
 
 Warnings in `src/checkout.ts`:
 
-- unsupported syntax at 42:7, unit skipped
+- `unsupported syntax at 42:7, unit skipped`
 
 ## Summary
 

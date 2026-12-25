@@ -59,7 +59,7 @@ func markdownUnit(p *printer, r record) {
 func markdownBreakdown(p *printer, u Unit) {
 	p.printf("- %s — %s\n", markdownCodeSpan(escapeCell(u.Name)), breakdownText(u.Items))
 	for _, o := range u.constructs() {
-		p.printf("  - %s\n", occurrenceText(o))
+		p.printf("  - %s\n", markdownCodeSpan(occurrenceText(o)))
 	}
 }
 
@@ -83,7 +83,7 @@ func markdownUncovered(p *printer, list []Uncovered) {
 	}
 	p.printf("\n## Uncovered\n\n")
 	for _, u := range list {
-		p.printf("- %s: %s\n", u.Reason, uncoveredText(u))
+		p.printf("- %s: %s\n", u.Reason, markdownCodeSpan(uncoveredText(u)))
 	}
 }
 
@@ -95,14 +95,15 @@ func markdownFileWarnings(p *printer, files []File) {
 }
 
 // markdownWarnings writes heading followed by one bullet per warning, and
-// nothing at all when there is no warning.
+// nothing at all when there is no warning. A warning quotes project paths, so
+// it is fenced whole.
 func markdownWarnings(p *printer, heading string, warnings []string) {
 	if len(warnings) == 0 {
 		return
 	}
 	p.printf("%s\n", heading)
 	for _, warning := range warnings {
-		p.printf("- %s\n", warning)
+		p.printf("- %s\n", markdownCodeSpan(warning))
 	}
 }
 
