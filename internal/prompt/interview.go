@@ -28,6 +28,7 @@ func (p page) isHidden() bool {
 // form is done.
 type interview struct {
 	answers    initcmd.Answers
+	askedMode  string
 	limitRaw   string
 	selections map[config.Language]*[]config.ItemID
 	pkgRaws    map[config.Language]*string
@@ -40,6 +41,7 @@ func newInterview(defaults initcmd.Answers, specs []config.LanguageSpec) *interv
 	a := withFormDefaults(defaults)
 	iv := &interview{
 		answers:    a,
+		askedMode:  defaults.LegacyMode,
 		limitRaw:   limitText(a.Limit),
 		selections: make(map[config.Language]*[]config.ItemID, len(specs)),
 		pkgRaws:    make(map[config.Language]*string, len(specs)),
@@ -139,10 +141,15 @@ func languagePage(lang config.Language, langs *lockedValue[[]config.Language], g
 }
 
 // result reads the raw inputs back into the answers: the limit, and the
-// items and packages of the selected languages only. The flat package list
-// is dropped, since every language now carries its own.
+// items and packages of the selected languages only. When the enforcement-mode
+// page is hidden, LegacyMode reverts to the value passed into the interview
+// so the form's synthetic default never looks like a user-supplied flag. The
+// flat package list is dropped, since every language now carries its own.
 func (iv *interview) result() (initcmd.Answers, error) {
 	a := iv.answers
+	if hideLegacyMode(a.ProjectType) {
+		a.LegacyMode = iv.askedMode
+	}
 	var err error
 	if a.Limit, err = parsedLimit(iv.limitRaw); err != nil {
 		return a, err

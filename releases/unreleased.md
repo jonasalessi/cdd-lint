@@ -8,3 +8,4 @@
 - `cdd init` no longer continuously redraws idle prompts that are taller than the terminal (#93)
 - `cdd init` shows all languages (with detected ones visible) and complete wrapped item descriptions on multi-select pages (#94)
 - `cdd init` queries the terminal background and renders unselected options in dark gray on light terminals instead of light gray (#102)
+- Interactive `cdd init` no longer warns about `strict_on_new_only` when a greenfield project keeps the default settings (#99)
