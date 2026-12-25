@@ -52,8 +52,7 @@ func runCdd(t *testing.T, dir string, args ...string) (stdout, stderr string, co
 	root.SetIn(strings.NewReader(""))
 	root.SetOut(&outBuf)
 	root.SetErr(&errBuf)
-	root.SetArgs(args)
-	code = execute(root, &errBuf)
+	code = execute(root, args, &errBuf)
 	return outBuf.String(), errBuf.String(), code
 }
 

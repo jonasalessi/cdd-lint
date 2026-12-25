@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
@@ -50,16 +52,34 @@ func usageError(c *cobra.Command, err error) error {
 // ran for, so a reader of the report always finds a document. The console
 // format has none, since stderr already shows the message, and a command
 // without the flag writes nothing.
-func writeFailureDocument(ran *cobra.Command, err error) error {
-	flag := ran.Flags().Lookup(formatFlag)
-	if flag == nil {
+func writeFailureDocument(ran *cobra.Command, args []string, err error) error {
+	if ran.Flags().Lookup(formatFlag) == nil {
 		return nil
 	}
-	format := flag.Value.String()
+	format := askedFormat(ran.Flags(), args)
 	if format == config.FormatConsole || !config.IsReporterFormat(format) {
 		return nil
 	}
 	return report.WriteFailure(ran.OutOrStdout(), format, failureOf(err))
+}
+
+// askedFormat is the last value of --format in args. The flag itself does
+// not hold it when an unusable flag came first, since the command stops
+// reading there. This reads on past every such flag.
+func askedFormat(flags *pflag.FlagSet, args []string) string {
+	format := ""
+	flags.ParseErrorsAllowlist.UnknownFlags = true
+	err := flags.ParseAll(args, func(f *pflag.Flag, value string) error {
+		if f.Name == formatFlag {
+			format = value
+		}
+		return nil
+	})
+	if bad, ok := errors.AsType[*pflag.InvalidSyntaxError](err); ok {
+		rest := slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == bad.GetSpecifiedFlag() })
+		return askedFormat(flags, rest)
+	}
+	return format
 }
 
 // failureOf is the document of err.

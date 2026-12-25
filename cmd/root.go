@@ -45,10 +45,11 @@ to measure it.`,
 // Execute runs the command tree with os.Args. Errors go to stderr and turn
 // into exit code 1; success returns 0.
 func Execute() int {
-	return execute(newRootCmd(), os.Stderr)
+	return execute(newRootCmd(), os.Args[1:], os.Stderr)
 }
 
-func execute(c *cobra.Command, stderr io.Writer) int {
+func execute(c *cobra.Command, args []string, stderr io.Writer) int {
+	c.SetArgs(args)
 	ran, err := c.ExecuteC()
 	if err == nil {
 		return 0
@@ -57,7 +58,7 @@ func execute(c *cobra.Command, stderr io.Writer) int {
 		return ec.code
 	}
 	err = cataloged(err)
-	if docErr := writeFailureDocument(ran, err); docErr != nil {
+	if docErr := writeFailureDocument(ran, args, err); docErr != nil {
 		printError(stderr, docErr)
 	}
 	printError(stderr, err)

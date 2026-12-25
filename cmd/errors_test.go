@@ -185,6 +185,42 @@ func TestFailedCheckFollowsTheFormat(t *testing.T) {
 	})
 }
 
+// TestFailedCheckFindsTheFormatAfterABadFlag covers the flags that stop the
+// command before it reads --format.
+func TestFailedCheckFindsTheFormatAfterABadFlag(t *testing.T) {
+	tests := map[string]struct {
+		args     []string
+		document bool
+	}{
+		"unknown flag":              {[]string{"--nope", "--format", "json"}, true},
+		"unknown flag with a value": {[]string{"--nope", "x", "--format=json"}, true},
+		"unknown shorthand":         {[]string{"-z", "--format", "json"}, true},
+		"value of the wrong type":   {[]string{"--all=maybe", "--format", "json"}, true},
+		"bad syntax":                {[]string{"---x", "--format", "json"}, true},
+		"last format":               {[]string{"--format", "xml", "--nope", "--format", "json"}, true},
+		"console":                   {[]string{"--nope", "--format", "console"}, false},
+		"unknown format":            {[]string{"--nope", "--format", "yaml"}, false},
+		"format without a value":    {[]string{"--nope", "--format"}, false},
+		"path after the terminator": {[]string{"--nope", "--", "--format", "json"}, false},
+		"value of another flag":     {[]string{"--nope", "--config", "--format", "json"}, false},
+		"no format":                 {[]string{"--nope"}, false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr, code := runCdd(t, t.TempDir(), append([]string{"check"}, tt.args...)...)
+			assert.Equal(t, 1, code)
+			assert.Contains(t, stderr, "cdd: [E1003] Invalid usage: ")
+			if !tt.document {
+				assert.Empty(t, stdout)
+				return
+			}
+			var doc map[string]report.Failure
+			require.NoError(t, json.Unmarshal([]byte(stdout), &doc))
+			assert.Equal(t, "E1003", doc["error"].Code)
+		})
+	}
+}
+
 func TestFailedCheckOutsideTheCatalogHasOnlyAMessage(t *testing.T) {
 	dir := t.TempDir()
 	writeTSFixture(t, dir)

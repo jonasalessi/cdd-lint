@@ -24,8 +24,7 @@ func run(t *testing.T, args ...string) (string, string, int) {
 	root := newRootCmd()
 	root.SetOut(&stdout)
 	root.SetErr(&stdout)
-	root.SetArgs(args)
-	code := execute(root, &stderr)
+	code := execute(root, args, &stderr)
 	return stdout.String(), stderr.String(), code
 }
 
@@ -112,7 +111,7 @@ func TestExitCodeErrorPassesItsCodeThroughSilently(t *testing.T) {
 	c.SetOut(io.Discard)
 	c.SetErr(io.Discard)
 	var stderr bytes.Buffer
-	assert.Equal(t, 130, execute(c, &stderr))
+	assert.Equal(t, 130, execute(c, []string{}, &stderr))
 	assert.Empty(t, stderr.String(), "the ctrl-c convention prints nothing")
 }
 
@@ -135,7 +134,7 @@ func TestExecuteEscapesControlCharactersInMultilineErrors(t *testing.T) {
 	c.SetErr(io.Discard)
 
 	var stderr bytes.Buffer
-	assert.Equal(t, 1, execute(c, &stderr))
+	assert.Equal(t, 1, execute(c, []string{}, &stderr))
 	assert.Equal(t, "cdd: line 1 \\x1b[31mRED\\x1b[0m\nline 2\\rbad\n", stderr.String())
 }
 
@@ -146,10 +145,9 @@ func TestExecutePrintsTheHintOfACatalogedError(t *testing.T) {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	c.SetArgs([]string{})
 
 	var stderr bytes.Buffer
-	assert.Equal(t, 1, execute(c, &stderr))
+	assert.Equal(t, 1, execute(c, []string{}, &stderr))
 	assert.Equal(t, "cdd: [E1001] Configuration file not found: bad\\x1b[31m.yaml\n"+
 		"\n"+
 		"  Hint: Run `cdd init` to create one, or pass `--config <path>`.\n"+
