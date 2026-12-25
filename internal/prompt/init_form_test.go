@@ -108,6 +108,23 @@ func TestItemOptionsListTheSupportedItems(t *testing.T) {
 	assert.Equal(t, config.ItemLoop, options[2].Value)
 }
 
+// TC-M1
+func TestLegacyModeOptionsListEveryMode(t *testing.T) {
+	options := legacyModeOptions()
+	labels := make([]string, len(options))
+	modes := make([]string, len(options))
+	for i, o := range options {
+		labels[i], modes[i] = o.Key, o.Value
+	}
+	assert.Equal(t, config.LegacyModes(), modes)
+	assert.Equal(t, []string{
+		"strict_all: every unit must comply",
+		"strict_on_new_only: existing files are measured only, new files must comply",
+		"boy_scout: modified files must not raise their baseline ICP (baseline not yet supported)",
+		"measure_only: report only, never blocks CI",
+	}, labels)
+}
+
 // TestKeyMapArrowKeys pins the arrow keys the interview adds on top of huh's
 // defaults, which already move the cursor of a select and a multi-select.
 func TestKeyMapArrowKeys(t *testing.T) {

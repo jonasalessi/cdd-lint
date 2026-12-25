@@ -236,6 +236,17 @@ func TestInitMeasureOnlyDisablesCI(t *testing.T) {
 	assert.Equal(t, "measure_only", cfg.Enforcement.LegacyMode)
 }
 
+// TC-M6
+func TestInitLegacyStrictAllBlocksCI(t *testing.T) {
+	dir := t.TempDir()
+	writeGoFixture(t, dir)
+	_, stderr, code := runCdd(t, dir, "init", "--yes", "--project-type", "legacy", "--legacy-mode", "strict_all")
+	require.Equal(t, 0, code, "stderr: %s", stderr)
+	cfg := loadConfig(t, dir)
+	assert.True(t, cfg.Enforcement.BlockOnCI)
+	assert.Equal(t, "strict_all", cfg.Enforcement.LegacyMode)
+}
+
 func TestInitNoLanguagesFails(t *testing.T) {
 	dir := t.TempDir()
 	_, stderr, code := runCdd(t, dir, "init", "--yes")

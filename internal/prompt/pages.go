@@ -55,13 +55,7 @@ func projectTypeGroup(projectType *lockedValue[string]) *huh.Group {
 func legacyModeGroup(a *initcmd.Answers) *huh.Group {
 	return huh.NewGroup(huh.NewSelect[string]().
 		Title(sectionTitle("Enforcement mode")).
-		Options(
-			huh.NewOption(config.ModeStrictOnNewOnly+": existing files are measured only, new files must comply",
-				config.ModeStrictOnNewOnly),
-			huh.NewOption(config.ModeBoyScout+": modified files must not raise their baseline ICP (baseline not yet supported)",
-				config.ModeBoyScout),
-			huh.NewOption(config.ModeMeasureOnly+": report only, never blocks CI", config.ModeMeasureOnly),
-		).
+		Options(legacyModeOptions()...).
 		Value(&a.LegacyMode))
 }
 

@@ -165,7 +165,7 @@ cdd init --yes \
 | --- | --- |
 | `--languages` | Languages to configure: `go`, `java`, `kotlin`, `typescript`. |
 | `--project-type` | `greenfield` or `legacy`. |
-| `--legacy-mode` | Enforcement mode, legacy projects only. |
+| `--legacy-mode` | Enforcement mode, legacy projects only: `strict_all`, `strict_on_new_only` (default), `boy_scout` or `measure_only`. |
 | `--limit` | ICP limit for every language. `0` takes the default of the project type: 7 for greenfield, 25 for legacy. |
 | `--items` | Item ids to count in place of the template items. Each language keeps the ids that it supports; a language left with no item is an error. |
 | `--points id=N` | Points of one selected item, a whole number of 0 or more. Repeat the flag, or separate the pairs with commas. |

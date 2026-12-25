@@ -52,3 +52,21 @@ func itemOptionsFor(spec config.LanguageSpec, selected []config.ItemID) []huh.Op
 	}
 	return out
 }
+
+// legacyModeRules says in one line what each enforcement mode does.
+var legacyModeRules = map[string]string{
+	config.ModeStrictAll:       "every unit must comply",
+	config.ModeStrictOnNewOnly: "existing files are measured only, new files must comply",
+	config.ModeBoyScout:        "modified files must not raise their baseline ICP (baseline not yet supported)",
+	config.ModeMeasureOnly:     "report only, never blocks CI",
+}
+
+// legacyModeOptions lists every enforcement mode, each with its rule.
+func legacyModeOptions() []huh.Option[string] {
+	modes := config.LegacyModes()
+	out := make([]huh.Option[string], 0, len(modes))
+	for _, mode := range modes {
+		out = append(out, huh.NewOption(mode+": "+legacyModeRules[mode], mode))
+	}
+	return out
+}
