@@ -50,6 +50,20 @@ func parseMode(full bool) parser.Mode {
 	return parser.SkipObjectResolution
 }
 
+// isGeneratedHeader reports whether head holds a valid Go package clause
+// preceded by the standard generated-file comment.
+func isGeneratedHeader(path string, head []byte) bool {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(
+		fset, path, head,
+		parser.ParseComments|parser.PackageClauseOnly|parser.SkipObjectResolution,
+	)
+	if err != nil {
+		return false
+	}
+	return ast.IsGenerated(file)
+}
+
 // syntaxWarning names the position of the first error go/parser reported,
 // falling back to 1:1 when the error carries no position.
 func syntaxWarning(err error) string {

@@ -269,8 +269,10 @@ contract that editor plugins read;
 
 The run reads only regular files of at most 16 MiB, also through a
 symlink. A configuration file or a measured file that is a directory, a
-device, a named pipe or larger is an error. Any other such file, such as
-an excluded file or a `go.mod`, is passed over.
+device, a named pipe or larger is an error, except that a generated Go
+regular file larger than 16 MiB is passed over without reading its
+declarations. Any other such file, such as an excluded file or a
+`go.mod`, is passed over.
 
 | Argument or flag | What it does |
 | --- | --- |

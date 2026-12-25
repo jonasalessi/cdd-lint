@@ -3,6 +3,7 @@ package analyze
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -11,6 +12,10 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
+
+// oversizedHeadSize is the maximum prefix read from an oversized file to let
+// an OversizedSkipper decide whether the run passes over it.
+const oversizedHeadSize = 64 << 10
 
 // collectJob is one file to collect, fully or for its declarations only.
 type collectJob struct {
@@ -85,12 +90,13 @@ func mergeFacts(into, more map[string]collected) {
 }
 
 // collectFile reads one file and collects it with the worker's analyzer. A
-// file the run does not measure and cannot read or collect adds nothing to
-// the project table instead of failing the run.
+// file the run does not measure and cannot read or collect, or an oversized
+// file whose analyzer recognizes it as skipped from its prefix, adds nothing
+// to the project table instead of failing the run.
 func collectFile(root string) jobFunc[collectJob, collected] {
 	return func(ctx context.Context, analyzers *analyzerSet, job collectJob) (collected, error) {
 		facts, err := readAndCollect(ctx, analyzers, root, job)
-		if err != nil && !job.measured && !stoppedEarly(err) {
+		if err != nil && job.canSkip(analyzers.get(job.lang), root, err) {
 			return collected{collectJob: job, facts: Facts{Path: job.path}}, nil
 		}
 		if err != nil {
@@ -99,6 +105,32 @@ func collectFile(root string) jobFunc[collectJob, collected] {
 		facts.Path = job.path
 		return collected{collectJob: job, facts: facts}, nil
 	}
+}
+
+// canSkip reports whether a failed collect of job is passed over instead of
+// failing the run.
+func (job collectJob) canSkip(a Analyzer, root string, err error) bool {
+	if !job.measured && !stoppedEarly(err) {
+		return true
+	}
+	return job.skipOversized(a, root, err)
+}
+
+// skipOversized reports whether err is ErrTooLarge and a recognizes the file
+// as skipped from a bounded prefix of the regular file on disk.
+func (job collectJob) skipOversized(a Analyzer, root string, err error) bool {
+	if !errors.Is(err, regularfile.ErrTooLarge) {
+		return false
+	}
+	skipper, ok := a.(OversizedSkipper)
+	if !ok {
+		return false
+	}
+	head, readErr := regularfile.ReadPrefix(filepath.Join(root, filepath.FromSlash(job.path)), oversizedHeadSize)
+	if readErr != nil {
+		return false
+	}
+	return skipper.SkipOversized(job.path, head)
 }
 
 // readAndCollect reads one file and runs the worker's Collect on it.

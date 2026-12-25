@@ -423,8 +423,11 @@ The doubts are those of Java.
 
 The analyzer reads `.go` files with `go/parser` from the standard library,
 so it needs no cgo. The template unit is `type`. A generated file, with
-the `// Code generated … DO NOT EDIT.` line, has no units and no warning,
-but its declarations are part of the project.
+the `// Code generated … DO NOT EDIT.` line before `package`, has no units
+and no warning; its declarations are part of the project when the file is
+at most 16 MiB, while a larger generated regular file is passed over
+without reading its declarations. Non-regular files and non-generated
+measured files larger than 16 MiB remain errors.
 
 ### Units
 
