@@ -24,12 +24,12 @@ Items:
 
 ## Uncovered
 
-- not_covered: typescript decorator count=2 example=src/checkout.ts:11
-- doubt: typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"
+- not_covered: `typescript decorator count=2 example=src/checkout.ts:11`
+- doubt: `typescript logical_assignment count=1 example=src/money.ts:4 question="Is &&= a logical operator?"`
 
 Warnings in `src/checkout.ts`:
 
-- unsupported syntax at 42:7, unit skipped
+- `unsupported syntax at 42:7, unit skipped`
 
 ## Summary
 
