@@ -418,6 +418,39 @@ func TestFileParseErrorDistinguishesCallerAndFileBudgets(t *testing.T) {
 	require.ErrorIs(t, fileParseError(t.Context(), treesitter.ParseBudget, otherErr), otherErr)
 }
 
+func TestGapScannerAndMultiRoundReparse(t *testing.T) {
+	assert.False(t, (&gapScanner{gap: []byte(";\n")}).valid())
+	assert.False(t, (&gapScanner{gap: []byte("/* unclosed\n")}).valid())
+	assert.False(t, (&gapScanner{gap: []byte("   ")}).valid())
+	assert.True(t, (&gapScanner{gap: []byte(" /* a\nb */ // c\n ")}).valid())
+	assert.Empty(t, appendGapIfValid(nil, []byte(";\n"), 0, 2))
+	assert.Empty(t, appendGapIfValid(nil, []byte("\n"), 1, 1))
+
+	g := sharedGrammars().plain
+	parser := ts.NewParser()
+	t.Cleanup(parser.Close)
+	require.NoError(t, parser.SetLanguage(g.lang))
+
+	src := []byte("export\ndefault class A {}\nexport\ndefault class B {}\n")
+	first := parser.Parse([]byte("export\ndefault class A {}\n"), nil)
+	t.Cleanup(first.Close)
+
+	calls := 0
+	tree, err := reparseExportNewlines(g, first, src, func(patched []byte) (*ts.Tree, error) {
+		calls++
+		if calls == 1 {
+			partial := []byte("export default class A {}\nexport\ndefault class B {}\n")
+			return parser.Parse(partial, nil), nil
+		}
+		return parser.Parse(patched, nil), nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 2, calls)
+	require.NotNil(t, tree)
+	t.Cleanup(tree.Close)
+	assert.False(t, tree.RootNode().HasError())
+}
+
 func spansOf(u analyze.UnitReport, item config.ItemID) [][4]int {
 	occs := occurrencesOf(u, item)
 	out := make([][4]int, len(occs))
