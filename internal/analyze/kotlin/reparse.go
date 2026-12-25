@@ -8,43 +8,81 @@ import (
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 )
 
-// The pinned grammar rejects a class body that holds a member and closes on
-// the same line, `class R { val x = 1 }`, yet accepts `class R { val x = 1;}`.
-// Putting a semicolon in place of the space before the brace keeps every
-// byte offset, so the positions of the patched source are those of the
-// file.
+// The pinned grammar rejects two valid Kotlin forms: a class body that holds
+// a member and closes on the same line (`class R { val x = 1 }`), and a block
+// comment immediately before a declaration or statement on the same line after
+// a line break (`/** doc */ val x = 1`). Blanking balanced block comments with
+// spaces (preserving `\n` and `\r`) and putting a semicolon in place of the
+// space before a closing brace keeps every byte offset, so the positions of
+// the patched source are those of the file.
 
-// maxReparses bounds how many patched parses one file gets. Each round
-// patches the bodies the previous parse rejected, since a body that fails
-// can hide the ones after it.
+// maxReparses bounds how many close-body patched parses one file gets. Each
+// round patches the bodies the previous parse rejected, since a body that
+// fails can hide the ones after it.
 const maxReparses = 4
 
 // parseFunc parses one source.
 type parseFunc func(src []byte) (*ts.Tree, error)
 
+// reparsing holds the invariant inputs of one patched-reparse attempt.
+type reparsing struct {
+	g     *grammar
+	first *ts.Tree
+	parse parseFunc
+}
+
 // reparsePatched parses patched copies of src while the parse has an
-// error, starting from first. It returns the first tree without an error
-// and the source it parsed, or nil when no patch gets there; first stays
-// the caller's.
+// error, starting from first. It tries closing one-line bodies first so
+// comments stay intact when only a one-line body failed; if errors remain it
+// blanks balanced block comments and retries. It returns the first tree
+// without an error and the source it parsed, or nil when no patch gets there;
+// first stays the caller's.
 func reparsePatched(g *grammar, first *ts.Tree, src []byte, parse parseFunc) (*ts.Tree, []byte) {
-	tree := first
+	return reparsing{g: g, first: first, parse: parse}.run(src)
+}
+
+func (r reparsing) run(src []byte) (*ts.Tree, []byte) {
+	tree, patched, stopped := r.closeBodies(r.first, src)
+	if stopped || tree != nil {
+		return tree, patched
+	}
+	blanked, ok := blankBlockComments(src)
+	if !ok {
+		return nil, nil
+	}
+	tree, err := r.parse(blanked)
+	if err != nil {
+		return nil, nil
+	}
+	if !tree.RootNode().HasError() {
+		return tree, blanked
+	}
+	tree, patched, _ = r.closeBodies(tree, blanked)
+	return tree, patched
+}
+
+// closeBodies applies closeBodies up to maxReparses times starting from
+// start, closing every intermediate tree (including start when
+// start != r.first). stopped is true when parse itself returned an error.
+func (r reparsing) closeBodies(start *ts.Tree, src []byte) (tree *ts.Tree, patched []byte, stopped bool) {
+	tree = start
 	for range maxReparses {
-		patched, ok := closeBodies(g, tree.RootNode(), src)
+		nextSrc, ok := closeBodies(r.g, tree.RootNode(), src)
 		if !ok {
 			break
 		}
-		next, err := parse(patched)
-		release(tree, first)
+		next, err := r.parse(nextSrc)
+		release(tree, r.first)
 		if err != nil {
-			return nil, nil
+			return nil, nil, true
 		}
-		tree, src = next, patched
+		tree, src = next, nextSrc
 		if !tree.RootNode().HasError() {
-			return tree, src
+			return tree, src, false
 		}
 	}
-	release(tree, first)
-	return nil, nil
+	release(tree, r.first)
+	return nil, nil, false
 }
 
 // release closes a tree of a patched parse, never the first one.

@@ -400,10 +400,12 @@ The doubts are those of Java.
 ### Known limitations
 
 - The tree-sitter grammar rejects a class body whose last member ends on
-  the line of its closing brace (`class A { val x = 1 }`). The analyzer
-  then reads a copy of the file with `;` in place of the space before
-  that brace, which keeps every position, and uses it only when it
-  parses.
+  the line of its closing brace (`class A { val x = 1 }`), and a block
+  comment immediately before a declaration, statement or closing brace on
+  the same line after a line break (`/** doc */ val x = 1`). The analyzer
+  then reads a copy of the file with balanced block comments replaced by
+  spaces (preserving line breaks) and `;` in place of the space before
+  that brace, which keeps every position, and uses it only when it parses.
 - The grammar also rejects a call to a function named after a soft
   keyword (`open(x)`) and a guard in a `when` arm (`is String if c ->`).
   Such a file gets a `syntax error` warning, at its first error, and no
