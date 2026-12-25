@@ -12,3 +12,4 @@
 - Kotlin files with a block or KDoc comment on the same line before a declaration, statement or closing brace are measured instead of failing with a `syntax error` warning (#91)
 - Kotlin files with five or more one-line class or enum bodies are measured instead of skipped with a `syntax error` warning (#100)
 - Comments inside TypeScript, Java and Kotlin constructs (such as between `else` and `if`, after `extends`, or inside imports, modifiers and argument lists) no longer change ICP scores, unit locations or sightings (#106)
+- TypeScript files with a line break between `export` and `default` (or a following declaration) are measured instead of failing with a `syntax error` warning (#95)

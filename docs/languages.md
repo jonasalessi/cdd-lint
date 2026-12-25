@@ -229,6 +229,10 @@ similar) that resolves to no file is not a doubt.
   coupling.
 - A namespace is a project value: a member of it (`API.User`) is not
   resolved.
+- The pinned `tree-sitter-typescript` grammar rejects a line break after
+  `export` (such as `export` followed by `default` on the next line). The
+  analyzer reparses a space-bridged copy of the file and restores the
+  original positions when it parses cleanly.
 
 ## Java
 
