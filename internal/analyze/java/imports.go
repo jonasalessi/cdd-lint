@@ -8,8 +8,7 @@ import (
 )
 
 // readImport reads one import statement. The grammar spells `static` as an
-// anonymous token and `.*` as an asterisk beside the path, so a static
-// import is the one whose path is not the second child.
+// anonymous token and `.*` as an asterisk beside the path.
 func readImport(g *grammar, n *ts.Node, src []byte) jvm.Import {
 	name := importName(g, n)
 	imp := jvm.Import{
@@ -36,8 +35,12 @@ func importName(g *grammar, n *ts.Node) *ts.Node {
 // isStatic reports whether the import carries the `static` keyword: an
 // anonymous token between `import` and the path.
 func isStatic(n *ts.Node) bool {
-	second := n.Child(1)
-	return second != nil && !second.IsNamed() && second.Kind() == keywordStatic
+	for child := range treesitter.Children(n) {
+		if !child.IsNamed() && !child.IsExtra() && child.Kind() == keywordStatic {
+			return true
+		}
+	}
+	return false
 }
 
 // keywordStatic is the modifier of a static import.

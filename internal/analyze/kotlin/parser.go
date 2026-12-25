@@ -69,8 +69,6 @@ const (
 	kindFinallyBlock
 	kindThrowExpression
 	kindIdentifier
-	kindLineComment
-	kindBlockComment
 	kindCount
 )
 
@@ -127,8 +125,6 @@ var kindNames = [kindCount]string{
 	kindFinallyBlock:             "finally_block",
 	kindThrowExpression:          "throw_expression",
 	kindIdentifier:               "identifier",
-	kindLineComment:              "line_comment",
-	kindBlockComment:             "block_comment",
 }
 
 // Grammar field names the analyzer navigates by. The grammar has no
@@ -240,24 +236,6 @@ func (g *grammar) childOfKind(n *ts.Node, k kind) *ts.Node {
 		}
 	}
 	return nil
-}
-
-// isComment reports whether n is a comment of either form.
-func (g *grammar) isComment(n *ts.Node) bool {
-	k := g.kindOf(n)
-	return k == kindLineComment || k == kindBlockComment
-}
-
-// code returns the named children of n that are not comments.
-func (g *grammar) code(n *ts.Node) []ts.Node {
-	var out []ts.Node
-	for _, child := range treesitter.NamedChildren(n) {
-		c := child
-		if !g.isComment(&c) {
-			out = append(out, c)
-		}
-	}
-	return out
 }
 
 // hasToken reports whether one of n's direct children is the anonymous

@@ -32,6 +32,12 @@ func TestTypeUnitIsReportedAtItsKeyword(t *testing.T) {
 	assert.Equal(t, []int{3, 8}, []int{u.Line, u.Col})
 }
 
+func TestCommentAfterPackageAndBetweenModifiersAndClass(t *testing.T) {
+	u := unitNamed(t, measure(t, "package /* c */ com.acme;\npublic /* c */ class A {}\n"), "A")
+	assert.Equal(t, analyze.UnitKey{Scope: "com.acme", Name: "A"}, u.Key)
+	assert.Equal(t, []int{2, 16}, []int{u.Line, u.Col})
+}
+
 func TestNestedAndAnonymousTypesBillToTheOuterType(t *testing.T) {
 	res := measure(t, "class Outer {\n static class Inner { void f(boolean a) { if (a) { } } }\n"+
 		" Runnable r() { return new Runnable() { public void run() { if (true) { } } }; }\n}\n")

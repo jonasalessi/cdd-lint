@@ -82,3 +82,11 @@ func TestSyntaxErrorGivesAWarningAndNoUnits(t *testing.T) {
 	assert.Empty(t, r.result.Files[0].Units)
 	assert.NotEmpty(t, r.result.Files[0].Warnings)
 }
+
+func TestTopLevelHTMLCommentMakesNoOutsideTypesUnit(t *testing.T) {
+	r := measure(t, config.UnitType, map[string]string{
+		"src/a.ts": "<!-- html comment -->\nexport class A {}\n",
+	})
+	assert.True(t, r.hasUnit("A"))
+	assert.False(t, r.hasUnit(outsideTypes("src/a.ts")))
+}

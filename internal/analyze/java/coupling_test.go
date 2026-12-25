@@ -86,3 +86,8 @@ func TestASingleNameImportBindsThatName(t *testing.T) {
 	src := "import Money;\nclass A { Money m; }\n"
 	assert.Equal(t, []string{"Money"}, keys(t, src, "A", config.ItemFrameworkCoupling))
 }
+
+func TestCommentBeforeStaticImportIsNotCoupling(t *testing.T) {
+	src := "import /* c */ static org.acme.Rates.Rate;\nclass A { Rate r; }\n"
+	assert.Empty(t, keys(t, src, "A", config.ItemFrameworkCoupling))
+}

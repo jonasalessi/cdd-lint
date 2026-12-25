@@ -72,31 +72,34 @@ func climb[F any](cursor *ts.TreeCursor, up Path[F]) (Path[F], bool) {
 	return up, false
 }
 
-// ChildBefore returns the child of parent just before child, nil when child
-// is the first child of parent or not one of its children. It stands in for
-// Node.PrevSibling, which searches down from the root of the tree for the
-// parent on every call.
+// ChildBefore returns the non-extra child of parent just before child, nil
+// when no such child precedes it or child is not one of parent's children. It
+// stands in for Node.PrevSibling, which searches down from the root of the
+// tree for the parent on every call.
 func ChildBefore(parent, child *ts.Node) *ts.Node {
 	var before *ts.Node
 	for current := range Children(parent) {
 		if current.Id() == child.Id() {
 			return before
 		}
-		before = current
+		if !current.IsExtra() {
+			before = current
+		}
 	}
 	return nil
 }
 
-// NamedChildren returns n's named children. It is meant for the child lists
-// an analyzer inspects by hand (heritage clauses, import clauses, top-level
-// declarations), never for a deep traversal.
+// NamedChildren returns n's named children, skipping extras such as comments.
+// It is meant for the child lists an analyzer inspects by hand (heritage
+// clauses, import clauses, top-level declarations), never for a deep
+// traversal.
 func NamedChildren(n *ts.Node) []ts.Node {
 	return namedOf(n, Children(n))
 }
 
 // NamedChildrenInField returns n's named children that sit in the given
-// field, which separates `extends Base<T>`'s one parent from its type
-// arguments. An empty field takes every named child.
+// field, skipping extras, which separates `extends Base<T>`'s one parent from
+// its type arguments. An empty field takes every named child.
 func NamedChildrenInField(n *ts.Node, field string) []ts.Node {
 	if field == "" {
 		return NamedChildren(n)
@@ -105,21 +108,44 @@ func NamedChildrenInField(n *ts.Node, field string) []ts.Node {
 }
 
 func namedOf(parent *ts.Node, children iter.Seq[*ts.Node]) []ts.Node {
+	if parent == nil {
+		return nil
+	}
 	out := make([]ts.Node, 0, parent.NamedChildCount())
 	for child := range children {
-		if child.IsNamed() {
+		if isCode(child) {
 			out = append(out, *child)
 		}
 	}
 	return out
 }
 
-// FirstNamedChild returns n's first named child, nil when it has none.
+// FirstNamedChild returns n's first named child that is not an extra, nil
+// when it has none.
 func FirstNamedChild(n *ts.Node) *ts.Node {
-	if n.NamedChildCount() == 0 {
-		return nil
+	for child := range Children(n) {
+		if isCode(child) {
+			return child
+		}
 	}
-	return n.NamedChild(0)
+	return nil
+}
+
+// LastNamedChild returns n's last named child that is not an extra, nil when
+// it has none.
+func LastNamedChild(n *ts.Node) *ts.Node {
+	var last *ts.Node
+	for child := range Children(n) {
+		if isCode(child) {
+			last = child
+		}
+	}
+	return last
+}
+
+// isCode reports whether n is a named syntax node rather than a comment extra.
+func isCode(n *ts.Node) bool {
+	return n.IsNamed() && !n.IsExtra()
 }
 
 // Text returns the source text of n, empty when n is nil.

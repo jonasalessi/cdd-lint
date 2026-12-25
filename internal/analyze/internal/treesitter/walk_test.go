@@ -98,12 +98,16 @@ func TestChildBefore(t *testing.T) {
 	ifStatement := tree.RootNode().NamedChild(0)
 	elseClause := ifStatement.ChildByFieldName("alternative")
 	body := elseClause.NamedChild(elseClause.NamedChildCount() - 1)
-	comment := ChildBefore(elseClause, body)
-	require.Equal(t, "comment", comment.Kind(), "extras are children too")
+	comment := elseClause.NamedChild(0)
+	require.Equal(t, "comment", comment.Kind())
+	require.Equal(t, "else", ChildBefore(elseClause, body).Kind(), "comments before body are skipped")
 	require.Equal(t, "else", ChildBefore(elseClause, comment).Kind())
 	require.Equal(t, "statement_block", ChildBefore(ifStatement, elseClause).Kind())
 	require.Nil(t, ChildBefore(ifStatement, ifStatement.Child(0)), "the first child")
 	require.Nil(t, ChildBefore(ifStatement, body), "a grandchild")
+
+	leading := parse(t, "/* c */ class A {}\n").RootNode()
+	require.Nil(t, ChildBefore(leading, FirstNamedChild(leading)), "only comments precede the first child")
 }
 
 // TestWalkDoesNotDescendWhenAsked skips the subtree of a node whose visit
@@ -143,12 +147,19 @@ func TestWalkReusesTheCursor(t *testing.T) {
 }
 
 func TestNamedChildren(t *testing.T) {
-	tree := parse(t, "class A {}\nclass B {}\n")
+	tree := parse(t, "/* a */ class A {}\n// b\nclass B {}\n")
 	kids := NamedChildren(tree.RootNode())
-	require.Len(t, kids, 2)
+	require.Len(t, kids, 2, "comments are skipped")
 	require.Equal(t, "class_declaration", kids[0].Kind())
+	require.Equal(t, "class_declaration", kids[1].Kind())
 	require.Len(t, NamedChildren(&kids[0]), 2, "the name and the body; the `class` keyword is anonymous")
 	require.Empty(t, NamedChildren(kids[0].NamedChild(0)), "an identifier is a leaf")
+
+	wide := parse(t, strings.Repeat("/* c */\n", maxIndexed+1)+"class W {}\n").RootNode()
+	wideKids := NamedChildren(wide)
+	require.Len(t, wideKids, 1)
+	require.Equal(t, "class_declaration", wideKids[0].Kind())
+	require.Nil(t, NamedChildren(nil))
 }
 
 func TestNamedChildrenInField(t *testing.T) {
@@ -167,15 +178,40 @@ func TestNamedChildrenInField(t *testing.T) {
 	require.Len(t, NamedChildrenInField(extends, ""), 2, "the parent and its type arguments")
 	require.Len(t, NamedChildrenInField(extends, "value"), 1)
 	require.Equal(t, "Base", NamedChildrenInField(extends, "value")[0].Utf8Text([]byte("class A extends Base<T> {}\n")))
+	require.Nil(t, NamedChildrenInField(nil, "value"))
+	for range childrenInField(nil, "value") {
+		t.Fatal("nil node must yield no children")
+	}
 }
 
 func TestFirstNamedChildAndText(t *testing.T) {
-	src := "class A {}\n"
+	src := "/* a */ class A {}\n"
 	tree := parse(t, src)
 	root := tree.RootNode()
 	first := FirstNamedChild(root)
 	require.NotNil(t, first)
 	require.Equal(t, "class A {}", Text(first, []byte(src)))
 	require.Nil(t, FirstNamedChild(first.ChildByFieldName("name")))
+	require.Nil(t, FirstNamedChild(parse(t, "/* only a comment */\n").RootNode()))
+	require.Nil(t, FirstNamedChild(nil))
 	require.Empty(t, Text(nil, []byte(src)))
+
+	wide := parse(t, strings.Repeat("/* c */\n", maxIndexed+1)+"class W {}\n").RootNode()
+	require.Equal(t, "class_declaration", FirstNamedChild(wide).Kind())
+}
+
+func TestLastNamedChild(t *testing.T) {
+	src := "class A {}\nclass B {}\n/* trailing */\n"
+	root := parse(t, src).RootNode()
+	require.Equal(t, "comment", root.NamedChild(root.NamedChildCount()-1).Kind(), "trailing child is a comment")
+	last := LastNamedChild(root)
+	require.NotNil(t, last)
+	require.Equal(t, "class B {}", Text(last, []byte(src)))
+	require.Nil(t, LastNamedChild(last.ChildByFieldName("name")))
+	require.Nil(t, LastNamedChild(parse(t, "/* only a comment */\n").RootNode()))
+	require.Nil(t, LastNamedChild(nil))
+
+	wideSrc := "class A {}\nclass W {}\n" + strings.Repeat("/* c */\n", maxIndexed+1)
+	wide := parse(t, wideSrc).RootNode()
+	require.Equal(t, "class W {}", Text(LastNamedChild(wide), []byte(wideSrc)))
 }

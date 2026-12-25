@@ -56,6 +56,18 @@ func TestExportListOfAnImportOrAnAliasResolves(t *testing.T) {
 	assert.False(t, doubted)
 }
 
+func TestCommentInNamespaceReexportAndAmbientDeclarationResolves(t *testing.T) {
+	r := measure(t, config.UnitType, withModels(map[string]string{
+		"src/barrel.ts":  "export * as /* c */ ns from \"./models/order\";\n",
+		"src/ambient.ts": "export declare /* c */ class Amb {}\n",
+		"src/a.ts": "import { ns } from \"./barrel\";\nimport { Amb } from \"./ambient\";\n" +
+			"export function f(o: ns.Order, a: Amb) { return [o, a]; }\n",
+	}))
+	assert.Equal(t, 2, count(r.unit(t, outsideTypes("src/a.ts")), config.ItemContextualCoupling))
+	_, doubted := r.uncovered(config.ConstructUnresolvedImport)
+	assert.False(t, doubted)
+}
+
 func TestCycleOfBarrelsIsAnUnresolvedImport(t *testing.T) {
 	r := measure(t, config.UnitType, map[string]string{
 		"src/a.ts": "export * from \"./b\";\n",

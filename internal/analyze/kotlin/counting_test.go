@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/jonasalessi/cdd-lint/internal/analyze"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -187,4 +188,22 @@ func TestCommentAmongTheArgumentsOfAHigherOrderCallIsNoArgument(t *testing.T) {
 	res := measure(t, "fun f(xs: List<Int>, t: (Int) -> Int) = xs.map(/* each */ t)\n")
 	assert.Equal(t, 0, count(unitNamed(t, res, inlinePath+" (outside types)"), config.ItemFunctionArgument))
 	assert.Equal(t, 1, sighted(res, config.ConstructHigherOrderIteration))
+}
+
+func TestCommentInEmptyArgumentListIsNoHigherOrderIteration(t *testing.T) {
+	res := measure(t, "fun f(xs: List<Int>) = xs.first(/* c */)\n")
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
+}
+
+func TestCommentBeforeElseBodyReportsElseAtKeyword(t *testing.T) {
+	u := outside(t, "fun f(a: Boolean) { if (a) { } else /* c */ { } }\n")
+	var branches []analyze.Occurrence
+	for _, o := range u.Occurrences {
+		if o.Item == config.ItemConditionalBranch {
+			branches = append(branches, o)
+		}
+	}
+	require.Len(t, branches, 2)
+	elseOcc := branches[1]
+	assert.Equal(t, []int{1, 32, 1, 36}, []int{elseOcc.Line, elseOcc.Col, elseOcc.EndLine, elseOcc.EndCol})
 }

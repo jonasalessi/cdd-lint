@@ -47,7 +47,7 @@ func call(c *collector, n *ts.Node) {
 // iterates through nothing given.
 func passesOnlyValues(g *grammar, src []byte, n *ts.Node, outer *frame) bool {
 	arguments := g.childOfKind(n, kindValueArguments)
-	return arguments != nil && arguments.NamedChildCount() > 0 && !passesFunction(g, src, n, outer)
+	return treesitter.FirstNamedChild(arguments) != nil && !passesFunction(g, src, n, outer)
 }
 
 // calleeName returns the name a call invokes: the callee itself or the
@@ -63,7 +63,7 @@ func calleeName(g *grammar, callee *ts.Node) *ts.Node {
 // anonymous function or a callable reference, `::f` or `Type::f`. A named
 // argument's value is its last child.
 func valueArgument(c *collector, n *ts.Node) {
-	if value := lastCode(c.g, n); value != nil && isFunction(c.g, c.Src, value) {
+	if value := treesitter.LastNamedChild(n); value != nil && isFunction(c.g, c.Src, value) {
 		c.Count(config.ItemFunctionArgument, config.ConstructFunctionArgument, value)
 	}
 }
@@ -88,7 +88,7 @@ func passesFunction(g *grammar, src []byte, n *ts.Node, outer *frame) bool {
 	}
 	arguments := g.childOfKind(n, kindValueArguments)
 	return arguments != nil && slices.ContainsFunc(treesitter.NamedChildren(arguments), func(argument ts.Node) bool {
-		value := lastCode(g, &argument)
+		value := treesitter.LastNamedChild(&argument)
 		return value != nil && isFunction(g, src, value)
 	})
 }
@@ -101,13 +101,4 @@ func takesTrailingLambda(g *grammar, n *ts.Node, outer *frame) bool {
 		return false
 	}
 	return g.childOfKind(&outer.node, kindAnnotatedLambda) != nil
-}
-
-// lastCode returns the last named child of n that is not a comment.
-func lastCode(g *grammar, n *ts.Node) *ts.Node {
-	children := g.code(n)
-	if len(children) == 0 {
-		return nil
-	}
-	return &children[len(children)-1]
 }

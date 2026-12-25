@@ -46,3 +46,18 @@ func TestCommentsAndStringsDoNotCountButSubstitutionsDo(t *testing.T) {
 	assert.Equal(t, 0, count(u, config.ItemLogicalOperator))
 	assert.Equal(t, 1, count(u, config.ItemConditionalExpression))
 }
+
+func TestCommentBetweenElseAndIfDoesNotCountElseSeparately(t *testing.T) {
+	cases := map[string]string{
+		"block comment": "export function f(a: boolean, b: boolean) {\n" +
+			"  if (a) { return 1; } else /* c */ if (b) { return 2; }\n}\n",
+		"line comment": "export function f(a: boolean, b: boolean) {\n" +
+			"  if (a) { return 1; } else // c\n  if (b) { return 2; }\n}\n",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			u := measureFile(t, src)
+			assert.Equal(t, 2, count(u, config.ItemConditionalBranch))
+		})
+	}
+}

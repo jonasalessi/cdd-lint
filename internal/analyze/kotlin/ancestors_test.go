@@ -66,7 +66,7 @@ unit src/Inline.kt (outside types)
   stdlib_coupling 1:17-1:20 x1 kotlin.Int
   conditional_branch 2:5-2:7 x1
   conditional_branch 2:34-2:36 x1
-  conditional_branch 2:63-2:73 x1
+  conditional_branch 2:58-2:62 x1
   conditional_branch 4:24-4:26 x1
   conditional_branch 4:37-4:39 x1
   conditional_branch 4:50-4:54 x1
@@ -142,7 +142,7 @@ doubt nested_loop 7:56
 doubt nested_loop 8:37
 sight if 2:5
 sight else_if 2:34
-sight else 2:63
+sight else 2:58
 sight if 4:24
 sight else 4:59
 sight if 4:37

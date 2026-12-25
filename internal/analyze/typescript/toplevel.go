@@ -57,7 +57,7 @@ func newTopLevel(g *grammar, src []byte, path string) *topLevel {
 // read records one top-level statement other than an import.
 func (t *topLevel) read(n *ts.Node) {
 	switch t.g.kindOf(n) {
-	case kindComment, kindEmptyStatement, kindImportStatement:
+	case kindEmptyStatement, kindImportStatement:
 		return
 	case kindExportStatement:
 		t.readExport(n)

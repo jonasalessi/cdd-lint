@@ -61,5 +61,5 @@ func TestNamedChildrenInFieldAmongComments(t *testing.T) {
 		require.Len(t, kids, 1, field)
 		require.Equal(t, ifStatement.ChildByFieldName(field).Id(), kids[0].Id(), field)
 	}
-	require.Len(t, NamedChildrenInField(ifStatement, ""), 6)
+	require.Len(t, NamedChildrenInField(ifStatement, ""), 3)
 }

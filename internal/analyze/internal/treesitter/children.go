@@ -15,6 +15,9 @@ const maxIndexed = 16
 // call, which makes a loop over them quadratic in the number of children.
 func Children(n *ts.Node) iter.Seq[*ts.Node] {
 	return func(yield func(*ts.Node) bool) {
+		if n == nil {
+			return
+		}
 		if count := n.ChildCount(); count <= maxIndexed {
 			eachIndexed(n, count, yield)
 			return
@@ -43,6 +46,9 @@ func childrenInField(n *ts.Node, field string) iter.Seq[*ts.Node] {
 // eachChild stands a cursor on each of n's children in turn, until visit
 // returns false.
 func eachChild(n *ts.Node, visit func(*ts.TreeCursor) bool) {
+	if n == nil {
+		return
+	}
 	cursor := n.Walk()
 	defer cursor.Close()
 	for more := cursor.GotoFirstChild(); more; more = cursor.GotoNextSibling() {

@@ -63,3 +63,14 @@ func TestExtendsOfALocalClassIsInheritanceAndOfAParameterIsNot(t *testing.T) {
 		"  class A {}\n  class B extends A {}\n  return [B, class extends Base {}];\n}\n")
 	assert.Equal(t, 1, count(u, config.ItemInheritance), "A, and not the parameter Base")
 }
+
+func TestCommentInImplementsClauseIsNotSighted(t *testing.T) {
+	res := resolveFile(t, "src/a.ts", "interface I {}\nexport class Impl implements /* c */ I {}\n")
+	sighted := 0
+	for _, s := range res.Sightings {
+		if s.Construct == config.ConstructImplements {
+			sighted++
+		}
+	}
+	assert.Equal(t, 1, sighted)
+}
