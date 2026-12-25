@@ -2,10 +2,15 @@ package prompt
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -191,4 +196,158 @@ func TestConfirmOverwriteAccessibleHasNoANSI(t *testing.T) {
 			assert.Contains(t, buf.String(), "cdd.config.yaml already exists. Overwrite?")
 		})
 	}
+}
+
+func TestThemeOptionForegrounds(t *testing.T) {
+	tests := map[string]struct {
+		dark   bool
+		wantFg string
+	}{
+		"light": {dark: false, wantFg: "235"},
+		"dark":  {dark: true, wantFg: "252"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			th := theme(tt.dark)
+			wantFg := lipgloss.Color(tt.wantFg)
+			wantTitleFg := huh.ThemeCharm(tt.dark).Focused.Title.GetForeground()
+
+			for _, isDarkArg := range []bool{false, true} {
+				styles := th.Theme(isDarkArg)
+				assert.Equal(t, wantFg, styles.Focused.Option.GetForeground())
+				assert.Equal(t, wantFg, styles.Focused.UnselectedOption.GetForeground())
+				assert.Equal(t, wantFg, styles.Blurred.Option.GetForeground())
+				assert.Equal(t, wantFg, styles.Blurred.UnselectedOption.GetForeground())
+				assert.Equal(t, wantTitleFg, styles.Focused.Title.GetForeground())
+			}
+		})
+	}
+
+	lightTitleFg := theme(false).Theme(false).Focused.Title.GetForeground()
+	darkTitleFg := theme(true).Theme(true).Focused.Title.GetForeground()
+	assert.NotEqual(t, lightTitleFg, darkTitleFg, "ThemeCharm adaptive light/dark title colors must stay distinct")
+}
+
+func TestFormThemeRendersReadableUnselectedOptions(t *testing.T) {
+	tests := map[string]struct {
+		dark     bool
+		wantSeq  string
+		wrongSeq string
+	}{
+		"light": {dark: false, wantSeq: "\x1b[38;5;235m", wrongSeq: "\x1b[38;5;252m"},
+		"dark":  {dark: true, wantSeq: "\x1b[38;5;252m", wrongSeq: "\x1b[38;5;235m"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("TERM", "xterm-256color")
+			iv := newInterview(initcmd.Answers{
+				Languages: []config.Language{langAlpha},
+				Items:     []config.ItemID{config.ItemLoop},
+			}, testSpecs())
+			form := iv.form(detect.Detected{}, testSpecs()).WithTheme(theme(tt.dark))
+			form.Init()
+			form.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+
+			langView := form.View()
+			assert.Contains(t, langView, tt.wantSeq+"Beta",
+				"unselected MultiSelect option must use readable foreground")
+			assert.NotContains(t, langView, tt.wrongSeq+"Beta")
+
+			form.NextGroup()
+			projView := form.View()
+			unselected := config.ProjectLegacy + ":"
+			assert.Contains(t, projView, tt.wantSeq+unselected,
+				"unselected Select option must use readable foreground")
+			assert.NotContains(t, projView, tt.wrongSeq+unselected)
+		})
+	}
+}
+
+func TestRunWithSelectsModeAndTheme(t *testing.T) {
+	defaults := initcmd.Answers{
+		Languages:       []config.Language{langAlpha},
+		Items:           []config.ItemID{config.ItemLoop},
+		DefaultExcludes: true,
+	}
+
+	t.Run("tui mode applies terminal theme", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		in := strings.NewReader(strings.Repeat("\r", 20))
+		a, err := runWith(defaults, detect.Detected{}, testSpecs(), stdio{in: in, out: &stdout, err: &stderr})
+		require.NoError(t, err)
+		assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+		assert.Empty(t, stdout.String())
+		assert.NotEmpty(t, stderr.String())
+	})
+
+	t.Run("dumb mode runs accessible without ANSI", func(t *testing.T) {
+		t.Setenv("TERM", "dumb")
+		var stdout, stderr bytes.Buffer
+		in := iotest.OneByteReader(strings.NewReader("0\n1\n\n0\n\ny\n"))
+		a, err := runWith(defaults, detect.Detected{}, testSpecs(), stdio{in: in, out: &stdout, err: &stderr})
+		require.NoError(t, err)
+		assert.Equal(t, []config.Language{langAlpha}, a.Languages)
+		assert.NotContains(t, stdout.String(), "\x1b")
+		assert.Empty(t, stderr.String())
+	})
+
+	t.Run("abort returns error", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("\x03"), out: &stdout, err: &stderr}
+		_, err := runWith(defaults, detect.Detected{}, testSpecs(), streams)
+		assert.ErrorIs(t, err, ErrAborted)
+	})
+}
+
+func TestConfirmOverwriteWithSelectsModeAndTheme(t *testing.T) {
+	t.Run("tui mode", func(t *testing.T) {
+		t.Setenv("TERM", "xterm-256color")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("\r"), out: &stdout, err: &stderr}
+		ok, err := confirmOverwriteWith("cdd.config.yaml", streams)
+		require.NoError(t, err)
+		assert.False(t, ok)
+		assert.Empty(t, stdout.String())
+		assert.NotEmpty(t, stderr.String())
+	})
+
+	t.Run("dumb mode", func(t *testing.T) {
+		t.Setenv("TERM", "dumb")
+		var stdout, stderr bytes.Buffer
+		streams := stdio{in: strings.NewReader("y\n"), out: &stdout, err: &stderr}
+		ok, err := confirmOverwriteWith("cdd.config.yaml", streams)
+		require.NoError(t, err)
+		assert.True(t, ok)
+		assert.NotContains(t, stdout.String(), "\x1b")
+		assert.Empty(t, stderr.String())
+	})
+}
+
+func TestTerminalThemeWith(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = r.Close()
+		_ = w.Close()
+	})
+
+	t.Run("non-tty files default to dark without querying", func(t *testing.T) {
+		queried := false
+		styles := terminalThemeWith(r, w, isTTY, func(_, _ *os.File) bool {
+			queried = true
+			return false
+		}).Theme(false)
+		assert.False(t, queried)
+		assert.Equal(t, lipgloss.Color("252"), styles.Focused.Option.GetForeground())
+	})
+
+	t.Run("tty files use queried light background", func(t *testing.T) {
+		alwaysTTY := func(*os.File) bool { return true }
+		styles := terminalThemeWith(r, w, alwaysTTY, func(_, _ *os.File) bool {
+			return false
+		}).Theme(true)
+		assert.Equal(t, lipgloss.Color("235"), styles.Focused.Option.GetForeground())
+	})
 }

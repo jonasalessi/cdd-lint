@@ -9,7 +9,9 @@ import (
 	"os"
 
 	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"golang.org/x/term"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
@@ -18,6 +20,12 @@ import (
 
 // ErrAborted is returned when the user cancels the interview with ctrl-c.
 var ErrAborted = huh.ErrUserAborted
+
+type stdio struct {
+	in  io.Reader
+	out io.Writer
+	err io.Writer
+}
 
 // Run walks through the interview and returns the answers. defaults pre-fills
 // every question; det adds the file counts and, for a cut-short scan, the
@@ -28,12 +36,25 @@ var ErrAborted = huh.ErrUserAborted
 // where shift+tab navigates back; under TERM=dumb each visible page runs in
 // accessible mode with color escapes stripped.
 func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageSpec) (initcmd.Answers, error) {
+	return runWith(defaults, det, specs, stdio{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}
+
+func runWith(
+	defaults initcmd.Answers,
+	det detect.Detected,
+	specs []config.LanguageSpec,
+	io stdio,
+) (initcmd.Answers, error) {
 	iv := newInterview(defaults, specs)
 	var err error
 	if isDumbTerminal() {
-		err = iv.runAccessible(det, specs, os.Stdin, dumbOutput())
+		err = iv.runAccessible(det, specs, io.in, dumbOutput(io.out))
 	} else {
-		err = iv.form(det, specs).Run()
+		err = iv.form(det, specs).
+			WithTheme(terminalTheme(io.in, io.err)).
+			WithInput(io.in).
+			WithOutput(io.err).
+			Run()
 	}
 	if err != nil {
 		return iv.answers, err
@@ -44,10 +65,16 @@ func Run(defaults initcmd.Answers, det detect.Detected, specs []config.LanguageS
 // ConfirmOverwrite asks whether the existing file at path may be replaced.
 // The default answer is no.
 func ConfirmOverwrite(path string) (bool, error) {
+	return confirmOverwriteWith(path, stdio{in: os.Stdin, out: os.Stdout, err: os.Stderr})
+}
+
+func confirmOverwriteWith(path string, io stdio) (bool, error) {
 	overwrite := false
-	form := confirmOverwriteForm(path, &overwrite)
+	form := confirmOverwriteForm(path, &overwrite).WithInput(io.in)
 	if isDumbTerminal() {
-		form = form.WithOutput(dumbOutput())
+		form = form.WithOutput(dumbOutput(io.out))
+	} else {
+		form = form.WithTheme(terminalTheme(io.in, io.err)).WithOutput(io.err)
 	}
 	err := form.Run()
 	return overwrite, err
@@ -59,6 +86,50 @@ func confirmOverwriteForm(path string, overwrite *bool) *huh.Form {
 		Value(overwrite))).WithKeyMap(keyMap())
 }
 
+// terminalTheme builds the form theme for the terminal's current background.
+// huh renders to stderr, so stderr is paired with stdin for the OSC 11 query.
+// Non-terminal streams skip the query so Windows does not open CONIN$.
+func terminalTheme(in io.Reader, out io.Writer) huh.Theme {
+	return terminalThemeWith(in, out, isTTY, hasDarkBackground)
+}
+
+func terminalThemeWith(
+	in io.Reader,
+	out io.Writer,
+	tty func(*os.File) bool,
+	query func(*os.File, *os.File) bool,
+) huh.Theme {
+	inFile, inOK := in.(*os.File)
+	outFile, outOK := out.(*os.File)
+	if !inOK || !outOK || !tty(inFile) || !tty(outFile) {
+		return theme(true)
+	}
+	return theme(query(inFile, outFile))
+}
+
+func isTTY(f *os.File) bool {
+	return term.IsTerminal(int(f.Fd()))
+}
+
+func hasDarkBackground(in, out *os.File) bool {
+	return lipgloss.HasDarkBackground(in, out)
+}
+
+// theme wraps huh's Charm theme with a fixed dark/light decision and corrects
+// its inverted Option and UnselectedOption foregrounds (huh v2.0.3 uses light
+// gray 252 on light terminals and dark gray 235 on dark terminals).
+func theme(dark bool) huh.Theme {
+	return huh.ThemeFunc(func(bool) *huh.Styles {
+		styles := huh.ThemeCharm(dark)
+		normalFg := lipgloss.LightDark(dark)(lipgloss.Color("235"), lipgloss.Color("252"))
+		styles.Focused.Option = styles.Focused.Option.Foreground(normalFg)
+		styles.Focused.UnselectedOption = styles.Focused.UnselectedOption.Foreground(normalFg)
+		styles.Blurred.Option = styles.Blurred.Option.Foreground(normalFg)
+		styles.Blurred.UnselectedOption = styles.Blurred.UnselectedOption.Foreground(normalFg)
+		return styles
+	})
+}
+
 // isDumbTerminal reports whether TERM requests a dumb terminal, matching the
 // condition under which huh runs forms in accessible mode.
 func isDumbTerminal() bool {
@@ -67,8 +138,8 @@ func isDumbTerminal() bool {
 
 // dumbOutput wraps stdout with colorprofile so ANSI styling emitted by huh's
 // accessible prompts is stripped on dumb terminals.
-func dumbOutput() io.Writer {
-	return colorprofile.NewWriter(os.Stdout, os.Environ())
+func dumbOutput(w io.Writer) io.Writer {
+	return colorprofile.NewWriter(w, os.Environ())
 }
 
 // keyMap extends huh's defaults so the arrow keys work the same way on every
