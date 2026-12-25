@@ -4,8 +4,8 @@
 - Executed: 2026-12-25 · automated
 - Environment: macOS (arm64), Go 1.27.5, git 2.54.0, Python 3.12.8, Node v24.13.0, in a separate git worktree. TC-003 uses a stand-in `git`; its non-English message is made up.
 - Builds: run 1 and run 2 = `feat/cli-error-catalog` @ 4db672f (its Go code is that of 7f09041) · run 3 = ba95fec (fixes of D-1 to D-4) · base = e899fa3
-- Commands: `python3 -B docs/features/14-cli-error-catalog/qa/checks/<script>` from the project root, with `e899fa3` as argument for the base; TC-015 runs the parts of `make check`. Scripts are in [checks/](checks/).
-- Evidence: the Evidence columns name files of raw output. They are kept outside the repository; the scripts reproduce them.
+- Commands: one-off scripts, one per case; TC-015 runs the parts of `make check`. The inputs of each case are in its scenario file.
+- Evidence: the Evidence columns name files of raw output. They and the scripts are kept outside the repository.
 
 ## Summary (latest status per case)
 
@@ -126,12 +126,12 @@ Retest scope of run 3: every case, because the fixes touch how each command repo
 
 Locations are those of 4db672f, before the fixes.
 
-| ID | Case | Severity | Inputs → actual vs expected | Steps (evidence command) | Location | Base version | Status |
+| ID | Case | Severity | Inputs → actual vs expected | Script | Location | Base version | Status |
 |---|---|---|---|---|---|---|---|
-| D-1 | TC-007 | High (R-2) | `check --nope --format json` → empty stdout; expected an `E1003` document (REQ-12: "every failed `check`"; F-7). Failed 2 of 2 runs | `$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_007_flag_order.py` | `cmd/errors.go:58` reads the parsed value of `--format`, still empty because parsing stopped at `--nope`. `docs/editor-integration.md:191` documented this behavior | Empty stdout → new | Fixed in 7605084 · retested |
-| D-2 | TC-002 | Medium (R-5) | No write access to the hooks folder → `open <hooks folder>/.pre-commit.3557838198.tmp`; to the folder `init` writes to → `open ./.cdd.config.yaml.3447252817.tmp`; expected the file or its folder, as `docs/errors.md:71-72` says (F-4). Failed 2 of 2 runs | `$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_002_denied.py` | `internal/atomicfile/atomicfile.go:17` creates the temporary file; line 19 returns its error unchanged | A temporary file name for both → new | Fixed in 5632dfc · retested |
-| D-3 | TC-003 | Low (R-6) | `check --staged` and `hook git`, with a `git` that fails with `fatal: kein Git-Repository` → `cdd: git: kein Git-Repository`; expected `E2003` (rests on F-3). Failed 2 of 2 runs | `$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_003_git_language.py` | `internal/git/git.go:90` looks for the English text `not a git repository` | The same line for both → new | Fixed in 2882dc0 (git runs with `LC_ALL=C`) · retested with script version 2 |
-| D-4 | TC-017 | Low (R-8) | `docs/features/01-init/task2.md:144` quotes the old "exists; pass --force to overwrite"; `docs/features/08-git-hook/task.md:98` quotes the old `not a git repository`; `docs/errors.md:3` promises a code for every failure that you can fix, but `missing.ts` gives none (F-1, F-2) | `$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_017_stale_sentences.py` | The three lines named on the left | Not run → new | Fixed in e663327 · retested |
+| D-1 | TC-007 | High (R-2) | `check --nope --format json` → empty stdout; expected an `E1003` document (REQ-12: "every failed `check`"; F-7). Failed 2 of 2 runs | `tc_007_flag_order.py` | `cmd/errors.go:58` reads the parsed value of `--format`, still empty because parsing stopped at `--nope`. `docs/editor-integration.md:191` documented this behavior | Empty stdout → new | Fixed in 7605084 · retested |
+| D-2 | TC-002 | Medium (R-5) | No write access to the hooks folder → `open <hooks folder>/.pre-commit.3557838198.tmp`; to the folder `init` writes to → `open ./.cdd.config.yaml.3447252817.tmp`; expected the file or its folder, as `docs/errors.md:71-72` says (F-4). Failed 2 of 2 runs | `tc_002_denied.py` | `internal/atomicfile/atomicfile.go:17` creates the temporary file; line 19 returns its error unchanged | A temporary file name for both → new | Fixed in 5632dfc · retested |
+| D-3 | TC-003 | Low (R-6) | `check --staged` and `hook git`, with a `git` that fails with `fatal: kein Git-Repository` → `cdd: git: kein Git-Repository`; expected `E2003` (rests on F-3). Failed 2 of 2 runs | `tc_003_git_language.py` | `internal/git/git.go:90` looks for the English text `not a git repository` | The same line for both → new | Fixed in 2882dc0 (git runs with `LC_ALL=C`) · retested with script version 2 |
+| D-4 | TC-017 | Low (R-8) | `docs/features/01-init/task2.md:144` quotes the old "exists; pass --force to overwrite"; `docs/features/08-git-hook/task.md:98` quotes the old `not a git repository`; `docs/errors.md:3` promises a code for every failure that you can fix, but `missing.ts` gives none (F-1, F-2) | `tc_017_stale_sentences.py` | The three lines named on the left | Not run → new | Fixed in e663327 · retested |
 
 ## Findings outside the plan
 

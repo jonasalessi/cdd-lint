@@ -1,6 +1,6 @@
 # QA Plan: actionable error catalog for `cdd`
 
-- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md)) · Amended 2026-12-25 (TC-003: the stand-in `git` follows the locale; evidence is not committed)
+- Status: Approved 2026-12-25 · Executed 2026-12-25 ([report](QA-REPORT.md)) · Amended 2026-12-25 (TC-003: the stand-in `git` follows the locale; scripts and evidence are not committed)
 - Mode: verify
 - Source: the approved implementation plan, [task.md](../task.md) (REQ-1 to REQ-22 below; "plan:N" is its line N)
 - Basis: `feat/cli-error-catalog` @ 7f09041 (after implementation), base e899fa3
@@ -84,7 +84,7 @@ Open questions: none.
 - Tier: Standard (two High risks)
 - Approach: requirements-based, plus regression against the base
 - Levels and types: command line with the real binary, automated. No manual cases: a pseudo-terminal covers the prompts.
-- Existing vs new tests: the project's suite runs as it is (TC-015). New checks are one-off scripts in `checks/`. What the suite leaves to them:
+- Existing vs new tests: the project's suite runs as it is (TC-015). New checks are one-off scripts, kept outside the repository. What the suite leaves to them:
   - `cmd/errors_test.go:69` runs nine bad `init` values, without a terminal.
   - `cmd/errors_test.go:109` runs four denied files, but no denied directory.
   - `cmd/init_test.go:240` runs `init --yes` in an empty folder and asserts `--languages`, not `E1005`.
@@ -103,14 +103,14 @@ Open questions: none.
 ## Test data and environment
 
 - Data: each script builds its own binary and project in a `mktemp` folder, sets `HOME` to a scratch folder, and removes both.
-- Environment: a separate git worktree on the feature branch, because another session uses the main checkout. The plan, checks and report are committed there.
+- Environment: a separate git worktree on the feature branch, because another session uses the main checkout. The plan and report are committed there.
 - Dependencies: Go, git, Python 3 and Node, all present. Without the sibling `cdd-lint-vs-code` checkout, TC-009 is Blocked.
 - Evidence: command, stdout, stderr and exit code of each run, plus the base's output for the same inputs. Kept outside the repository.
 
 ## Execution order
 
 1. TC-015 (existing suite; needs the build) → the parts of `make check`, then `bin/cdd check`
-2. TC-004 to TC-007, TC-009 (High; command line) → scripts in `checks/`, confirmed when they are written
+2. TC-004 to TC-007, TC-009 (High; command line) → one-off scripts, confirmed when they are written
 3. TC-001 to TC-003, TC-008, TC-010 to TC-014 (command line; TC-011 and TC-014 in a pseudo-terminal) → same
 4. TC-016 to TC-019 (regression, docs, cost) → same
 5. TC-020 (the scripts of TC-001 to TC-011 on the base) → same scripts, given e899fa3

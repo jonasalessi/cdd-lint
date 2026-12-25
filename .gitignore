@@ -37,5 +37,6 @@ go.work.sum
 .test-cases
 # Local agent scratch
 .superpowers/
-# Raw output of QA runs; it can hold details of the machine
+# Scripts and raw output of QA runs; the output can hold details of the machine
+docs/features/*/qa/checks/
 docs/features/*/qa/evidence/
