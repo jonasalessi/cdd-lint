@@ -13,3 +13,4 @@
 - Kotlin files with five or more one-line class or enum bodies are measured instead of skipped with a `syntax error` warning (#100)
 - Comments inside TypeScript, Java and Kotlin constructs (such as between `else` and `if`, after `extends`, or inside imports, modifiers and argument lists) no longer change ICP scores, unit locations or sightings (#106)
 - TypeScript files with a line break between `export` and `default` (or a following declaration) are measured instead of failing with a `syntax error` warning (#95)
+- Generated Go files larger than 16 MiB are passed over instead of failing `cdd check` (#98)

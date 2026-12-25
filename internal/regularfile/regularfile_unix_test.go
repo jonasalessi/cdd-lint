@@ -81,3 +81,56 @@ func releaseReader(t *testing.T, path string) {
 	require.NoError(t, err)
 	require.NoError(t, writer.Close())
 }
+
+func TestReadPrefixRefusesANamedPipe(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.go")
+	testenv.Fifo(t, path)
+
+	_, err := ReadPrefix(path, 64)
+
+	assert.ErrorIs(t, err, ErrNotRegular)
+}
+
+func TestReadPrefixRefusesASymlinkToANamedPipe(t *testing.T) {
+	dir := t.TempDir()
+	pipe := filepath.Join(dir, "pipe")
+	testenv.Fifo(t, pipe)
+	link := filepath.Join(dir, "a.go")
+	require.NoError(t, os.Symlink(pipe, link))
+
+	_, err := ReadPrefix(link, 64)
+
+	assert.ErrorIs(t, err, ErrNotRegular)
+}
+
+func TestReadPrefixFollowsASymlinkToAnOversizedRegularFile(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target.go")
+	require.NoError(t, os.WriteFile(target, []byte("package a\n"), 0o644))
+	require.NoError(t, os.Truncate(target, MaxSize+1))
+	link := filepath.Join(dir, "a.go")
+	require.NoError(t, os.Symlink(target, link))
+
+	got, err := ReadPrefix(link, 10)
+
+	require.NoError(t, err)
+	assert.Equal(t, "package a\n", string(got))
+}
+
+func TestReadPrefixOpenedRefusesANamedPipeSwappedInAfterTheCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.go")
+	require.NoError(t, syscall.Mkfifo(path, 0o644))
+	result := make(chan error, 1)
+	go func() {
+		_, err := readPrefixOpened(path, 64)
+		result <- err
+	}()
+
+	select {
+	case err := <-result:
+		assert.ErrorIs(t, err, ErrNotRegular)
+	case <-time.After(5 * time.Second):
+		releaseReader(t, path)
+		t.Fatal("readPrefixOpened blocked on a named pipe")
+	}
+}

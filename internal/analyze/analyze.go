@@ -53,6 +53,15 @@ type Analyzer interface {
 	Resolve(ctx context.Context, facts Facts, rc ResolveContext) (FileResult, error)
 }
 
+// OversizedSkipper is an optional interface an Analyzer implements when an
+// oversized regular file can be identified as passed over from its leading
+// bytes alone (such as a generated file). When reading a measured file fails
+// with regularfile.ErrTooLarge, the pipeline reads a bounded prefix and
+// passes over the file if SkipOversized returns true.
+type OversizedSkipper interface {
+	SkipOversized(path string, head []byte) bool
+}
+
 // CollectInput is one file to collect.
 type CollectInput struct {
 	// Path is slash-separated and relative to the config root.

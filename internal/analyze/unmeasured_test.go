@@ -1,6 +1,7 @@
 package analyze
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/config"
+	"github.com/jonasalessi/cdd-lint/internal/regularfile"
 )
 
 // unmeasuredFiles are one measured file, one file that exclude matches and
@@ -112,4 +114,88 @@ func TestFirstRoundQueuesTheFilesItDoesNotMeasureLast(t *testing.T) {
 	assert.Equal(t, []string{"c.alpha", "b.alpha", "a.alpha"}, []string{jobs[0].path, jobs[1].path, jobs[2].path})
 	assert.True(t, jobs[0].full)
 	assert.False(t, jobs[2].full)
+}
+
+type fakeSkipperAnalyzer struct {
+	*fakeAnalyzer
+	skip func(path string, head []byte) bool
+}
+
+func (a *fakeSkipperAnalyzer) SkipOversized(path string, head []byte) bool {
+	return a.skip(path, head)
+}
+
+func skipperLanguage(f *fakeLanguage, skip func(path string, head []byte) bool) Language {
+	lang := f.language()
+	base := lang.NewAnalyzer
+	lang.NewAnalyzer = func(opts Options) Analyzer {
+		return &fakeSkipperAnalyzer{fakeAnalyzer: base(opts).(*fakeAnalyzer), skip: skip}
+	}
+	return lang
+}
+
+func writeOversizedFile(t *testing.T, root, rel, prefix string) {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	require.NoError(t, os.MkdirAll(filepath.Dir(full), 0o755))
+	require.NoError(t, os.WriteFile(full, []byte(prefix), 0o644))
+	require.NoError(t, os.Truncate(full, regularfile.MaxSize+1))
+}
+
+func TestRunSkipsOversizedFileWhenAnalyzerRecognizesIt(t *testing.T) {
+	cases := map[string][]string{
+		"full run":         nil,
+		"narrowed sibling": {"src/a.alpha"},
+		"narrowed skipped": {"src/big.alpha"},
+	}
+	for name, named := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := writeTree(t, map[string]string{"src/a.alpha": "a"})
+			writeOversizedFile(t, root, "src/big.alpha", "// GENERATED\n")
+			alpha := &fakeLanguage{
+				id:      langAlpha,
+				ext:     ".alpha",
+				results: map[string]FileResult{"src/a.alpha": oneUnit("A", nil)},
+			}
+			lang := skipperLanguage(alpha, func(path string, head []byte) bool {
+				return path == "src/big.alpha" && bytes.HasPrefix(head, []byte("// GENERATED\n"))
+			})
+
+			got, err := Run(t.Context(), Request{
+				Root: root, Config: testConfig(langAlpha), Languages: []Language{lang}, Paths: named,
+			})
+
+			require.NoError(t, err)
+			assert.False(t, got.Partial)
+			assert.Empty(t, got.Warnings)
+			if name == "narrowed skipped" {
+				assert.Empty(t, got.Files)
+			} else {
+				assert.Equal(t, []string{"src/a.alpha"}, paths(got.Files))
+			}
+		})
+	}
+}
+
+func TestRunFailsOnOversizedFileWhenSkipperRejectsIt(t *testing.T) {
+	root := writeTree(t, map[string]string{"src/a.alpha": "a"})
+	writeOversizedFile(t, root, "src/big.alpha", "regular source\n")
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
+	lang := skipperLanguage(alpha, func(string, []byte) bool { return false })
+
+	_, err := Run(t.Context(), Request{
+		Root: root, Config: testConfig(langAlpha), Languages: []Language{lang},
+	})
+
+	require.ErrorIs(t, err, regularfile.ErrTooLarge)
+}
+
+func TestRunFailsOnOversizedFileWithoutSkipper(t *testing.T) {
+	root := writeTree(t, map[string]string{"src/a.alpha": "a"})
+	writeOversizedFile(t, root, "src/big.alpha", "// GENERATED\n")
+	alpha := &fakeLanguage{id: langAlpha, ext: ".alpha", result: oneUnit("A", nil)}
+
+	_, err := run(t, root, testConfig(langAlpha), alpha)
+
+	require.ErrorIs(t, err, regularfile.ErrTooLarge)
 }

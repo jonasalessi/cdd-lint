@@ -59,13 +59,17 @@ func (a *fakeAnalyzer) Resolve(ctx context.Context, facts Facts, rc ResolveConte
 	f.mu.Lock()
 	f.contexts = append(f.contexts, rc)
 	f.mu.Unlock()
+	path, ok := facts.Private.(string)
+	if !ok {
+		return FileResult{}, nil
+	}
 	if f.onResolve != nil {
-		f.onResolve(ctx, facts.Private.(string))
+		f.onResolve(ctx, path)
 	}
 	if err := ctx.Err(); err != nil && f.honorsContext {
 		return FileResult{}, err
 	}
-	if r, ok := f.results[facts.Private.(string)]; ok {
+	if r, ok := f.results[path]; ok {
 		return r, nil
 	}
 	return f.result, nil

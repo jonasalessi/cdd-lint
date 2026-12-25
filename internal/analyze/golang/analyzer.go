@@ -73,6 +73,12 @@ func (a *analyzer) Resolve(
 	return result, nil
 }
 
+// SkipOversized reports whether the leading bytes of an oversized Go file
+// carry the standard generated-file header before its package clause.
+func (a *analyzer) SkipOversized(path string, head []byte) bool {
+	return isGeneratedHeader(path, head)
+}
+
 // checkInput rejects a file that is not `.go` and a canceled run.
 func checkInput(ctx context.Context, p string) error {
 	if ext := path.Ext(p); !strings.EqualFold(ext, extGo) {
