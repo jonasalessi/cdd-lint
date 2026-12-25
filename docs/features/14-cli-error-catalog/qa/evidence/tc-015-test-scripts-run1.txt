@@ -1,0 +1,10 @@
+$ make test-scripts
+sh scripts/version_test.sh
+ok scripts/version_test.sh
+sh scripts/homebrew-formula_test.sh
+ok scripts/homebrew-formula_test.sh
+sh scripts/install_test.sh
+ok scripts/install_test.sh
+sh .claude/hooks/pipeline-reader-guard_test.sh
+ok .claude/hooks/pipeline-reader-guard_test.sh
+exit=0

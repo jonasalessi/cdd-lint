@@ -1,0 +1,49 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_005_text_only.py
+build under test: 4db672f (tree)
+
+control: --format json puts a document on stdout
+  $ cdd check --format json missing.ts
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "message": "missing.ts: no such file or directory"
+      |   }
+      | }
+    stderr: cdd: missing.ts: no such file or directory
+  ok   stdout has a document: got True, want True
+
+console
+  $ cdd check --format console
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1001] Configuration file not found: cdd.config.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   stdout: got , want 
+  ok   stderr: got cdd: [E1001] Configuration file not found: cdd.config.yaml, want cdd: <text>
+  ok   exit code: got 1, want 1
+
+reporter.format: json
+  $ cdd check missing.ts
+    exit 1
+    stdout: (empty)
+    stderr: cdd: missing.ts: no such file or directory
+  ok   stdout: got , want 
+  ok   stderr: got cdd: missing.ts: no such file or directory, want cdd: <text>
+  ok   exit code: got 1, want 1
+
+unknown format
+  $ cdd check --format yaml
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: --format: "yaml" is not one of console, json, xml, markdown
+      | 
+      |   Hint: Run `cdd check --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stdout: got , want 
+  ok   stderr: got cdd: [E1003] Invalid usage: --format: "yaml" is not one of console, json, xml, markdown, want cdd: <text>
+  ok   exit code: got 1, want 1
+
+10 held, 0 failed
+exit=0

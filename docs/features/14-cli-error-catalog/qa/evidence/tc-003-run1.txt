@@ -1,0 +1,43 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_003_git_language.py
+build under test: 4db672f (tree)
+
+control: English: fatal: not a git repository (or any of the parent directories): .git
+  $ cdd check --staged
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E2003] Not a git repository: the working directory is outside any repository
+      | 
+      |   Hint: Run the command inside a repository, or create one with `git init`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2003
+  ok   code: got cdd: [E2003] Not a git repository: the working directory is outside any repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+control: English: fatal: not a git repository (or any of the parent directories): .git
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E2003] Not a git repository: the working directory is outside any repository
+      | 
+      |   Hint: Run the command inside a repository, or create one with `git init`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2003
+  ok   code: got cdd: [E2003] Not a git repository: the working directory is outside any repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+not English: fatal: kein Git-Repository
+  $ cdd check --staged
+    exit 1
+    stdout: (empty)
+    stderr: cdd: git: kein Git-Repository
+  FAIL code: got cdd: git: kein Git-Repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+not English: fatal: kein Git-Repository
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: git: kein Git-Repository
+  FAIL code: got cdd: git: kein Git-Repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+6 held, 2 failed
+exit=1

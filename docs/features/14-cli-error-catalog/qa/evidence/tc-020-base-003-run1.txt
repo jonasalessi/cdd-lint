@@ -1,0 +1,37 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_003_git_language.py e899fa3
+build under test: e899fa3 (e899fa3)
+
+control: English: fatal: not a git repository (or any of the parent directories): .git
+  $ cdd check --staged
+    exit 1
+    stdout: (empty)
+    stderr: cdd: not a git repository
+  FAIL code: got cdd: not a git repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+control: English: fatal: not a git repository (or any of the parent directories): .git
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: not a git repository
+  FAIL code: got cdd: not a git repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+not English: fatal: kein Git-Repository
+  $ cdd check --staged
+    exit 1
+    stdout: (empty)
+    stderr: cdd: git: kein Git-Repository
+  FAIL code: got cdd: git: kein Git-Repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+not English: fatal: kein Git-Repository
+  $ cdd hook git
+    exit 1
+    stdout: (empty)
+    stderr: cdd: git: kein Git-Repository
+  FAIL code: got cdd: git: kein Git-Repository, want cdd: [E2003] <text>
+  ok   exit code: got 1, want 1
+
+4 held, 4 failed
+exit=1

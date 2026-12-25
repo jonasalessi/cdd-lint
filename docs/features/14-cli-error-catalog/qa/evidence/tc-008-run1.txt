@@ -1,0 +1,82 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_008_control_characters.py
+build under test: 4db672f (tree)
+
+text
+  $ cdd check --config bad\x1b[31m.yaml
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1001] Configuration file not found: bad\x1b[31m.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   the name is in stderr: got True, want True
+  ok   raw ESC in stderr: got 0, want 0
+  ok   raw ESC in stdout: got 0, want 0
+
+markdown
+  $ cdd check --config bad\x1b[31m.yaml --format markdown
+    exit 1
+    stdout: # cdd check
+      | 
+      | ## Error
+      | 
+      | **Configuration file not found** (`E1001`)
+      | 
+      |     bad\x1b[31m.yaml
+      | 
+      | Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      | 
+      | Reference: <https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001>
+    stderr: cdd: [E1001] Configuration file not found: bad\x1b[31m.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   the name is in stderr: got True, want True
+  ok   raw ESC in stderr: got 0, want 0
+  ok   raw ESC in stdout: got 0, want 0
+  ok   the name is in stdout: got True, want True
+
+json
+  $ cdd check --config bad\x1b[31m.yaml --format json
+    exit 1
+    stdout: {
+      |   "error": {
+      |     "code": "E1001",
+      |     "title": "Configuration file not found",
+      |     "message": "bad\u001b[31m.yaml",
+      |     "hint": "Run `cdd init` to create one, or pass `--config \u003cpath\u003e`.",
+      |     "docs_url": "https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001"
+      |   }
+      | }
+    stderr: cdd: [E1001] Configuration file not found: bad\x1b[31m.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   the name is in stderr: got True, want True
+  ok   raw ESC in stderr: got 0, want 0
+  ok   raw ESC in stdout: got 0, want 0
+  ok   the name is in stdout: got True, want True
+  ok   it parses: got bad\x1b[31m.yaml, want <message with the name>
+
+xml
+  $ cdd check --config bad\x1b[31m.yaml --format xml
+    exit 1
+    stdout: <?xml version="1.0" encoding="UTF-8"?>
+      | <error code="E1001">
+      |   <title>Configuration file not found</title>
+      |   <message>bad�[31m.yaml</message>
+      |   <hint>Run `cdd init` to create one, or pass `--config &lt;path&gt;`.</hint>
+      |   <docs_url>https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001</docs_url>
+      | </error>
+    stderr: cdd: [E1001] Configuration file not found: bad\x1b[31m.yaml
+      | 
+      |   Hint: Run `cdd init` to create one, or pass `--config <path>`.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1001
+  ok   the name is in stderr: got True, want True
+  ok   raw ESC in stderr: got 0, want 0
+  ok   raw ESC in stdout: got 0, want 0
+  ok   the name is in stdout: got True, want True
+  ok   it parses: got bad�[31m.yaml, want <message with the name>
+
+17 held, 0 failed
+exit=0

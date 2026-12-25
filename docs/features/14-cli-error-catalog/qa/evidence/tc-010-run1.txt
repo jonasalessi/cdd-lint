@@ -1,0 +1,124 @@
+$ python3 -B docs/features/14-cli-error-catalog/qa/checks/tc_010_flags_before_scan.py
+build under test: 4db672f (tree)
+
+control: no bad flag
+  $ cdd init --yes --force
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E2001] Permission denied: detect: open locked
+      | 
+      |   Hint: Give your user access to that path and run the command again.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e2001
+  ok   the control reaches the scan: got cdd: [E2001] Permission denied: detect: open locked, want cdd: <...> locked <...>
+  ok   the control's code: got cdd: [E2001] Permission denied: detect: open locked, want cdd: [E2001] <text>
+
+--languages rust
+  $ cdd init --yes --force --languages rust
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: language "rust" is not one of go, java, kotlin, typescript
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: language "rust" is not one of go, java, kotlin, typescript, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--project-type brownfield
+  $ cdd init --yes --force --project-type brownfield
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: project type "brownfield" is not one of greenfield, legacy
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: project type "brownfield" is not one of greenfield, legacy, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--legacy-mode strict
+  $ cdd init --yes --force --legacy-mode strict
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: legacy mode "strict" is not one of strict_all, strict_on_new_only, boy_scout, measure_only
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: legacy mode "strict" is not one of strict_all, strict_on_new_only, boy_scout, measure_only, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--limit -1
+  $ cdd init --yes --force --limit -1
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: limit -1 must be at least 1
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: limit -1 must be at least 1, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--items karma
+  $ cdd init --yes --force --items karma
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: item "karma" is not one of conditional_branch, switch_case, conditional_expression, loop, nested_loop, logical_operator, optional_chaining, exception_handling, error_check, contextual_coupling, function_argument, inheritance, framework_coupling, stdlib_coupling, local_variable
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: item "karma" is not one of conditional_branch, switch_case, conditional_expression, loop, nested_loop, logical_operator, optional_chaining, exception_handling, error_check,... (305 characters), want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--points loop
+  $ cdd init --yes --force --points loop
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: --points "loop": expected id=value
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: --points "loop": expected id=value, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--points karma=1
+  $ cdd init --yes --force --points karma=1
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: points for unknown item "karma"; known ids: conditional_branch, switch_case, conditional_expression, loop, nested_loop, logical_operator, optional_chaining, exception_handling, error_check, contextual_coupling, function_argument, inheritance, framework_coupling, stdlib_coupling, local_variable
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: points for unknown item "karma"; known ids: conditional_branch, switch_case, conditional_expression, loop, nested_loop, logical_operator, optional_chaining, exception_handl... (322 characters), want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--points loop=-1
+  $ cdd init --yes --force --points loop=-1
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: points -1 for loop must be 0 or more
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: points -1 for loop must be 0 or more, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+--timeout -1ns
+  $ cdd init --yes --force --timeout -1ns
+    exit 1
+    stdout: (empty)
+    stderr: cdd: [E1003] Invalid usage: timeout -1ns must not be negative
+      | 
+      |   Hint: Run `cdd init --help` to see its flags.
+      |   Reference: https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md#e1003
+  ok   stopped before the scan: got False, want False
+  ok   code: got cdd: [E1003] Invalid usage: timeout -1ns must not be negative, want cdd: [E1003] <text>
+  ok   exit code: got 1, want 1
+
+29 held, 0 failed
+exit=0

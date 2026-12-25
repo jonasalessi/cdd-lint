@@ -1,0 +1,9 @@
+$ bin/cdd check
+cdd check: PASS violations=0 at_limit=1 units=731 blocked=false root=. elapsed=38ms
+
+at_limit: internal/analyze/kotlin/collector.go:44:6 struct github.com/jonasalessi/cdd-lint/internal/analyze/kotlin.collector icp=25 limit=25 side=production
+  files: internal/analyze/kotlin/collector.go internal/analyze/kotlin/heritage.go internal/analyze/kotlin/references.go
+  items: conditional_branch=7x1=7 switch_case=6x1=6 loop=2x1=2 logical_operator=3x1=3 contextual_coupling=7x1=7
+
+doubt: go function_argument count=17 example=internal/analyze/java/units.go:92 question="is c.visit a method value? The package declares a method of that name, but without types the receiver cannot be proven"
+exit=0
