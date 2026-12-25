@@ -4,6 +4,7 @@ import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/jvm"
+	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -19,7 +20,7 @@ func loop(c *collector, n *ts.Node) {
 // variable, even when it destructures.
 func forLoop(c *collector, n *ts.Node) {
 	loop(c, n)
-	for _, child := range c.g.code(n) {
+	for _, child := range treesitter.NamedChildren(n) {
 		binding := child
 		if c.g.kindOf(&binding) == kindVariableDeclaration || c.g.kindOf(&binding) == kindMultiVariableDeclaration {
 			c.Add(config.ItemLocalVariable, &binding)

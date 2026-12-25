@@ -47,7 +47,7 @@ func TestRulesThatReadAncestorsKeepTheirOutput(t *testing.T) {
 unit Sample
   conditional_branch 3:5-3:7 x1
   conditional_branch 3:35-3:37 x1
-  conditional_branch 3:65-3:75 x1
+  conditional_branch 3:60-3:64 x1
   conditional_branch 6:5-6:7 x1
   conditional_branch 6:18-6:20 x1
   conditional_branch 6:43-6:47 x1
@@ -90,7 +90,7 @@ doubt nested_loop 10:42
 doubt nested_loop 10:76
 sight if 3:5
 sight else_if 3:35
-sight else 3:65
+sight else 3:60
 sight if 6:5
 sight else 6:64
 sight if 6:18

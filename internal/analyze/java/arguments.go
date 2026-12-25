@@ -49,7 +49,7 @@ func unwrapped(g *grammar, n *ts.Node) *ts.Node {
 	for {
 		switch g.kindOf(n) {
 		case kindParenthesizedExpression:
-			n = g.firstCode(n)
+			n = treesitter.FirstNamedChild(n)
 		case kindCastExpression:
 			n = n.ChildByFieldId(g.fields.value)
 		default:
@@ -74,10 +74,11 @@ func methodInvocation(c *collector, n *ts.Node) {
 // passesOnlyValues reports whether an argument list holds arguments and no
 // function. `s.sorted()` has none and iterates through nothing given.
 func passesOnlyValues(g *grammar, arguments *ts.Node) bool {
-	if arguments == nil || arguments.NamedChildCount() == 0 {
+	args := treesitter.NamedChildren(arguments)
+	if len(args) == 0 {
 		return false
 	}
-	return !slices.ContainsFunc(treesitter.NamedChildren(arguments), func(argument ts.Node) bool {
+	return !slices.ContainsFunc(args, func(argument ts.Node) bool {
 		return isFunction(g, &argument)
 	})
 }

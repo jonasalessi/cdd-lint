@@ -53,12 +53,12 @@ func (r *reader) top(n *ts.Node) {
 		r.typeSegment(n, unit)
 		return
 	}
-	switch {
-	case k == kindPackageDeclaration:
+	switch k {
+	case kindPackageDeclaration:
 		r.file.Package = treesitter.Text(treesitter.FirstNamedChild(n), r.in.Src)
-	case k == kindImportDeclaration:
+	case kindImportDeclaration:
 		r.file.Imports = append(r.file.Imports, readImport(r.g, n, r.in.Src))
-	case k == kindModuleDeclaration, r.g.isComment(n):
+	case kindModuleDeclaration:
 	default:
 		r.outsideSegment(n)
 	}
@@ -117,9 +117,8 @@ func unitKind(k kind) (string, bool) {
 // inside the modifiers node, so `@Deprecated class H` is reported at
 // `class` too.
 func declarationStart(g *grammar, n *ts.Node) *ts.Node {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		child := n.Child(i)
-		if child == nil || g.kindOf(child) == kindModifiers {
+	for child := range treesitter.Children(n) {
+		if child.IsExtra() || g.kindOf(child) == kindModifiers {
 			continue
 		}
 		return child

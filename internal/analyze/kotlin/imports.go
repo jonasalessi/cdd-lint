@@ -28,5 +28,5 @@ func binding(g *grammar, n, path *ts.Node) *ts.Node {
 	if alias := g.childOfKind(n, kindIdentifier); alias != nil {
 		return alias
 	}
-	return path.NamedChild(path.NamedChildCount() - 1)
+	return treesitter.LastNamedChild(path)
 }

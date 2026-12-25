@@ -12,11 +12,11 @@ import (
 // final `else`. Each sits on its keyword, so if-else is 2.
 func ifExpression(c *collector, n *ts.Node) {
 	construct := config.ConstructIf
-	if isElseIf(c.g, n, c.up.Up(1)) {
+	if isElseIf(n, c.up.Up(1)) {
 		construct = config.ConstructElseIf
 	}
 	c.Count(config.ItemConditionalBranch, construct, n.Child(0))
-	if alternative := alternativeOf(c.g, n); alternative != nil && c.g.kindOf(alternative) != kindIfExpression {
+	if alternative := alternativeOf(n); alternative != nil && c.g.kindOf(alternative) != kindIfExpression {
 		c.Count(config.ItemConditionalBranch, config.ConstructElse, treesitter.ChildBefore(n, alternative))
 	}
 }
@@ -24,8 +24,8 @@ func ifExpression(c *collector, n *ts.Node) {
 // alternativeOf returns the branch after `else`. The grammar has no field
 // for either branch: an `if` with an `else` holds two branches beside its
 // condition.
-func alternativeOf(g *grammar, n *ts.Node) *ts.Node {
-	branches := g.code(n)
+func alternativeOf(n *ts.Node) *ts.Node {
+	branches := treesitter.NamedChildren(n)
 	if len(branches) < 3 {
 		return nil
 	}
@@ -33,11 +33,11 @@ func alternativeOf(g *grammar, n *ts.Node) *ts.Node {
 }
 
 // isElseIf reports whether the `if` n is the alternative of its parent.
-func isElseIf(g *grammar, n *ts.Node, parent *frame) bool {
+func isElseIf(n *ts.Node, parent *frame) bool {
 	if kindAt(parent) != kindIfExpression {
 		return false
 	}
-	alternative := alternativeOf(g, &parent.node)
+	alternative := alternativeOf(&parent.node)
 	return alternative != nil && alternative.Id() == n.Id()
 }
 

@@ -44,6 +44,20 @@ func TestJSXPropIsNotAFunctionArgument(t *testing.T) {
 	assert.False(t, listed, "function_argument covers JSX props")
 }
 
+func TestCommentInTypeAnnotationAndJSXPropDoesNotHideFunction(t *testing.T) {
+	src := "export function run(cb: /* c */ () => void) { [1].map(cb); }\n"
+	assert.Equal(t, 1, argumentDoubts(t, src), "comment before function type still raises doubt")
+
+	res := resolveFile(t, "src/b.tsx", "export const B = () => <button onClick={/* c */ () => {}}>x</button>;\n")
+	sighted := 0
+	for _, s := range res.Sightings {
+		if s.Construct == config.ConstructFunctionProp {
+			sighted++
+		}
+	}
+	assert.Equal(t, 1, sighted, "comment inside JSX expression still sights function_prop")
+}
+
 func TestUnprovableNameArgumentIsADoubt(t *testing.T) {
 	r := measure(t, config.UnitFile, map[string]string{
 		"src/a.ts": "export function f(xs: number[], cb: (x: number) => void, n: number) { xs.forEach(cb); xs.push(n); }\n",

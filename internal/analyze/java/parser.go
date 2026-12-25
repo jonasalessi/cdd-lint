@@ -84,8 +84,6 @@ const (
 	kindScopedTypeIdentifier
 	kindIdentifier
 	kindTypeIdentifier
-	kindLineComment
-	kindBlockComment
 	kindCount
 )
 
@@ -157,8 +155,6 @@ var kindNames = [kindCount]string{
 	kindScopedTypeIdentifier:          "scoped_type_identifier",
 	kindIdentifier:                    "identifier",
 	kindTypeIdentifier:                "type_identifier",
-	kindLineComment:                   "line_comment",
-	kindBlockComment:                  "block_comment",
 }
 
 // Grammar field names the analyzer navigates by. This grammar names every
@@ -241,24 +237,6 @@ func (g *grammar) childOfKind(n *ts.Node, k kind) *ts.Node {
 	for _, child := range treesitter.NamedChildren(n) {
 		candidate := child
 		if g.kindOf(&candidate) == k {
-			return &candidate
-		}
-	}
-	return nil
-}
-
-// isComment reports whether n is a comment of either form.
-func (g *grammar) isComment(n *ts.Node) bool {
-	k := g.kindOf(n)
-	return k == kindLineComment || k == kindBlockComment
-}
-
-// firstCode returns the first named child of n that is not a comment, nil
-// when there is none.
-func (g *grammar) firstCode(n *ts.Node) *ts.Node {
-	for _, child := range treesitter.NamedChildren(n) {
-		candidate := child
-		if !g.isComment(&candidate) {
 			return &candidate
 		}
 	}

@@ -55,12 +55,12 @@ func (r *reader) top(n *ts.Node) {
 		r.typeSegment(n, unit, treesitter.Text(name, r.in.Src))
 		return
 	}
-	switch {
-	case k == kindPackageHeader:
+	switch k {
+	case kindPackageHeader:
 		r.file.Package = treesitter.Text(r.g.childOfKind(n, kindQualifiedIdentifier), r.in.Src)
-	case k == kindImport:
+	case kindImport:
 		r.file.Imports = append(r.file.Imports, readImport(r.g, n, r.in.Src))
-	case k == kindFileAnnotation, r.g.isComment(n):
+	case kindFileAnnotation:
 	default:
 		r.outsideSegment(n, k)
 	}
@@ -159,9 +159,8 @@ func hasEnumModifier(g *grammar, n *ts.Node) bool {
 // declarationStart returns the first child of n that is not its modifiers,
 // which is the keyword the declaration is reported at.
 func declarationStart(g *grammar, n *ts.Node) *ts.Node {
-	for i := uint(0); i < n.ChildCount(); i++ {
-		child := n.Child(i)
-		if child == nil || g.kindOf(child) == kindModifiers {
+	for child := range treesitter.Children(n) {
+		if child.IsExtra() || g.kindOf(child) == kindModifiers {
 			continue
 		}
 		return child

@@ -41,20 +41,10 @@ func isElseIf(g *grammar, n *ts.Node, parent *frame) bool {
 // default` has one `case` keyword and is a case.
 func switchLabel(c *collector, n *ts.Node) {
 	construct := config.ConstructDefault
-	if hasCode(c.g, n) {
+	if treesitter.FirstNamedChild(n) != nil {
 		construct = config.ConstructCase
 	}
 	c.Count(config.ItemSwitchCase, construct, n)
-}
-
-// hasCode reports whether n has a named child that is not a comment.
-func hasCode(g *grammar, n *ts.Node) bool {
-	for child := range treesitter.Children(n) {
-		if child.IsNamed() && !g.isComment(child) {
-			return true
-		}
-	}
-	return false
 }
 
 // caseGuard sights the `when` guard of a pattern case, which no Java

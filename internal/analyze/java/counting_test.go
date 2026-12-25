@@ -177,3 +177,27 @@ func TestLocalVariablesKeepTheirRule(t *testing.T) {
 	u := inClass(t, "int a, b;\nvoid f(int p) { int c = 1; for (int x : xs) { } try (var r = open()) { } }")
 	assert.Equal(t, 5, count(u, config.ItemLocalVariable), "two fields, a local, a for-each binding, a resource")
 }
+
+func TestCommentAfterExtendsCountsAsInheritance(t *testing.T) {
+	res := measure(t, "class Outer {\n static class Base {}\n static class Child extends /* c */ Base {}\n}\n")
+	assert.Equal(t, 1, count(unitNamed(t, res, "Outer"), config.ItemInheritance))
+	assert.Equal(t, 1, sighted(res, config.ConstructExtendsClass))
+}
+
+func TestCommentInImplementsListIsNotSighted(t *testing.T) {
+	res := measure(t, "class Sample implements I, /* c */ J {}\n")
+	assert.Equal(t, 2, sighted(res, config.ConstructImplements))
+}
+
+func TestCommentBeforeElseBodyReportsElseAtKeyword(t *testing.T) {
+	u := inClass(t, "void f(boolean a) { if (a) { } else /* c */ { } }")
+	require.Len(t, u.Occurrences, 2)
+	elseOcc := u.Occurrences[1]
+	assert.Equal(t, config.ItemConditionalBranch, elseOcc.Item)
+	assert.Equal(t, []int{2, 32, 2, 36}, []int{elseOcc.Line, elseOcc.Col, elseOcc.EndLine, elseOcc.EndCol})
+}
+
+func TestCommentInEmptyArgumentListIsNoHigherOrderIteration(t *testing.T) {
+	res := measure(t, "class Sample { Object f(java.util.List<String> xs) { return xs.stream().sorted(/* c */); } }")
+	assert.Equal(t, 0, sighted(res, config.ConstructHigherOrderIteration))
+}

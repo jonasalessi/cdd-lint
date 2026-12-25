@@ -27,6 +27,11 @@ func TestEachTopLevelTypeIsAUnitWithItsKind(t *testing.T) {
 	assert.Equal(t, analyze.UnitKey{Scope: "com.acme", Name: "A"}, unitNamed(t, res, "A").Key)
 }
 
+func TestCommentBetweenModifiersAndClassReportsAtClassKeyword(t *testing.T) {
+	u := unitNamed(t, measure(t, "public /* c */ class A\n"), "A")
+	assert.Equal(t, []int{1, 16}, []int{u.Line, u.Col})
+}
+
 func TestNestedTypesAndCompanionsBillToTheOuterType(t *testing.T) {
 	res := measure(t, "class Outer {\n    class Inner {\n        fun f(a: Boolean) { if (a) { } }\n    }\n"+
 		"    companion object {\n        fun g(b: Boolean) { if (b) { } }\n    }\n}\n")

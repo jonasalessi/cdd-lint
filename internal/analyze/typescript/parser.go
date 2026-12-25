@@ -34,7 +34,6 @@ const kindOther kind = 0
 
 const (
 	kindProgram kind = iota + 1
-	kindComment
 	kindEmptyStatement
 	kindExportStatement
 	kindExportClause
@@ -144,7 +143,6 @@ const firstToken = kindTokenOptionalChain
 // tree-sitter-typescript v0.23.2 grammar; both grammars share the names.
 var kindNames = [kindCount]string{
 	kindProgram:                            "program",
-	kindComment:                            "comment",
 	kindEmptyStatement:                     "empty_statement",
 	kindExportStatement:                    "export_statement",
 	kindExportClause:                       "export_clause",
