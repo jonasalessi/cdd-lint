@@ -143,7 +143,8 @@ with `writeTSFixture`-style helpers, and stages what it needs.
 - **TC-C2** `cdd hook git` outside a repository: exit 1, stderr
   `cdd: not a git repository`.
 - **TC-C3** `cdd hook git` without a configuration file: exit 1, stderr
-  `cdd: cdd.config.yaml not found; run cdd init first`, no hook written.
+  `cdd: [E1001] Configuration file not found: cdd.config.yaml`, no hook
+  written.
 - **TC-C4** `cdd hook git` in a fresh repository with a configuration: exit
   0, stdout `installed pre-commit hook at .git/hooks/pre-commit`, file
   exists, executable, holds the block without `--config`.

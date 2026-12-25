@@ -178,8 +178,8 @@ cdd init --yes \
 | `--yes` | Skips every question. |
 
 `init` never overwrites a `cdd.config.yaml` by accident. In a terminal it
-asks first. With `--yes` or in CI it fails with `cdd.config.yaml exists;
-pass --force to overwrite`. Pass `--force` to overwrite without a question.
+asks first. With `--yes` or in CI it fails with
+[`E1004`](errors.md#e1004). Pass `--force` to overwrite without a question.
 
 ### cdd check
 

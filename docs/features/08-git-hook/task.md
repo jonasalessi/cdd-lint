@@ -209,8 +209,9 @@ for a parent. `cdd hook git` takes no positional arguments and one flag,
    `git.HooksDir` from the working directory. Outside a repository:
    `cdd: not a git repository`, exit 1.
 2. Resolves `--config` from the working directory and requires the file to
-   exist: `cdd: <path> not found; run cdd init first`, exit 1. A hook that
-   blocks every commit with a missing configuration is worse than no hook.
+   exist: `cdd: [E1001] Configuration file not found: <path>`, exit 1. A
+   hook that blocks every commit with a missing configuration is worse than
+   no hook.
 3. Makes the configuration path relative to the top level. A configuration
    outside the repository is an error. When the relative path is exactly
    `cdd.config.yaml`, the block carries no `--config`; otherwise it carries

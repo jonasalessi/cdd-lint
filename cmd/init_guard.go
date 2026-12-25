@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
+	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/prompt"
 )
 
@@ -21,7 +23,7 @@ func guardExisting(c *cobra.Command, path string, force, interactive bool) (effe
 		return false, false, err
 	}
 	if !interactive {
-		return false, false, fmt.Errorf("%s exists; pass --force to overwrite", path)
+		return false, false, clierror.NewConfigExists(path, initcmd.ErrExists)
 	}
 	return confirmOverwrite(c, path)
 }

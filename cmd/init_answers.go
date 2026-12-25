@@ -1,12 +1,12 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/detect"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
@@ -46,7 +46,7 @@ func acceptedDefaults(
 			scanTimeout)
 	}
 	if len(answers.Languages) == 0 {
-		return answers, errors.New("no languages detected; pass --languages to pick them")
+		return answers, clierror.NewNoLanguage()
 	}
 	return answers, nil
 }

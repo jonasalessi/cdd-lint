@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
@@ -33,7 +34,7 @@ func writeConfig(c *cobra.Command, a initcmd.Answers, specs []config.LanguageSpe
 	}
 	if err := initcmd.Write(cfg, specs, target.path, target.force); err != nil {
 		if errors.Is(err, initcmd.ErrExists) {
-			return fmt.Errorf("%s exists; pass --force to overwrite", target.path)
+			return clierror.NewConfigExists(target.path, err)
 		}
 		return err
 	}

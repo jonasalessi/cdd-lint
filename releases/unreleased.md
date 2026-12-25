@@ -2,6 +2,10 @@
 
 ## Changed
 
+- A missing, invalid or already existing configuration and a project without a detected language are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
+
+## Changed
+
 - TypeScript counts `&&=` and `||=` as `logical_operator` instead of reporting a `logical_assignment` doubt; units using those operators can score higher and exceed their ICP limit (#96)
 
 ## Fixed

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/jonasalessi/cdd-lint/internal/analyze"
+	"github.com/jonasalessi/cdd-lint/internal/clierror"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 	"github.com/jonasalessi/cdd-lint/internal/initcmd"
 	"github.com/jonasalessi/cdd-lint/internal/languages"
@@ -279,6 +280,7 @@ func TestInitExistingFileGuard(t *testing.T) {
 
 	_, stderr, code := runCdd(t, dir, "init", "--yes")
 	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E1004] Configuration file already exists: cdd.config.yaml\n")
 	assert.Contains(t, stderr, "--force")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
@@ -433,7 +435,8 @@ func TestGuardExisting(t *testing.T) {
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
 		c, _, _ := silentCmd()
 		_, _, err := guardExisting(c, path, false, false)
-		assert.ErrorContains(t, err, "--force")
+		assertCataloged(t, clierror.ConfigExists, err)
+		assert.ErrorIs(t, err, initcmd.ErrExists)
 	})
 }
 
@@ -583,7 +586,7 @@ func TestWriteConfig(t *testing.T) {
 		path := filepath.Join(dir, "cdd.config.yaml")
 		require.NoError(t, os.WriteFile(path, nil, 0o644))
 		c, _, _ := silentCmd()
-		assert.ErrorContains(t, writeConfig(c, answers(), specs(), configTarget{path: path}), "--force")
+		assertCataloged(t, clierror.ConfigExists, writeConfig(c, answers(), specs(), configTarget{path: path}))
 	})
 	t.Run("a write failure is passed through", func(t *testing.T) {
 		c, _, _ := silentCmd()

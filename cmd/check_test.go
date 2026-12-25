@@ -512,7 +512,7 @@ func TestCheckTimeoutReportsPartially(t *testing.T) {
 func TestCheckMissingConfig(t *testing.T) {
 	_, stderr, code := runCdd(t, t.TempDir(), "check", "--config", "nowhere.yaml")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "nowhere.yaml")
+	assert.Contains(t, stderr, "cdd: [E1001] Configuration file not found: nowhere.yaml\n")
 }
 
 func TestCheckInvalidConfig(t *testing.T) {
@@ -522,8 +522,30 @@ func TestCheckInvalidConfig(t *testing.T) {
 
 	_, stderr, code := runCdd(t, dir, "check")
 	assert.Equal(t, 1, code)
-	assert.Contains(t, stderr, "version")
-	assert.Contains(t, stderr, "run `cdd init --force`")
+	assert.Contains(t, stderr, "cdd: [E1002] Configuration file is invalid: cdd.config.yaml: version: got 1, want 2\n")
+	assert.Contains(t, stderr, "  Hint: Run `cdd init --force` to replace the file")
+}
+
+func TestCheckConfigurationThatIsNotYAML(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureFile(t, dir, "cdd.config.yaml", "version: [\n")
+
+	_, stderr, code := runCdd(t, dir, "check")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E1002] Configuration file is invalid: cdd.config.yaml: yaml: ")
+}
+
+// TestCheckConfigurationThatFailsValidation pins "is invalid:" on the first
+// line: released editor plugins look for it there.
+func TestCheckConfigurationThatFailsValidation(t *testing.T) {
+	dir := t.TempDir()
+	writeTSFixture(t, dir)
+	editConfig(t, dir, "\ntimeout: 5m\n", "\ntimeout: -5m\n")
+
+	_, stderr, code := runCdd(t, dir, "check")
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr, "cdd: [E1002] Configuration file is invalid: cdd.config.yaml\n")
+	assert.Regexp(t, `(?m)^V\d+ \[error\]: `, stderr)
 }
 
 func TestCheckUnwritableReport(t *testing.T) {
