@@ -97,19 +97,23 @@ func TestAcceptanceLogicalOperatorsCountPerOperator(t *testing.T) { // US-25, US
 	)
 }
 
-func TestAcceptanceLogicalAssignmentIsADoubt(t *testing.T) { // US-27, US-79
-	run := tsRun(
-		t,
-		map[string]string{
-			"src/a.ts": "export function f(o: { a?: boolean }, b: boolean) { o.a &&= b; o.a ||= b; return o; }\n",
-		},
-	)
-	assert.Equal(t, 0, run.unit(t, "src/a.ts").count("logical_operator"))
-	doubt, ok := run.report.uncovered("logical_assignment")
-	require.True(t, ok, "&&= and ||= are reported as a doubt")
-	assert.Equal(t, "doubt", doubt.Reason)
-	assert.Equal(t, 2, doubt.Count)
-	assert.NotEmpty(t, doubt.Question)
+func TestAcceptanceLogicalAssignmentCountsAsLogicalOperator(t *testing.T) { // TC-L3
+	dir := acceptanceProject(t, acceptanceConfig{lang: acceptanceTS, unit: "file"}, map[string]string{
+		"src/a.ts": "export function f(o: { a?: boolean }, b: boolean) { o.a &&= b; o.a ||= b; return o; }\n",
+	})
+	run := checkJSON(t, dir)
+	assert.Equal(t, 0, run.code)
+	u := run.unit(t, "src/a.ts")
+	assert.Equal(t, 2, u.count("logical_operator"))
+	assert.Len(t, u.occurrencesOf("logical_operator"), 2)
+	_, listed := run.report.uncovered("logical_assignment")
+	assert.False(t, listed, "&&= and ||= are covered by logical_operator, not doubts")
+
+	stdout, stderr, code := runCdd(t, dir, "check", "--all", "--explain")
+	assert.Equal(t, 0, code, "stderr: %s", stderr)
+	assert.Contains(t, stdout, "src/a.ts:1:57-1:60 logical_operator +1")
+	assert.Contains(t, stdout, "src/a.ts:1:68-1:71 logical_operator +1")
+	assert.NotContains(t, stdout, "logical_assignment")
 }
 
 func TestAcceptanceOptionalChainingIsItsOwnItem(t *testing.T) { // US-28

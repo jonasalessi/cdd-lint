@@ -3,7 +3,6 @@ package typescript
 import (
 	ts "github.com/tree-sitter/go-tree-sitter"
 
-	"github.com/jonasalessi/cdd-lint/internal/analyze/internal/treesitter"
 	"github.com/jonasalessi/cdd-lint/internal/config"
 )
 
@@ -29,7 +28,7 @@ func (o *operators) optionalChain(n *ts.Node) {
 	o.ledger.count(config.ItemOptionalChaining, config.ConstructOptionalChain, n)
 }
 
-// logicalAssignment raises a doubt for `&&=` and `||=` and counts nothing.
+// logicalAssignment counts one `&&=` or `||=` token as a logical operator.
 func (o *operators) logicalAssignment(n *ts.Node) {
-	o.ledger.doubt(logicalAssignment, treesitter.SpanOf(n))
+	o.ledger.count(config.ItemLogicalOperator, config.ConstructLogicalAssignment, n)
 }

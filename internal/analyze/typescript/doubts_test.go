@@ -31,10 +31,9 @@ func resolveFile(t *testing.T, path, src string) analyze.FileResult {
 	return result
 }
 
-func TestEveryDoubtNamesTheItemItWouldCountAs(t *testing.T) {
+func TestEveryDoubtNamesTheItemItWouldCountAs(t *testing.T) { // TC-L4
 	src := `import { Ghost } from "./missing";
-export function f(o: { a?: boolean }, xs: number[][], cb: () => void) {
-  o.a &&= true;
+export function f(xs: number[][], cb: () => void) {
   xs.forEach(cb);
   for (const r of xs) { r.forEach(() => { while (false) {} }); }
   return Ghost;
@@ -46,9 +45,13 @@ export function f(o: { a?: boolean }, xs: number[][], cb: () => void) {
 		got[d.Construct] = d.Instead
 	}
 	assert.Equal(t, map[config.ConstructID]config.ItemID{
-		config.ConstructUnresolvedImport:  config.ItemContextualCoupling,
-		config.ConstructLogicalAssignment: config.ItemLogicalOperator,
-		config.ConstructFunctionArgument:  config.ItemFunctionArgument,
-		config.ConstructNestedLoop:        config.ItemNestedLoop,
+		config.ConstructUnresolvedImport: config.ItemContextualCoupling,
+		config.ConstructFunctionArgument: config.ItemFunctionArgument,
+		config.ConstructNestedLoop:       config.ItemNestedLoop,
 	}, got)
+}
+
+func TestLogicalAssignmentRaisesNoDoubt(t *testing.T) { // TC-L4
+	src := "export function f(o: { a?: boolean }, b: boolean) { o.a &&= b; o.a ||= b; }\n"
+	assert.Empty(t, doubtsOf(t, "src/a.ts", src))
 }
