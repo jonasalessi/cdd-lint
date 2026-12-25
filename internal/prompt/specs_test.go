@@ -23,7 +23,7 @@ func alphaSpec() config.LanguageSpec {
 		DisplayName:    "Alpha",
 		Extensions:     []string{".alpha"},
 		Items:          []config.ItemID{config.ItemConditionalBranch, config.ItemErrorCheck, config.ItemLoop},
-		Defaults:       config.Defaults{Exclude: []string{"**/vendor/**"}},
+		Defaults:       config.Defaults{Unit: config.UnitType, Exclude: []string{"**/vendor/**"}},
 		Descriptions:   map[config.ItemID]string{config.ItemConditionalBranch: "if, else if, else"},
 		PackageExample: "example.com/acme/api",
 		DetectPackages: noPackages,

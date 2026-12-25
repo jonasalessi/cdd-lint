@@ -126,10 +126,16 @@ func TestInterviewAcceptingEveryPageKeepsTheDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []config.Language{langAlpha}, a.Languages)
 	assert.Equal(t, config.ProjectGreenfield, a.ProjectType)
+	assert.Empty(t, a.LegacyMode, "hidden enforcement mode stays unset for greenfield")
 	assert.Zero(t, a.Limit, "the empty input keeps the default")
 	assert.Equal(t, map[config.Language][]config.ItemID{langAlpha: {config.ItemLoop}}, a.ItemsByLanguage)
 	assert.Equal(t, map[config.Language][]string{langAlpha: {"example.com/acme"}}, a.PackagesByLanguage)
 	assert.True(t, a.DefaultExcludes)
+
+	cfg, warnings, err := initcmd.Build(a, testSpecs())
+	require.NoError(t, err)
+	assert.Empty(t, warnings)
+	assert.Equal(t, config.ModeStrictAll, cfg.Enforcement.LegacyMode)
 }
 
 func TestInterviewAcceptingEveryPageKeepsPrefilledChoices(t *testing.T) {
@@ -184,6 +190,74 @@ func TestInterviewResultLimitInput(t *testing.T) {
 	a, err = iv.result()
 	assert.Error(t, err)
 	assert.Zero(t, a.Limit)
+}
+
+func TestInterviewResultLegacyMode(t *testing.T) {
+	tests := map[string]struct {
+		defaults       initcmd.Answers
+		projectType    string
+		formLegacyMode string
+		wantMode       string
+		wantWarnings   int
+	}{
+		"greenfield with empty default drops form selection": {
+			defaults: initcmd.Answers{
+				Languages: []config.Language{langAlpha},
+				Items:     []config.ItemID{config.ItemLoop},
+			},
+			projectType:    config.ProjectGreenfield,
+			formLegacyMode: config.ModeMeasureOnly,
+			wantMode:       "",
+			wantWarnings:   0,
+		},
+		"greenfield with explicit flag preserves it so build warns": {
+			defaults: initcmd.Answers{
+				Languages:  []config.Language{langAlpha},
+				Items:      []config.ItemID{config.ItemLoop},
+				LegacyMode: config.ModeBoyScout,
+			},
+			projectType:    config.ProjectGreenfield,
+			formLegacyMode: config.ModeBoyScout,
+			wantMode:       config.ModeBoyScout,
+			wantWarnings:   1,
+		},
+		"legacy keeps the form default": {
+			defaults: initcmd.Answers{
+				Languages: []config.Language{langAlpha},
+				Items:     []config.ItemID{config.ItemLoop},
+			},
+			projectType:    config.ProjectLegacy,
+			formLegacyMode: config.ModeStrictOnNewOnly,
+			wantMode:       config.ModeStrictOnNewOnly,
+			wantWarnings:   0,
+		},
+		"legacy keeps the user selection": {
+			defaults: initcmd.Answers{
+				Languages: []config.Language{langAlpha},
+				Items:     []config.ItemID{config.ItemLoop},
+			},
+			projectType:    config.ProjectLegacy,
+			formLegacyMode: config.ModeMeasureOnly,
+			wantMode:       config.ModeMeasureOnly,
+			wantWarnings:   0,
+		},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			iv := newInterview(tt.defaults, testSpecs())
+			iv.answers.ProjectType = tt.projectType
+			iv.answers.LegacyMode = tt.formLegacyMode
+
+			a, err := iv.result()
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantMode, a.LegacyMode)
+
+			_, warnings, err := initcmd.Build(a, testSpecs())
+			require.NoError(t, err)
+			assert.Len(t, warnings, tt.wantWarnings)
+		})
+	}
 }
 
 func TestInterviewEditingLimitHasNoRace(t *testing.T) {
@@ -294,6 +368,7 @@ func TestInterviewAccessibleGreenfieldSkipsInapplicablePages(t *testing.T) {
 	}, extractSectionTitles(out))
 	assert.Equal(t, []config.Language{langAlpha}, a.Languages)
 	assert.Equal(t, config.ProjectGreenfield, a.ProjectType)
+	assert.Empty(t, a.LegacyMode, "hidden enforcement mode stays unset for greenfield")
 	assert.Zero(t, a.Limit)
 	assert.Equal(t, map[config.Language][]config.ItemID{langAlpha: {config.ItemLoop}}, a.ItemsByLanguage)
 	assert.Equal(t, map[config.Language][]string{langAlpha: {"example.com/acme"}}, a.PackagesByLanguage)
