@@ -2,12 +2,12 @@
 
 ## Added
 
-- `cdd check --format json`, `xml` or `markdown` also writes a failure to stdout in that format, with its code, hint and reference, when the run ends before it has a report
+- `cdd check --format json`, `xml` or `markdown` also writes a failure to stdout in that format, with its code, hint and reference, when the run ends before it has a report (#121)
 
 ## Changed
 
-- A missing, invalid or already existing configuration, a project without a detected language, wrong flags or paths, a denied permission, an elapsed analysis timeout and a missing git repository are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md)
-- `cdd init` rejects an unknown or out-of-range flag value before it scans the project or asks a question
+- A missing, invalid or already existing configuration, a project without a detected language, wrong flags or paths, a denied permission, an elapsed analysis timeout and a missing git repository are reported with a stable code, the next step and a link to the new [error reference](https://github.com/jonasalessi/cdd-lint/blob/main/docs/errors.md) (#121)
+- `cdd init` rejects an unknown or out-of-range flag value before it scans the project or asks a question (#121)
 - TypeScript counts `&&=` and `||=` as `logical_operator` instead of reporting a `logical_assignment` doubt; units using those operators can score higher and exceed their ICP limit (#96)
 
 ## Fixed
@@ -26,5 +26,5 @@
 - Generated Go files larger than 16 MiB are passed over instead of failing `cdd check` (#98)
 - A root `go.mod` that is not a regular file or is larger than 16 MiB is passed over instead of failing `cdd check` and `cdd init` (#92)
 - `cdd check --help` lists unreadable measured files and usage errors alongside blocking violations and configuration errors as causes of exit code `1`, matching `docs/cli.md` (#101)
-- `cdd init` and `cdd hook git` name the file they could not write instead of a temporary file beside it
-- `cdd check --staged` and `cdd hook git` recognize a missing repository also when git speaks another language than English
+- `cdd init` and `cdd hook git` name the file they could not write instead of a temporary file beside it (#121)
+- `cdd check --staged` and `cdd hook git` recognize a missing repository also when git speaks another language than English (#121)

@@ -188,7 +188,9 @@ Read `error` before the fields of a report. There is no error document when:
 - the run has a report, also a partial one after a timeout;
 - the format is `console`, or comes from `reporter.format` and not from the
   flag;
-- the value of `--format` is unknown.
+- the value of `--format` is unknown;
+- an unknown flag comes before the command, as in
+  `cdd --nope check --format json`.
 
 Every failure is also on stderr, in every format, as text that starts with
 `cdd: `.
