@@ -72,7 +72,7 @@ unit is `file`.
 | `conditional_expression` | Each ternary, inside JSX and inside a template substitution too. | Conditional types. |
 | `loop` | `for`, `for...of`, `for...in`, `for await`, `while`, `do...while`, nested loops included. | `map`, `filter`, `forEach` and other iteration calls. |
 | `nested_loop` | One more for each loop inside another loop. | A loop in an arrow function, function expression, generator, function or method inside the loop: it is a doubt. |
-| `logical_operator` | Each `&&` and each `\|\|` token. `a && b` is 1, `a && b && c` is 2. | `!`; bitwise operators; `??`; `?.`. `&&=` and `\|\|=` are doubts. |
+| `logical_operator` | Each `&&`, `\|\|`, `&&=` and `\|\|=` token. `a && b` is 1, `a && b && c` is 2. | `!`; bitwise operators; `??`; `?.`. |
 | `optional_chaining` | Each `?.` token (member, index or call), each `??` and each `??=`. `a?.b?.c` is 2. | |
 | `exception_handling` | The `try`, each `catch` and the `finally`. | `throw`; a Promise `.catch()`. |
 | `contextual_coupling` | Each distinct project class, interface, type alias or enum that the unit names outside import lines. | Project functions, constants and namespaces; library types. |
@@ -172,9 +172,9 @@ The analyzer reads `baseUrl` and `paths` from the root `tsconfig.json`.
 The analyzer reports these constructs: `if`, `else_if`, `else`, `case`,
 `default`, `ternary`, `loop`, `nested_loop`, `higher_order_iteration`,
 `try`, `catch`, `finally`, `throw`, `promise_catch`, `logical_operator`,
-`nullish`, `optional_chain`, `function_argument`, `function_prop`,
-`decorator`, `anonymous_class`, `extends_class`, `implements`,
-`interface_extends`, `project_type` and `project_function`. No item covers
+`logical_assignment`, `nullish`, `optional_chain`, `function_argument`,
+`function_prop`, `decorator`, `anonymous_class`, `extends_class`,
+`implements`, `interface_extends`, `project_type` and `project_function`. No item covers
 `decorator`, so a decorator is always `not_covered`. `loop` covers
 `nested_loop`, so a nested loop is not listed when only `loop` is
 configured, and `function_argument` covers `promise_catch`, since its
@@ -182,16 +182,14 @@ rule names the `then` and `catch` callbacks.
 
 | Doubt construct | Question |
 | --- | --- |
-| `logical_assignment` | Is &&= or \|\|= a logical operator? No item says, so it is not counted. |
 | `function_argument` | Is this argument a function? cdd sees a sign of one but no proof. |
 | `unresolved_import` | Which project file does this import name? cdd cannot resolve it. |
 | `nested_loop` | Is this loop nested? A loop encloses the function it runs in. |
 
 None of these constructs counts. Each doubt is listed only when the item
 it would count as is configured for the file and adds points there:
-`logical_operator` for `&&=` and `||=`, `function_argument` for an
-argument, `contextual_coupling` for an import, and `nested_loop` for a
-loop in a function that a loop encloses.
+`function_argument` for an argument, `contextual_coupling` for an import,
+and `nested_loop` for a loop in a function that a loop encloses.
 
 An internal import of an asset (`.css`, `.svg`, `.json`, `.md` and
 similar) that resolves to no file is not a doubt.

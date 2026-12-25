@@ -195,7 +195,7 @@ cdd check: FAIL violations=1 at_limit=0 units=5 blocked=true root=. elapsed=2ms
 violation: src/order-service.ts:1:1 file src/order-service.ts icp=14 limit=7 over=7 side=production
   items: conditional_branch=4x1=4 loop=1x1=1 logical_operator=3x1=3 optional_chaining=2x0=0 exception_handling=2x1=2 contextual_coupling=2x1=2 function_argument=2x1=2
 
-doubt: typescript logical_assignment count=1 example=src/flags.ts:2 question="Is &&= or ||= a logical operator? No item says, so it is not counted."
+doubt: typescript function_argument count=1 example=src/notify.ts:4 question="Is this argument a function? cdd sees a sign of one but no proof."
 ```
 
 Each unit has a status:
@@ -412,7 +412,7 @@ item is invalid.
 | `conditional_expression` | Each ternary operator, JSX included. | 1 | 1 | — | — |
 | `loop` | Each loop of the language: `for` in every form, for-each, `while`, `do-while`, Go `range`. Not `map`, `filter`, `forEach` or other iteration calls. | 1 | 1 | 1 | 1 |
 | `nested_loop` | One more point for each loop inside another loop of the same function. A loop in a lambda inside a loop does not count. | off | 1 | 1 | off |
-| `logical_operator` | Each `&&` and each `\|\|`. Not `!`, not bitwise operators, not `??`, `?.` or `?:`. `&&=` and `\|\|=` are doubts. | 1 | 1 | 1 | 1 |
+| `logical_operator` | Each `&&` and each `\|\|`; in TypeScript, `&&=` and `\|\|=` too. Not `!`, not bitwise operators, not `??`, `?.` or `?:`. | 1 | 1 | 1 | 1 |
 | `optional_chaining` | TypeScript: each `?.`, `??` and `??=`. Kotlin: each `?.` and each Elvis `?:`. | 0 | — | 0 | — |
 | `exception_handling` | The `try`, each `catch` and the `finally`, so try-catch-finally is 3. A multi-catch is 1. Not `throw`, `throws` or a Promise `.catch()`. | 1 | 1 | 1 | — |
 | `error_check` | A Go `if` without `else` whose condition is only an error `!= nil` and whose body is one `return`. Such an `if` is then not a `conditional_branch`. | — | — | — | 1 |

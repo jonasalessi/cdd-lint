@@ -46,7 +46,7 @@ in the templates per language.
 | A function passed as an argument | 1 each | `function_argument` | yes |
 | Ternary operator | 1 each | `conditional_expression` | no |
 | Loops: `for`, `while`, `do-while` | 1 each | `loop`, and `nested_loop` for a loop inside a loop | no |
-| Logical operators `&&`, `\|\|` | 1 each | `logical_operator` | no |
+| Logical operators `&&`, `\|\|` (and TypeScript `&&=`, `\|\|=`) | 1 each | `logical_operator` | no |
 | `extends` of a class | 1 each | `inheritance` | no |
 | Infrastructure, framework and library code | 0 | no item: what is not an item costs nothing | |
 
@@ -114,8 +114,8 @@ production limit applies to tests.
 6. **When in doubt, do not count.** When the
    analyzer cannot prove that a construct matches an item, it does not
    count it. It reports a doubt with a question for the team. Examples:
-   `&&=` and `||=`, and a name passed as an argument that may or may not
-   be a function.
+   a name passed as an argument that may or may not be a function, or a
+   loop in a lambda enclosed by another loop.
 
 Declarations do not count by themselves. Functions, methods,
 constructors, fields and imports add points only when an item describes

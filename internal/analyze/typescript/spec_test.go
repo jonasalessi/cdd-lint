@@ -63,6 +63,12 @@ func TestSpecLoopCoversNestedLoopsAndFunctionArgumentCoversPromiseCatch(t *testi
 	assert.True(t, spec.Covered([]config.ItemID{config.ItemFunctionArgument})[config.ConstructPromiseCatch])
 }
 
+func TestSpecLogicalOperatorDescribesAndCoversLogicalAssignment(t *testing.T) { // TC-L6
+	spec := Spec()
+	assert.Equal(t, "each &&, ||, &&= and ||=; not !, ?? or ?.", spec.Description(config.ItemLogicalOperator))
+	assert.True(t, spec.Covered([]config.ItemID{config.ItemLogicalOperator})[config.ConstructLogicalAssignment])
+}
+
 func TestSpecExtensionsAreACopy(t *testing.T) {
 	spec := Spec()
 	spec.Extensions[0] = ".js"

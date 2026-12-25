@@ -76,9 +76,9 @@ The source of the schema is `internal/report/schema.go`. The golden file
   "uncovered": [
     {"language": "typescript", "construct": "decorator", "count": 2,
      "example": {"path": "src/checkout.ts", "line": 11}, "reason": "not_covered"},
-    {"language": "typescript", "construct": "logical_assignment", "count": 1,
+    {"language": "typescript", "construct": "function_argument", "count": 1,
      "example": {"path": "src/money.ts", "line": 4}, "reason": "doubt",
-     "question": "Is &&= or ||= a logical operator? No item says, so it is not counted."}
+     "question": "Is this argument a function? cdd sees a sign of one but no proof."}
   ],
   "summary": {"units": 4, "violations": 1, "at_limit": 1}
 }
@@ -142,7 +142,7 @@ position has no occurrence.
 | Field | Meaning |
 | --- | --- |
 | `language` | The language id. |
-| `construct` | The construct id, for example `decorator`, `optional_chain`, `implements`, `logical_assignment`. |
+| `construct` | The construct id, for example `decorator`, `optional_chain`, `implements`, `unresolved_import`. |
 | `count` | The occurrences in the whole run. |
 | `example` | `path` and `line` of the first occurrence. |
 | `reason` | `not_covered`: no configured item covers the construct. `doubt`: the analyzer could not classify it, so it counts only as what it surely is, often nothing; a Go `if` that may be an error check counts as a `conditional_branch`. |

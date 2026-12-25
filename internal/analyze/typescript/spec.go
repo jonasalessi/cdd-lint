@@ -113,7 +113,7 @@ func descriptions() map[config.ItemID]string {
 			"not map, filter, forEach and other iteration methods",
 		config.ItemNestedLoop:        "one more for each loop inside another loop of the same function",
 		config.ItemExceptionHandling: "the try, each catch and the finally; not throw, not a Promise .catch()",
-		config.ItemLogicalOperator:   "each && and ||; not !, ?? or ?.; &&= and ||= are doubts",
+		config.ItemLogicalOperator:   "each &&, ||, &&= and ||=; not !, ?? or ?.",
 		config.ItemOptionalChaining:  "each ?., ?? and ??=",
 		config.ItemContextualCoupling: "each distinct project class, interface, type alias or enum the unit names " +
 			"outside import lines, through relative paths, tsconfig paths or internal prefixes; " +
