@@ -161,3 +161,31 @@ func TestAcceptanceKotlinOneLineInterfaceFileIsMeasured(t *testing.T) {
 	assert.Equal(t, 5, repo.Line)
 	assert.Equal(t, 1, repo.count("contextual_coupling"))
 }
+
+func TestAcceptanceKotlinInlineKDocBeforePropertiesIsMeasured(t *testing.T) {
+	run := measure(t, acceptanceConfig{lang: acceptanceKotlin}, map[string]string{
+		kotlinDir + "Sample.kt": "package com.acme.app\n\n" +
+			"class Sample {\n" +
+			"    /** First */ val a = 1\n" +
+			"    /** Second */ val b = 2\n" +
+			"    fun decide(x: Int): Int {\n" +
+			"        if (x == 1) return a\n" +
+			"        else if (x == 2) return b\n" +
+			"        else if (x == 3) return a + b\n" +
+			"        else if (x == 4) return a - b\n" +
+			"        else if (x == 5) return a * b\n" +
+			"        else if (x == 6) return a / b\n" +
+			"        else if (x == 7) return a % b\n" +
+			"        else return 0\n" +
+			"    }\n" +
+			"}\n",
+	})
+	assert.Empty(t, run.report.Warnings)
+	assert.NotContains(t, run.stdout, "syntax error")
+	assert.True(t, run.report.Blocked)
+	sample := run.unit(t, "Sample")
+	assert.Equal(t, "class", sample.Kind)
+	assert.Equal(t, 3, sample.Line)
+	assert.Equal(t, 8, sample.count("conditional_branch"))
+	assert.Equal(t, "violation", sample.Status)
+}
