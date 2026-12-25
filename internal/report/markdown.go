@@ -17,7 +17,7 @@ const tableHeader = "| Unit | Kind | Location | Side | ICPs | Limit | Status |\n
 func renderMarkdown(w io.Writer, doc Report) error {
 	doc = escapedForText(doc)
 	p := &printer{w: w}
-	p.printf("# cdd check\n\nRoot: `%s`\n", doc.Root)
+	p.printf("# cdd check\n\nRoot: %s\n", markdownCodeSpan(doc.Root))
 	violations, atLimit, within := groupedRecords(doc)
 	markdownSection(p, "Violations", violations)
 	markdownSection(p, "At limit", atLimit)
@@ -48,14 +48,16 @@ func markdownSection(p *printer, title string, records []record) {
 // markdownUnit writes one table row.
 func markdownUnit(p *printer, r record) {
 	u := r.unit
-	p.printf("| `%s` | %s | `%s:%d:%d` | %s | %d | %d | %s |\n",
-		escapeCell(u.Name), escapeCell(u.Kind), escapeCell(r.path), u.Line, u.Col, u.Side, u.Total, u.Limit, u.Status)
+	loc := fmt.Sprintf("%s:%d:%d", escapeCell(r.path), u.Line, u.Col)
+	p.printf("| %s | %s | %s | %s | %d | %d | %s |\n",
+		markdownCodeSpan(escapeCell(u.Name)), escapeCell(u.Kind), markdownCodeSpan(loc),
+		u.Side, u.Total, u.Limit, u.Status)
 }
 
 // markdownBreakdown writes one bullet per unit with the items that
 // occurred and, when the report explains itself, its occurrences.
 func markdownBreakdown(p *printer, u Unit) {
-	p.printf("- `%s` — %s\n", escapeCell(u.Name), breakdownText(u.Items))
+	p.printf("- %s — %s\n", markdownCodeSpan(escapeCell(u.Name)), breakdownText(u.Items))
 	for _, o := range u.constructs() {
 		p.printf("  - %s\n", occurrenceText(o))
 	}
@@ -88,7 +90,7 @@ func markdownUncovered(p *printer, list []Uncovered) {
 // markdownFileWarnings lists the analyzer's warnings per file.
 func markdownFileWarnings(p *printer, files []File) {
 	for _, f := range files {
-		markdownWarnings(p, fmt.Sprintf("\nWarnings in %#q:\n", escapeCell(f.Path)), f.Warnings)
+		markdownWarnings(p, fmt.Sprintf("\nWarnings in %s:\n", markdownCodeSpan(escapeCell(f.Path))), f.Warnings)
 	}
 }
 

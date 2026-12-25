@@ -115,3 +115,37 @@ func TestConsoleEscapingLeavesTheJSONReportRaw(t *testing.T) {
 	assert.Equal(t, before, renderWith(t, config.FormatJSON, res, Options{All: true}))
 	assert.Contains(t, res.Files[0].Path, "\x1b")
 }
+
+func TestMarkdownCodeSpan(t *testing.T) {
+	cases := map[string]struct{ in, want string }{
+		"plain":             {"src/a.go", "`src/a.go`"},
+		"inner backtick":    {"a`b.go", "``a`b.go``"},
+		"leading backtick":  {"`x`[click](evil)`a.go", "`` `x`[click](evil)`a.go ``"},
+		"trailing backtick": {"a`", "`` a` ``"},
+		"double backtick":   {"a``b", "```a``b```"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.want, markdownCodeSpan(tc.in))
+		})
+	}
+}
+
+func TestMarkdownFencesBackticksInProjectStrings(t *testing.T) {
+	const hostile = "`x`[click](evil)`a.go"
+	unit := checkoutServiceUnit()
+	unit.Name = "Name`x`[click](evil)`"
+	res := fullRun()
+	res.Root = "/root/`dir`"
+	res.Files = []analyze.FileReport{{
+		Path: hostile, Language: fixtureLanguage,
+		Units: []analyze.UnitReport{unit}, Warnings: []string{"syntax error"},
+	}}
+
+	got := renderWith(t, config.FormatMarkdown, res, Options{All: true})
+
+	assert.Contains(t, got, "Root: `` /root/`dir` ``\n")
+	assert.Contains(t, got, "| `` Name`x`[click](evil)` `` | class | `` `x`[click](evil)`a.go:12:1 `` |")
+	assert.Contains(t, got, "- `` Name`x`[click](evil)` `` — ")
+	assert.Contains(t, got, "Warnings in `` `x`[click](evil)`a.go ``:\n")
+}
