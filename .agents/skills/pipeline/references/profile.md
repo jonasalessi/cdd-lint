@@ -7,10 +7,10 @@
 | Project | `github.com/jonasalessi/cdd-lint` (binary `cdd`) |
 | Trusted instructions | `AGENTS.md`, `CONTRIBUTING.md`, `README.md` |
 | Default branch | `main` |
-| Branch protection | ruleset on `main`: `deletion`, `non_fast_forward`; direct push accepted; merge needs no review; no classic protection |
+| Branch protection | ruleset on `main`: no direct push, no force push, no deletion; a merge needs green `lint`, `test` and `test-platforms`, the approval of the maintainer on the last push and resolved conversations; ruleset on `v*` tags: only the maintainer can create a `v*` tag: give them the tag commands and wait; the bot account bypasses neither |
 | Branch naming | `issue/<n>-<slug>`; without an issue `<type>/<slug>` (`build/bump-deps`, `docs/<slug>`, `fix/<slug>`) |
 | Commit convention | `<type>: #<issue> <description>`, `<type>: <description>` without an issue; types `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`; no trailers, no `Co-Authored-By` (`.githooks/commit-msg` rejects it) |
-| Merge strategy | merge commit: `gh pr merge <n> --merge --delete-branch` |
+| Merge strategy | merge commit: `gh pr merge <n> --merge --delete-branch` after the maintainer approves |
 | Labels | approval `approved`; decision `needs-decision`; question `question`; duplicate `duplicate`; wontfix `wontfix`; invalid `invalid`; bot PRs `dependencies`, `go`, `github_actions` |
 
 ## Build
@@ -37,7 +37,7 @@
 | Fact | Value |
 | --- | --- |
 | Changelog | one file per version in `releases/`, Keep a Changelog categories: one line in `releases/unreleased.md` under `## Fixed`, `## Added`, `## Changed` or `## Removed`, `**Breaking**` in front for a public-surface change; line ends with `(#<issue>)` or `(#<pr>)`; Fixed only = patch, Added/Changed/Removed = minor, Breaking = major (minor while major is 0); release runs `git mv releases/unreleased.md releases/vX.Y.Z.md`, sets its first line to `# vX.Y.Z - YYYY-MM-DD`, and writes a new `releases/unreleased.md` holding only `# Unreleased`; a released `releases/v*.md` is never edited |
-| Release mechanism | commit `build: release vX.Y.Z` on `main`, push annotated tag `vX.Y.Z` after CI is green on that SHA; `.github/workflows/release.yml` on `v*` rejects a tag that is not strict SemVer (`scripts/check-semver.sh`), builds `cdd_<version without v>_<os>_<arch>` archives (linux amd64/arm64 statically linked against musl in the digest-pinned image `build/release/Dockerfile`, darwin amd64/arm64, windows amd64), `cdd_<version without v>_checksums.txt`, a build provenance attestation for every archive, and `gh release create` with `releases/<tag>.md` as notes, its title line dropped (`--prerelease` for a `-pre` tag, which takes `releases/unreleased.md` when it has no file of its own), then smoke-tests `go install github.com/jonasalessi/cdd-lint/cmd/cdd@<tag>`, which installs the binary `cdd`; for a release that is not a pre-release, job `homebrew` writes `Formula/cdd.rb` in `jonasalessi/homebrew-tap` with `scripts/homebrew-formula.sh` and pushes it with the `HOMEBREW_TAP_TOKEN` secret (only a warning when the secret is missing) |
+| Release mechanism | commit `build: release vX.Y.Z` lands on `main` through a PR; annotated tag `vX.Y.Z` after CI is green on that SHA; only the maintainer can create a `v*` tag: give them the tag commands and wait; `.github/workflows/release.yml` on `v*` rejects a tag that is not strict SemVer (`scripts/check-semver.sh`), builds `cdd_<version without v>_<os>_<arch>` archives (linux amd64/arm64 statically linked against musl in the digest-pinned image `build/release/Dockerfile`, darwin amd64/arm64, windows amd64), `cdd_<version without v>_checksums.txt`, a build provenance attestation for every archive, and `gh release create` with `releases/<tag>.md` as notes, its title line dropped (`--prerelease` for a `-pre` tag, which takes `releases/unreleased.md` when it has no file of its own), then smoke-tests `go install github.com/jonasalessi/cdd-lint/cmd/cdd@<tag>`, which installs the binary `cdd`; for a release that is not a pre-release, job `homebrew` waits for the maintainer to approve the `release` environment, then writes `Formula/cdd.rb` in `jonasalessi/homebrew-tap` with `scripts/homebrew-formula.sh` and pushes it with the `HOMEBREW_TAP_TOKEN` secret (only a warning when the secret is missing) |
 
 ## Docs and contracts
 
@@ -59,7 +59,7 @@
 | Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang` |
 | Network calls | none in the binary; CI Codecov upload and release `go install` |
 | Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
-| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`) |
+| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`; `HOMEBREW_TAP_TOKEN` only in job `homebrew`, in the `release` environment: `v*` tags, approval of the maintainer) |
 | Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action SHA pins in `.github/workflows/*.yml`, image digests in `build/release/Dockerfile` and the `release.yml` smoke test |
 
 | Actor | Controls |
