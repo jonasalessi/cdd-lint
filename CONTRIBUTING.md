@@ -1,5 +1,8 @@
 # Contributing to cdd-lint
 
+Follow the [code of conduct](CODE_OF_CONDUCT.md). Report a vulnerability in
+private, as [SECURITY.md](SECURITY.md) describes.
+
 ## Run the setup first
 
 Clone the repo, then run this once:
@@ -62,6 +65,15 @@ file is not gofmt-clean. The four targets it chains (`build`, `test`, `lint`,
 item id or mode is spelled out as a string outside the places listed in
 the next section, or if a language-keyed table appears outside
 `internal/analyze/` and `internal/languages/`.
+
+## Pull requests
+
+Open the pull request against `main` and say what it changes and why. CI on
+a pull request from a fork starts after the maintainer approves the run.
+
+A pull request is merged when CI is green, the maintainer approved the last
+commit, and every review conversation is resolved. A new commit removes an
+earlier approval.
 
 ## Changelog
 
