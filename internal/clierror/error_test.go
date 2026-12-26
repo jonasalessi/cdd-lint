@@ -33,6 +33,10 @@ func TestTextMarksTheFurtherLinesOfAMessage(t *testing.T) {
 	assert.Contains(t, clierror.Text(clierror.NewConfigInvalid(message, nil)), marked+"\n\n  Hint: ")
 }
 
+func TestTextIndentsWithSpacesInsteadOfTabs(t *testing.T) {
+	assert.Equal(t, "a\tb:\n  |   c\td", clierror.Text(errors.New("a\tb:\n\tc\td")))
+}
+
 func TestErrorUnwraps(t *testing.T) {
 	wrapped := fmt.Errorf("check: %w", clierror.NewConfigNotFound("cdd.config.yaml", fs.ErrNotExist))
 
