@@ -79,9 +79,9 @@ a C compiler for the Tree-sitter analyzers, and `jq` for the
 
 The approval policy in the `pipeline` skill approves what an audit calls
 `Fix now` or `Documentation only`, and merges a PR with no finding above a
-nit. Bugs and docs are fixed without a decision from the maintainer, but the
-ruleset on `main` refuses a merge until the maintainer approves the PR. A PR
-that waits for this approval is reported as ready.
+nit. Bugs and docs are fixed without a decision from the maintainer, but a
+PR is merged only after the maintainer approves it. A PR that waits for this
+approval is reported as ready.
 
 New functionality needs that decision first. When the audit answers a
 feature request with `Fix with spec`, the pipeline posts the plan as a
@@ -118,7 +118,7 @@ The release renames `releases/unreleased.md` to `releases/vX.Y.Z.md` with
 the heading `# vX.Y.Z - YYYY-MM-DD`, starts a new `releases/unreleased.md`
 that holds only `# Unreleased`, and lands `build: release vX.Y.Z` on `main`
 through a PR. Once CI is green on that exact commit, the maintainer pushes
-the annotated tag: the ruleset on `v*` tags refuses every other account.
+the annotated tag.
 
 ## The release workflow
 

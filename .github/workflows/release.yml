@@ -213,8 +213,8 @@ jobs:
           "$(go env GOPATH)/bin/cdd" version
 
   # A pre-release does not move the formula. The tap needs its own token,
-  # because github.token cannot write to another repository. The token is in
-  # the release environment, so the maintainer approves each run of this job.
+  # because github.token cannot write to another repository.
+  # The maintainer approves each run of this job.
   homebrew:
     needs: [version, publish]
     if: github.ref_type == 'tag' && needs.version.outputs.prerelease != 'true'

@@ -20,10 +20,6 @@ One person maintains this project, so there is no fixed response time. When
 a fix is released, the advisory becomes public and names you, unless you do
 not want that.
 
-Report a vulnerability of the VS Code extension in the
-[cdd-lint-vs-code](https://github.com/jonasalessi/cdd-lint-vs-code/security/advisories/new)
-repository.
-
 ## Verify a release
 
 Every archive has a signed build provenance:

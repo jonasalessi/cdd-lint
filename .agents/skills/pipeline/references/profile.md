@@ -7,7 +7,7 @@
 | Project | `github.com/jonasalessi/cdd-lint` (binary `cdd`) |
 | Trusted instructions | `AGENTS.md`, `CONTRIBUTING.md`, `README.md` |
 | Default branch | `main` |
-| Branch protection | ruleset on `main`: no direct push, no force push, no deletion; a merge needs green `lint`, `test` and `test-platforms`, the approval of the maintainer on the last push and resolved conversations; ruleset on `v*` tags: only the maintainer can create a `v*` tag: give them the tag commands and wait; the bot account bypasses neither |
+| Branch protection | changes reach `main` only through a PR; a merge needs green `lint`, `test` and `test-platforms`, resolved conversations and the approval of the maintainer on the last push; only the maintainer creates a `v*` tag: give them the tag commands and wait |
 | Branch naming | `issue/<n>-<slug>`; without an issue `<type>/<slug>` (`build/bump-deps`, `docs/<slug>`, `fix/<slug>`) |
 | Commit convention | `<type>: #<issue> <description>`, `<type>: <description>` without an issue; types `feat`, `fix`, `refactor`, `perf`, `docs`, `test`, `build`, `ci`; no trailers, no `Co-Authored-By` (`.githooks/commit-msg` rejects it) |
 | Merge strategy | merge commit: `gh pr merge <n> --merge --delete-branch` after the maintainer approves |
@@ -59,7 +59,7 @@
 | Parsers of untrusted input | Tree-sitter analyzers through cgo: `internal/analyze/{typescript,kotlin,java}`; `go/parser`: `internal/analyze/golang` |
 | Network calls | none in the binary; CI Codecov upload and release `go install` |
 | Resource bounds | `internal/analyze/pool.go`, `internal/analyze/run.go` (worker pool, timeout, partial result) |
-| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`; `HOMEBREW_TAP_TOKEN` only in job `homebrew`, in the `release` environment: `v*` tags, approval of the maintainer) |
+| CI permissions | `.github/workflows/ci.yml` (`contents: read`, `id-token: write` on `test`), `.github/workflows/release.yml` (write scopes only on `publish`, which runs only on a tag: `contents: write`, `id-token: write`, `attestations: write`, `artifact-metadata: write`; job `homebrew` runs in the `release` environment: `v*` tags, approval of the maintainer) |
 | Dependency directives | `go.mod` (no `replace`; `go-tree-sitter` pin), action SHA pins in `.github/workflows/*.yml`, image digests in `build/release/Dockerfile` and the `release.yml` smoke test |
 
 | Actor | Controls |
