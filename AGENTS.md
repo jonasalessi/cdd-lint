@@ -46,8 +46,8 @@ Read only the document the task needs:
 
 - Run `make test`, `make lint` and `make check` as often as you like, fix
   what fails, and rerun. Tests use temp dirs and touch no network.
-- The first `make lint` downloads golangci-lint into `bin/`; that is
-  expected.
+- The first `make lint` downloads golangci-lint into `bin/` and actionlint
+  into the Go module cache; that is expected.
 - Regenerate the report golden files with `go test ./internal/report -update`
   after an intended output change, then review the diff.
 - The pre-commit hook runs gofmt and golangci-lint with `--fix` and re-stages

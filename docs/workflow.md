@@ -79,12 +79,14 @@ a C compiler for the Tree-sitter analyzers, and `jq` for the
 
 The approval policy in the `pipeline` skill approves what an audit calls
 `Fix now` or `Documentation only`, and merges a PR with no finding above a
-nit. Bugs and docs flow without the maintainer.
+nit. Bugs and docs are fixed without a decision from the maintainer, but a
+PR is merged only after the maintainer approves it. A PR that waits for this
+approval is reported as ready.
 
-New functionality does not. When the audit answers a feature request with
-`Fix with spec`, the pipeline posts the plan as a comment on the issue
-(the change, where it goes, tests, docs, size, what is left out) and labels
-it `needs-decision`. The maintainer answers with a label: `approved` lets
+New functionality needs that decision first. When the audit answers a
+feature request with `Fix with spec`, the pipeline posts the plan as a
+comment on the issue (the change, where it goes, tests, docs, size, what is
+left out) and labels it `needs-decision`. The maintainer answers with a label: `approved` lets
 the next run build the plan as written, `wontfix` ends it, and a reply
 that amends the plan is followed over the comment. An issue filed with
 `approved` already on it skips the wait; an issue the maintainer labels
@@ -114,8 +116,9 @@ that names its release impact:
 
 The release renames `releases/unreleased.md` to `releases/vX.Y.Z.md` with
 the heading `# vX.Y.Z - YYYY-MM-DD`, starts a new `releases/unreleased.md`
-that holds only `# Unreleased`, commits `build: release vX.Y.Z` on `main`,
-and pushes an annotated tag once CI is green on that exact commit.
+that holds only `# Unreleased`, and lands `build: release vX.Y.Z` on `main`
+through a PR. Once CI is green on that exact commit, the maintainer pushes
+the annotated tag.
 
 ## The release workflow
 
@@ -139,6 +142,9 @@ steps:
    its own.
 6. It installs `github.com/jonasalessi/cdd-lint/cmd/cdd` at the tag straight
    from the repository (`GOPROXY=direct`) as a smoke test.
+7. For a release that is not a pre-release, it updates the formula in
+   `jonasalessi/homebrew-tap`. This job runs in the `release` environment,
+   so it waits until the maintainer approves it.
 
 `workflow_dispatch` runs the build matrix alone, to try a change to the
 workflow without publishing.
@@ -150,6 +156,8 @@ workflow without publishing.
 - A PR lands with a merge commit, so every commit in it reaches `main` as
   `<type>: #<issue> <description>` with no trailer; the `commit-msg` hook
   rejects the rest.
+- A merge needs the maintainer's approval of the last push, and only the
+  maintainer creates a `v*` tag.
 - Nothing is tagged on red, pending or skipped CI, with a blocking finding
   open, or without an explicit ask to release.
 - A pushed tag is never moved or deleted; a bad release gets a patch.

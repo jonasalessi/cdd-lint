@@ -1,10 +1,11 @@
-.PHONY: setup check build test test-scripts cover lint fmt check-literals
+.PHONY: setup check build test test-scripts cover lint lint-workflows fmt check-literals
 
 # The TypeScript analyzer embeds Tree-sitter through cgo; a C compiler is required.
 export CGO_ENABLED = 1
 
 GOLANGCI_LINT_VERSION = v2.15.0
 GOLANGCI_LINT = bin/golangci-lint
+ACTIONLINT_VERSION = v1.7.12
 
 # The date is the commit time, not the build time, so two builds of one commit
 # get the same version line.
@@ -49,9 +50,13 @@ cover:
 	go test ./... -race -coverprofile=coverage.out
 	go tool cover -func=coverage.out
 
-## lint: run golangci-lint (auto-installed into bin/) and the vocabulary literal check
-lint: check-literals $(GOLANGCI_LINT)
+## lint: run golangci-lint (auto-installed into bin/), the vocabulary literal check and the workflow check
+lint: check-literals lint-workflows $(GOLANGCI_LINT)
 	$(GOLANGCI_LINT) run
+
+## lint-workflows: check the GitHub workflows with actionlint
+lint-workflows:
+	go run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 
 $(GOLANGCI_LINT):
 	curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b bin $(GOLANGCI_LINT_VERSION)
