@@ -64,7 +64,9 @@ file is not gofmt-clean. The four targets it chains (`build`, `test`, `lint`,
 `make lint` also runs `make check-literals`, which fails if a language id,
 item id or mode is spelled out as a string outside the places listed in
 the next section, or if a language-keyed table appears outside
-`internal/analyze/` and `internal/languages/`.
+`internal/analyze/` and `internal/languages/`. It also runs
+`make lint-workflows`, which checks the files in `.github/workflows/` with
+[actionlint](https://github.com/rhysd/actionlint).
 
 ## Pull requests
 
