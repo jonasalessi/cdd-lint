@@ -62,6 +62,10 @@ const continuationMark = "\n  | "
 // markContinuation sets the further lines of a message apart from the hint
 // and the reference. A message can quote a name from the project under
 // analysis, and a line break in that name must not forge either of them.
+//
+// A tab that indents a line, as in cobra's command suggestions, becomes
+// spaces: the terminal output spells out every tab it is given.
 func markContinuation(message string) string {
-	return strings.ReplaceAll(strings.TrimRight(message, "\n"), "\n", continuationMark)
+	message = strings.ReplaceAll(strings.TrimRight(message, "\n"), "\n\t", "\n  ")
+	return strings.ReplaceAll(message, "\n", continuationMark)
 }

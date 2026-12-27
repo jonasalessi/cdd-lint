@@ -57,6 +57,15 @@ func TestUnknownCommand(t *testing.T) {
 	assert.Contains(t, stderr, `cdd: unknown command "nope"`)
 }
 
+func TestMistypedCommandSuggestsTheClosestOne(t *testing.T) {
+	_, stderr, code := run(t, "chekc")
+	assert.Equal(t, 1, code)
+	assert.Equal(t, "cdd: unknown command \"chekc\" for \"cdd\"\n"+
+		"  | \n"+
+		"  | Did you mean this?\n"+
+		"  |   check\n", stderr)
+}
+
 func TestInitHelpFlagSet(t *testing.T) {
 	out, _, code := run(t, "init", "--help")
 	require.Equal(t, 0, code)
